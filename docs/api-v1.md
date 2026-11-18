@@ -58,10 +58,33 @@ In `dev` the OTP code is printed to the API log (no fixed backdoor code).
 `guardian/verify` and `guardian/resend` return the same OTP errors as sign-in (`otp_invalid`, `otp_expired`,
 `otp_locked`, `otp_cooldown`, `rate_limited`, `otp_send_failed`).
 
+## Path (curriculum module)
+
+| Method | Path | Body | Success `data` |
+|---|---|---|---|
+| GET | `/v1/path?level=A1` | — | `Path` |
+
+```json
+Path = {
+  "level": "A1", "version": "A1-C1 draft 1" | null,
+  "units": [{ "id", "position", "theme", "title_kk", "title_ru", "can_do_kk", "can_do_ru", "done": 2, "total": 9,
+              "missions": [{ "id": "<uuid>", "task_id": "S-A1-AB-01", "kind": "task" | "checkpoint",
+                             "state": "done" | "now" | "open" | "locked", "title_en", "type_name_kk", "type_name_ru" }] }],
+  "next": <the mission whose state is "now"> | null
+}
+```
+
+- `level` is `A1`…`C1`; anything else is `validation_error`.
+- Every mission of the unit is listed (`missions.length == total`). Retired tasks are left out.
+- With no published curriculum: `{"level", "version": null, "units": [], "next": null}`.
+- `next` is null when every open mission of the level is done (the rest are locked or none remain).
+- Start a mission by sending its `id` as `start.mission` on the mission socket (`docs/mission-ws-v1.md`).
+- Rules (unlocking, progress across versions): `docs/curriculum-v1.md`. Real example: `docs/examples-path-a1.json`.
+
 ## Error codes
 
 `validation_error` (422) · `invalid_phone` (422) · `rate_limited` (429) · `otp_cooldown` (429) ·
 `otp_invalid` (400) · `otp_expired` (400) · `otp_locked` (423) · `token_invalid` (401) · `token_expired` (401) ·
-`otp_send_failed` (503) ·
+`otp_send_failed` (503) · `content_empty` (409) · `not_draft` (409) ·
 `consent_version_mismatch` (409) · `age_not_allowed` (422) · `birth_year_locked` (409) · `guardian_required` (422) · `guardian_same_phone` (422) ·
 `guardian_pending` (409) · `guardian_not_pending` (409) · `not_found` (404) · `http_error` (other 4xx) · `internal_error` (500)

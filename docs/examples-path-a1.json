@@ -1,0 +1,99 @@
+{
+  "success": true,
+  "data": {
+    "level": "A1",
+    "version": "A1-C1 draft 1",
+    "units": [
+      {
+        "id": "a918ad26-19b8-4a0a-acc0-6da9dea943e2",
+        "position": 1,
+        "theme": "Family & people",
+        "title_kk": "Отбасы және адамдар",
+        "title_ru": "Семья и люди",
+        "can_do_kk": "«Отбасы және адамдар» тақырыбында ағылшынша сөйлей аласыз",
+        "can_do_ru": "Вы говорите по-английски на тему «Семья и люди»",
+        "missions": [
+          {
+            "id": "a9622ca6-008f-43d8-9745-4b7a91e580d4",
+            "task_id": "S-A1-AB-01",
+            "kind": "task",
+            "state": "now",
+            "title_en": "My family",
+            "type_name_kk": "Өзім туралы",
+            "type_name_ru": "О себе"
+          },
+          {
+            "id": "2d1d5c7a-b22f-48d8-9fca-cfed243a7f45",
+            "task_id": "S-A1-PE-01",
+            "kind": "task",
+            "state": "open",
+            "title_en": "A new friend",
+            "type_name_kk": "Біреуді таныстырыңыз",
+            "type_name_ru": "Расскажите о человеке"
+          },
+          {
+            "id": "8f8861e1-f86c-4960-ad82-7c44afcbb857",
+            "task_id": "S-A1-PE-02",
+            "kind": "task",
+            "state": "open",
+            "title_en": "My pen friend",
+            "type_name_kk": "Біреуді таныстырыңыз",
+            "type_name_ru": "Расскажите о человеке"
+          }
+        ],
+        "done": 0,
+        "total": 9
+      },
+      {
+        "id": "703b97c1-cb19-43a1-a72c-95447976c58a",
+        "position": 2,
+        "theme": "Food & drink",
+        "title_kk": "Тағам мен сусын",
+        "title_ru": "Еда и напитки",
+        "can_do_kk": "«Тағам мен сусын» тақырыбында ағылшынша сөйлей аласыз",
+        "can_do_ru": "Вы говорите по-английски на тему «Еда и напитки»",
+        "missions": [
+          {
+            "id": "5dda2f3f-ca84-4bfb-9cd1-50cad05eab9b",
+            "task_id": "S-A1-AB-11",
+            "kind": "task",
+            "state": "locked",
+            "title_en": "My food",
+            "type_name_kk": "Өзім туралы",
+            "type_name_ru": "О себе"
+          },
+          {
+            "id": "2e9a6923-1934-4638-9b79-9d3cab07eda9",
+            "task_id": "S-A1-PL-01",
+            "kind": "task",
+            "state": "locked",
+            "title_en": "At the café",
+            "type_name_kk": "Қалада: жағдаят",
+            "type_name_ru": "В городе: ситуация"
+          },
+          {
+            "id": "cc8e151b-2095-4bbc-89b3-53522e9c81e8",
+            "task_id": "S-A1-PL-02",
+            "kind": "task",
+            "state": "locked",
+            "title_en": "At the bazaar",
+            "type_name_kk": "Қалада: жағдаят",
+            "type_name_ru": "В городе: ситуация"
+          }
+        ],
+        "done": 0,
+        "total": 10
+      }
+    ],
+    "next": {
+      "id": "a9622ca6-008f-43d8-9745-4b7a91e580d4",
+      "task_id": "S-A1-AB-01",
+      "kind": "task",
+      "state": "now",
+      "title_en": "My family",
+      "type_name_kk": "Өзім туралы",
+      "type_name_ru": "О себе"
+    }
+  },
+  "error": null
+}

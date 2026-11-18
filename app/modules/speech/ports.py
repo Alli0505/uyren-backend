@@ -1,6 +1,6 @@
 """Vendor-neutral speech interfaces. Mission code depends only on these, never on a vendor SDK."""
 
-from collections.abc import AsyncIterator, Callable
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Protocol
 
@@ -34,28 +34,6 @@ class SttStream(Protocol):
 
 class Stt(Protocol):
     async def open(self, on_partial: Callable[[str], None]) -> SttStream: ...
-
-
-@dataclass(frozen=True)
-class ReplyContext:
-    mission_id: str
-    turn: int
-    heard: Transcript
-    covered: frozenset[str]
-    next_point: str | None
-    rescue: bool
-
-
-@dataclass(frozen=True)
-class ReplyChunk:
-    """A piece of Dana's reply. `speak=False` pieces (e.g. a Kazakh hint) are shown but not voiced."""
-
-    text: str
-    speak: bool = True
-
-
-class ReplyModel(Protocol):
-    def stream_reply(self, context: ReplyContext) -> AsyncIterator[ReplyChunk]: ...
 
 
 class Tts(Protocol):

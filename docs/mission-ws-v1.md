@@ -8,8 +8,9 @@ binary frames are audio. The access token is sent in the first message, never in
 ```
 app                                   server
  |-- {"type":"auth","access_token":…} -->|  (must arrive within 5 s; consent must be "granted")
- |-- {"type":"start","mission":"a1-cafe"} ->|
- |<-- {"type":"mission", id, title, level, points:[{id, goal}], next_point} --|
+ |-- {"type":"start","mission":"<curriculum mission id | tilmate task id>"} ->|
+ |<-- {"type":"mission", id, task_id, title, level, type_name_kk, type_name_ru, instruction_kk, instruction_ru,
+ |       card:{title, situation, lines[], format}, points:[{id, goal}], next_point} --|
  |<-- {"type":"dana", turn:0, text, final:true} --|        Dana's opening line
  |<-- {"type":"dana_audio", turn:0, format:"wav", bytes:N} + 1 binary frame (N bytes WAV) --|
  |                                                                 
@@ -57,8 +58,20 @@ app                                   server
 | `internal_error` | 4500 | Unexpected server failure |
 | `stt_unavailable` | — (stays open) | The speech service failed; the turn is dropped, start a new one |
 
-## Mission for the spike
+## Missions
 
-`a1-cafe` — "At the café" (tilmate task S-A1-PL-01): say hello, order for yourself, order for a friend
-who doesn't eat meat, ask for the bill. Dana is scripted in this spike (no LLM key yet); her lines live
-on the server.
+`start.mission` is either a curriculum mission id (a uuid from `GET /v1/path`) or a tilmate speaking task id
+such as `S-A1-PL-01` (free practice). Retired or unknown refs return `mission_not_found`.
+
+A mission is built from one tilmate task (see `docs/curriculum-v1.md`):
+
+- Dana's opening is the task's title and situation, then the first point.
+- Points are `p1`, `p2`, …; `goal` is tilmate's English wording ("say hello"). Dana asks one point per turn.
+- Until the Claude reply model is connected, a point counts as covered when the learner's answer to it has
+  at least the level's minimum of English words (A1 3, A2 4, B1 5, B2 6, C1 7) and is not a rescue.
+- `card` must stay visible during the whole mission. `format: "list"`: one block per line, the text before the
+  first colon in bold, `·` separates items. `format: "table"`: lines with ` | ` form the table (the first is
+  the header); other lines are captions and must be shown (e.g. "(not real data)").
+- `instruction_*` is Uyren's dialogue instruction, not tilmate's single-recording one.
+- A run is recorded when the mission starts and marked finished at `mission_end`; finished runs mark the
+  mission `done` on the path.

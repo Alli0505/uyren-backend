@@ -1,57 +1,51 @@
-from app.modules.mission.coach import ScriptedDana, covered_points
-from app.modules.mission.content import get_mission
-from app.modules.speech.ports import ReplyContext, Transcript
+from app.modules.mission.coach import ScriptedDana
+from app.modules.mission.ports import ReplyContext
+from app.modules.mission.script import script_from_task
+from app.modules.speech.ports import Transcript
+from tests.content.fixtures import task
 
-CAFE = get_mission("a1-cafe")
+SCRIPT = script_from_task(task("S-A1-PL-01", title_en="At the café"))
 
 
-def ctx(text, covered=frozenset(), en=1.0, rescue=False):
-    heard = Transcript(text=text, languages={"en": en} if text else {})
-    next_point = next((p.id for p in CAFE.points if p.id not in covered), None)
-    return ReplyContext("a1-cafe", 1, heard, frozenset(covered), next_point, rescue)
+def ctx(text, covered=(), just_covered=None, rescue=False, en=1.0):
+    heard = Transcript(text, {"en": en} if text else {})
+    return ReplyContext(SCRIPT, 1, heard, frozenset(covered), just_covered, rescue)
 
 
 async def reply_of(context):
     chunks = [c async for c in ScriptedDana(chunk_delay_s=0).stream_reply(context)]
-    shown = "".join(c.text for c in chunks)
-    spoken = "".join(c.text for c in chunks if c.speak)
-    return shown, spoken
+    return "".join(c.text for c in chunks).strip(), "".join(c.text for c in chunks if c.speak).strip()
 
 
-def test_points_are_found_in_natural_answers():
-    assert covered_points(CAFE, "Hello! I'd like plov and green tea, please.") == {"greet", "order_self"}
-    assert covered_points(CAFE, "For my friend pasta with cheese") == {"order_friend"}
-    assert covered_points(CAFE, "Can I have the bill?") == {"bill"}
-    assert covered_points(CAFE, "um") == set()
+async def test_covered_point_is_acknowledged_and_the_next_one_asked():
+    shown, spoken = await reply_of(ctx("Hello, nice to meet you", covered={"p1"}, just_covered="p1"))
 
-
-async def test_reply_acknowledges_and_asks_for_the_next_point():
-    shown, spoken = await reply_of(ctx("Hello, I would like tea", covered={"greet", "order_self"}))
-
-    assert "friend" in shown.lower()
+    assert shown.endswith("Please order a main dish and a drink for you.")
     assert shown == spoken
+
+
+async def test_short_answer_asks_for_a_little_more_on_the_same_point():
+    shown, _ = await reply_of(ctx("Hello there"))
+
+    assert "more" in shown.lower() and shown.endswith("Please say hello.")
 
 
 async def test_nothing_heard_asks_again():
     shown, _ = await reply_of(ctx(""))
 
-    assert "sorry" in shown.lower()
+    assert shown.startswith("Sorry") and shown.endswith("Please say hello.")
 
 
-async def test_rescue_shows_a_kazakh_hint_but_speaks_only_english():
-    shown, spoken = await reply_of(ctx("мен шай ішкім келеді", en=0.0, rescue=True))
+async def test_rescue_shows_a_kazakh_hint_and_speaks_only_english():
+    shown, spoken = await reply_of(ctx("мен шай ішкім келеді", rescue=True, en=0.0))
 
     assert "Ағылшынша" in shown
-    assert "Ағылшынша" not in spoken
-    assert spoken.strip().startswith("Hello")
+    assert "Ағылшынша" not in spoken and spoken == "Please say hello."
 
 
-async def test_closing_line_after_the_last_point():
-    covered = {p.id for p in CAFE.points}
-    shown, _ = await reply_of(ctx("the bill please", covered=covered))
+async def test_closing_after_the_last_point():
+    shown, _ = await reply_of(
+        ctx("Can I have the bill please", covered={"p1", "p2", "p3"}, just_covered="p3")
+    )
 
-    assert "nice day" in shown.lower()
-
-
-def test_unknown_mission_is_none():
-    assert get_mission("nope") is None
+    assert shown.endswith(SCRIPT.closing)

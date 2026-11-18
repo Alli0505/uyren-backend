@@ -1,0 +1,61 @@
+# Curriculum and missions v1
+
+tilmate owns the speaking tasks; Uyren owns how they are grouped, ordered and voiced.
+
+## Content mirror (`content` module)
+
+- `GET /v1/version_writing_speaking` gives `speaking_version`. A sync job compares it with the last
+  synced version and, only when it changed, downloads all `speaking_tasks` (550 rows, one request)
+  into `tilmate_tasks` (id, level, type, type_ord, theme, title, payload JSONB, source version).
+- Tasks that disappear from the API are marked `retired`, never deleted: old runs keep pointing at them.
+- Safety: downloads are paged (1000 rows a page). A sync that gets an empty list, or would retire more than
+  a fifth of the active tasks at once, is refused and changes nothing; `sync --force` after a human check.
+- Missions read the mirror, so a tilmate outage never stops a mission. Draft tasks are allowed in dev;
+  `UYREN_TILMATE_PUBLISHED_ONLY=true` (prod) uses only `status=published`.
+
+## Curriculum layer (`curriculum` module)
+
+- `curriculum_versions` (draft → published). Runs record the version they started on.
+- `units`: level, order, theme, title kk/ru, can-do kk/ru.
+- `missions`: unit, order, kind (`task` | `checkpoint`), `tilmate_task_id`.
+- Draft builder (deterministic, re-runnable): per level, every theme with ≥ 5 tasks becomes a unit,
+  smaller themes merge into "Аралас тақырыптар / Разные темы"; inside a unit, missions follow the
+  tilmate type order (easier types first), at most 8; the last one is the unit's checkpoint.
+  The admin web (later) edits a draft before publishing.
+
+## Mission from a task
+
+| tilmate field | Mission use |
+|---|---|
+| `title_en`, `situation_en` | Dana's opening: the title, the situation, then the first point |
+| `card_en`, `card_format` | Shown on screen the whole mission (price list, timetable, notes, table) |
+| `points_en` | One point per turn: Dana asks for it, the learner answers |
+| `instruction_kk` / `_ru` | One-line instruction in the learner's language |
+| `speak_min_s` | Sets the minimum words for a point: A1 3, A2 4, B1 5, B2 6, C1 7 |
+
+Until the Claude reply model is connected, a point counts as covered when the learner's turn after
+Dana asked for it has at least the minimum English words and is not a rescue (mostly kk/ru).
+
+## Path
+
+`GET /v1/path?level=A1` returns the level's units and missions with each mission's state for the learner:
+`done` (a finished run exists), `now` (first not done), `open` (rest of the current unit), `locked`.
+A unit is passed when its checkpoint is done; if the checkpoint task was retired, when the unit's last
+remaining mission is done. A passed unit opens the next one. A checkpoint passed before it was retired
+still counts.
+
+Progress is keyed by tilmate task id, so publishing a new curriculum version keeps every learner's progress.
+Only a draft can be published, and at most one version is published (a unique index enforces it).
+
+## Who can start what
+
+- A path mission (curriculum mission id) only from the published version.
+- Free practice (tilmate task id) on any task that is not retired; draft tasks only when
+  `UYREN_TILMATE_PUBLISHED_ONLY` is false (development). Locked path missions can still be started by a
+  modified client; that only affects that learner's own progress and is accepted for now.
+
+## Open
+
+- The tilmate owner's rule is "one recording, no second interlocutor, human or AI". Running tasks as a
+  dialogue with Dana needs the owner's agreement.
+- Unit titles and can-do lines in Kazakh need a native-speaker review.

@@ -70,5 +70,7 @@ async def mission_socket(ws: WebSocket) -> None:
         tts=state.tts,
         authorize=state.mission_authorizer,
         limiter=state.mission_limiter,
+        catalog=state.mission_catalog,
+        recorder=state.mission_recorder,
     )
     await MissionSession(_StarletteTransport(ws), deps).run()

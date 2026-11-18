@@ -3,9 +3,13 @@ import uuid
 import pytest
 from starlette.testclient import TestClient
 
+from app.modules.mission.script import script_from_task
 from app.modules.mission.session import SessionRefused
 from tests.conftest import FakeSender
-from tests.mission.fakes import FakeStt, FakeTts, en
+from tests.content.fixtures import task
+from tests.mission.fakes import FakeCatalog, FakeRecorder, FakeStt, FakeTts, en
+
+CAFE = script_from_task(task("S-A1-PL-01"), ref="a1-cafe")
 
 PHONE = "+77011234567"
 
@@ -53,6 +57,8 @@ def test_socket_route_runs_a_turn_end_to_end(settings):
         return uuid.uuid4()
 
     app.state.mission_authorizer = allow
+    app.state.mission_catalog = FakeCatalog({"a1-cafe": CAFE})
+    app.state.mission_recorder = FakeRecorder()
 
     with TestClient(app).websocket_connect("/v1/missions/ws") as ws:
         ws.send_json({"type": "auth", "access_token": "x"})
@@ -82,6 +88,8 @@ def test_without_a_soniox_key_the_turn_reports_stt_unavailable(settings):
         return uuid.uuid4()
 
     app.state.mission_authorizer = allow
+    app.state.mission_catalog = FakeCatalog({"a1-cafe": CAFE})
+    app.state.mission_recorder = FakeRecorder()
     app.state.tts = FakeTts()
 
     with TestClient(app).websocket_connect("/v1/missions/ws") as ws:

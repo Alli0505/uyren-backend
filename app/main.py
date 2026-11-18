@@ -14,9 +14,14 @@ from app.core.db import make_engine, make_sessionmaker
 from app.core.errors import envelope, install_error_handlers
 from app.modules.consent import api as consent_api
 from app.modules.consent import models as _consent_models  # noqa: F401  (register tables)
+from app.modules.content import models as _content_models  # noqa: F401  (register tables)
+from app.modules.curriculum import api as curriculum_api
+from app.modules.curriculum import models as _curriculum_models  # noqa: F401  (register tables)
 from app.modules.identity import api as identity_api
 from app.modules.identity.sender import LogOtpSender, OtpSender
+from app.modules.mission import runs as _mission_runs  # noqa: F401  (register tables)
 from app.modules.mission import ws as mission_ws
+from app.modules.mission.catalog import DbCatalog, DbRecorder
 from app.modules.mission.coach import ScriptedDana
 from app.modules.mission.session import ActiveSessions
 from app.modules.speech.factory import build_stt, build_tts
@@ -61,12 +66,17 @@ def create_app(
     app.state.reply_model = ScriptedDana()
     app.state.mission_authorizer = mission_ws.make_authorizer(app.state)
     app.state.mission_limiter = ActiveSessions(per_user=2)
+    app.state.mission_catalog = DbCatalog(
+        app.state.sessionmaker, allow_draft_tasks=not settings.tilmate_published_only
+    )
+    app.state.mission_recorder = DbRecorder(app.state.sessionmaker, app.state.clock)
 
     install_error_handlers(app)
     app.include_router(identity_api.router)
     app.include_router(consent_api.router)
     app.include_router(me.router)
     app.include_router(mission_ws.router)
+    app.include_router(curriculum_api.router)
 
     @app.get("/health", tags=["ops"])
     async def health() -> dict:

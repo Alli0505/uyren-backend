@@ -13,9 +13,10 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from typing import Any, Protocol
 
-from app.modules.mission.coach import covered_points
-from app.modules.mission.content import Mission, get_mission
-from app.modules.speech.ports import ReplyContext, ReplyModel, Stt, SttStream, SttUnavailable, Transcript, Tts
+from app.modules.mission.catalog import MissionCatalog, RunRecorder
+from app.modules.mission.ports import ReplyContext, ReplyModel
+from app.modules.mission.script import MissionScript, covers
+from app.modules.speech.ports import Stt, SttStream, SttUnavailable, Transcript, Tts
 
 logger = logging.getLogger("uyren.mission")
 
@@ -65,6 +66,8 @@ class ActiveSessions:
 class MissionDeps:
     stt: Stt
     reply: ReplyModel
+    catalog: MissionCatalog
+    recorder: RunRecorder
     tts: Tts
     authorize: Callable[[str], Awaitable[uuid.UUID]]
     limiter: ActiveSessions
@@ -82,7 +85,8 @@ class MissionSession:
     def __init__(self, transport: Transport, deps: MissionDeps) -> None:
         self._t = transport
         self._deps = deps
-        self._mission: Mission | None = None
+        self._mission: MissionScript | None = None
+        self._run_id: uuid.UUID | None = None
         self._stream: SttStream | None = None
         self._listening = False
         self._turn = 0
@@ -146,17 +150,35 @@ class MissionSession:
     async def _start(self) -> None:
         raw = await self._receive()
         message = self._parse(raw) if isinstance(raw, str) else {}
-        mission = get_mission(str(message.get("mission", ""))) if message.get("type") == "start" else None
-        if mission is None:
+        ref = str(message.get("mission", ""))[:64] if message.get("type") == "start" else ""
+        mission = await self._deps.catalog.get(ref) if ref else None
+        if mission is None or not mission.points:
             raise SessionRefused("mission_not_found", 4404, "Unknown mission")
         self._mission = mission
+        assert self._user is not None
+        try:
+            self._run_id = await self._deps.recorder.start(self._user, mission)
+        except Exception:
+            logger.exception("Could not record the start of %s; the mission continues", mission.task_id)
+        card = mission.card
         await self._send(
             {
                 "type": "mission",
-                "id": mission.id,
-                "title": mission.title_kk,
+                "id": mission.ref,
+                "task_id": mission.task_id,
+                "title": mission.title,
                 "level": mission.level,
-                "points": [{"id": p.id, "goal": p.goal_kk} for p in mission.points],
+                "type_name_kk": mission.type_name_kk,
+                "type_name_ru": mission.type_name_ru,
+                "instruction_kk": mission.instruction_kk,
+                "instruction_ru": mission.instruction_ru,
+                "card": {
+                    "title": card.title,
+                    "situation": card.situation,
+                    "lines": list(card.lines),
+                    "format": card.format,
+                },
+                "points": [{"id": p.id, "goal": p.goal} for p in mission.points],
                 "next_point": self._next_point_id(),
             }
         )
@@ -231,8 +253,10 @@ class MissionSession:
         self._latest_partial = None
         self._turn += 1
         rescue = bool(heard.text) and heard.english_share < RESCUE_BELOW_ENGLISH_SHARE
-        if not rescue:
-            self._covered = self._covered | covered_points(self._mission, heard.text)
+        asked = self._next_point_id()
+        just_covered = asked if asked is not None and not rescue and covers(self._mission, heard) else None
+        if just_covered is not None:
+            self._covered = self._covered | {just_covered}
         await self._send(
             {
                 "type": "heard",
@@ -244,21 +268,27 @@ class MissionSession:
                 "next_point": self._next_point_id(),
             }
         )
-        timing = await self._reply(heard, rescue, started)
+        timing = await self._reply(heard, rescue, just_covered, started)
         await self._send({"type": "timing", "turn": self._turn, "stt_final_ms": stt_ms, **timing})
         if len(self._covered) == len(self._mission.points):
-            await self._send(
-                {"type": "mission_end", "turns": self._turn, "points_covered": sorted(self._covered)}
-            )
+            covered = [p.id for p in self._mission.points if p.id in self._covered]
+            if self._run_id is not None:
+                try:
+                    await self._deps.recorder.finish(
+                        self._run_id, self._turn, covered, len(self._mission.points)
+                    )
+                except Exception:
+                    logger.exception("Could not record the finish of run %s", self._run_id)
+            await self._send({"type": "mission_end", "turns": self._turn, "points_covered": covered})
             await self._t.close(1000)
             return True
         return False
 
-    async def _reply(self, heard: Transcript, rescue: bool, started: float) -> dict[str, Any]:
+    async def _reply(
+        self, heard: Transcript, rescue: bool, just_covered: str | None, started: float
+    ) -> dict[str, Any]:
         assert self._mission is not None
-        context = ReplyContext(
-            self._mission.id, self._turn, heard, self._covered, self._next_point_id(), rescue
-        )
+        context = ReplyContext(self._mission, self._turn, heard, self._covered, just_covered, rescue)
         shown, spoken, first_ms = "", "", None
         try:
             async with asyncio.timeout(self._deps.reply_timeout_s):
