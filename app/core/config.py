@@ -28,6 +28,8 @@ class Settings(BaseSettings):
     otp_max_attempts: int = 5
     otp_per_phone_per_hour: int = 5
     otp_per_ip_per_hour: int = 20
+    # Apple/Google token checks (sign-in and deletion) per client address.
+    social_per_ip_per_hour: int = 30
 
     allowed_phone_regions: tuple[str, ...] = Field(default=("KZ",))
     # Proxies whose X-Forwarded-For we trust, as CIDRs. Empty = use the TCP peer address.
@@ -43,6 +45,10 @@ class Settings(BaseSettings):
     # tilmate content API (read-only). Production uses only published tasks.
     tilmate_url: str = "https://api.tilmate.kz/v1"
     tilmate_published_only: bool = False
+
+    # Apple / Google sign-in: the app ids that may appear as the token audience. Empty = provider disabled.
+    apple_client_ids: tuple[str, ...] = ()
+    google_client_ids: tuple[str, ...] = ()
 
     # Learners' turn recordings (local folder in development; object storage in production).
     audio_dir: str = "var/audio"

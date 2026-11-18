@@ -105,10 +105,27 @@ Path = {
 
 Open a past report with `GET /v1/runs/{id}/report`. All three answer `not_found` for another learner's runs.
 
+## Apple / Google sign-in and account deletion
+
+| Method | Path | Body | Success `data` |
+|---|---|---|---|
+| POST | `/v1/auth/social` | `{ provider: apple or google, id_token, nonce? }` | `TokenPair` (`user.phone` is null) |
+| POST | `/v1/me/delete/request` | none | `{ method: code, expires_in_s, resend_after_s }` or `{ method: provider, provider }` |
+| POST | `/v1/me/delete/confirm` | `{ code }` or `{ provider, id_token, nonce? }` | `{ status: deleted }` |
+
+- Apple needs `nonce`: the app makes a random nonce, gives Apple its sha256, and sends the raw nonce here.
+- A provider with no configured app id answers `provider_disabled` (404); a bad token `social_token_invalid` (401).
+- Deleting with Apple/Google needs a token issued in the last 5 minutes (sign in again right before confirming);
+  an older one is `social_token_invalid`. An Apple/Google account that sends `{ code }` gets `reauth_required` (409).
+- Apple/Google token checks are limited per client address (`rate_limited`, 429, with `retry_after_s`).
+- Deletion closes the account at once (every token stops working). A background job then erases all runs,
+  recordings, reports, mistakes and consents (retried by the sweeper); the phone is blanked and may sign up anew.
+
 ## Error codes
 
 `validation_error` (422) · `invalid_phone` (422) · `rate_limited` (429) · `otp_cooldown` (429) ·
 `otp_invalid` (400) · `otp_expired` (400) · `otp_locked` (423) · `token_invalid` (401) · `token_expired` (401) ·
 `otp_send_failed` (503) · `content_empty` (409) · `not_draft` (409) ·
 `consent_version_mismatch` (409) · `age_not_allowed` (422) · `birth_year_locked` (409) · `guardian_required` (422) · `guardian_same_phone` (422) ·
-`guardian_pending` (409) · `guardian_not_pending` (409) · `not_found` (404) · `http_error` (other 4xx) · `internal_error` (500)
+`guardian_pending` (409) · `guardian_not_pending` (409) · `social_token_invalid` (401) · `provider_disabled` (404) ·
+`reauth_required` (409) · `not_found` (404) · `http_error` (other 4xx) · `internal_error` (500)

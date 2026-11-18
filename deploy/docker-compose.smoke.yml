@@ -1,0 +1,11 @@
+# Local smoke test only: runs the production stack in dev mode (sign-in codes go to the log, because there is
+# no SMS provider configured). Never use on a server.
+#   docker compose -f docker-compose.prod.yml -f docker-compose.smoke.yml up -d postgres redis migrate api worker
+services:
+  api:
+    environment:
+      UYREN_ENV: dev
+    ports: ["127.0.0.1:8180:8100"]
+  worker:
+    environment:
+      UYREN_ENV: dev

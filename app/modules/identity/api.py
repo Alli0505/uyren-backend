@@ -4,8 +4,8 @@ from fastapi import APIRouter, Request, status
 
 from app.core.deps import client_ip
 from app.core.errors import envelope
-from app.modules.identity.deps import AuthDep
-from app.modules.identity.schemas import OtpRequestIn, OtpVerifyIn, RefreshIn
+from app.modules.identity.deps import AuthDep, OtpDep
+from app.modules.identity.schemas import OtpRequestIn, OtpVerifyIn, RefreshIn, SocialIn
 
 router = APIRouter(prefix="/v1/auth", tags=["auth"])
 
@@ -18,6 +18,13 @@ async def request_otp(body: OtpRequestIn, request: Request, auth: AuthDep) -> di
 @router.post("/otp/verify")
 async def verify_otp(body: OtpVerifyIn, auth: AuthDep) -> dict:
     return envelope((await auth.verify_otp(body.phone, body.code)).model_dump(mode="json"))
+
+
+@router.post("/social")
+async def social(body: SocialIn, request: Request, auth: AuthDep, otp: OtpDep) -> dict:
+    await otp.limit_social(client_ip(request))
+    subject = await request.app.state.social_verifier.verify(body.provider, body.id_token, body.nonce)
+    return envelope((await auth.social_sign_in(body.provider, subject)).model_dump(mode="json"))
 
 
 @router.post("/refresh")

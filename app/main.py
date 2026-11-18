@@ -6,6 +6,7 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from pathlib import Path
 
+import httpx
 from fastapi import FastAPI
 from redis.asyncio import Redis
 
@@ -14,10 +15,11 @@ from app.core.clock import Clock, system_clock
 from app.core.config import Settings, get_settings
 from app.core.db import make_engine, make_sessionmaker
 from app.core.errors import envelope, install_error_handlers
+from app.modules.account import api as account_api
 from app.modules.assessment import api as assessment_api
 from app.modules.assessment import models as _assessment_models  # noqa: F401  (register tables)
 from app.modules.assessment.pipeline import queue_assessment
-from app.modules.assessment.queue import ArqGradingQueue, GradingQueue
+from app.modules.assessment.queue import ArqGradingQueue, GradingQueue, PurgeQueue
 from app.modules.consent import api as consent_api
 from app.modules.consent import models as _consent_models  # noqa: F401  (register tables)
 from app.modules.content import models as _content_models  # noqa: F401  (register tables)
@@ -25,6 +27,7 @@ from app.modules.curriculum import api as curriculum_api
 from app.modules.curriculum import models as _curriculum_models  # noqa: F401  (register tables)
 from app.modules.identity import api as identity_api
 from app.modules.identity.sender import LogOtpSender, OtpSender
+from app.modules.identity.social import SocialVerifier
 from app.modules.mission import runs as _mission_runs  # noqa: F401  (register tables)
 from app.modules.mission import ws as mission_ws
 from app.modules.mission.catalog import DbCatalog, DbRecorder
@@ -42,6 +45,7 @@ def create_app(
     sender: OtpSender | None = None,
     clock: Clock | None = None,
     grading_queue: GradingQueue | None = None,
+    purge_queue: PurgeQueue | None = None,
 ) -> FastAPI:
     settings = settings or get_settings()
     sender = sender or LogOtpSender()
@@ -56,6 +60,7 @@ def create_app(
         close_queue = getattr(app.state.grading_queue, "aclose", None)
         if close_queue is not None:
             await close_queue()
+        await app.state.social_verifier.aclose()
 
     show_docs = settings.env != "prod"
     app = FastAPI(
@@ -83,6 +88,10 @@ def create_app(
     )
     app.state.audio_store = LocalAudioStore(Path(settings.audio_dir))
     app.state.grading_queue = grading_queue or ArqGradingQueue(settings.redis_url)
+    app.state.purge_queue = purge_queue or app.state.grading_queue
+    app.state.social_verifier = SocialVerifier(
+        httpx.AsyncClient(), settings.apple_client_ids, settings.google_client_ids, clock=app.state.clock
+    )
 
     async def after_mission_finish(run_id: uuid.UUID) -> None:
         async with app.state.sessionmaker() as session:
@@ -107,6 +116,7 @@ def create_app(
     app.include_router(curriculum_api.router)
     app.include_router(assessment_api.router)
     app.include_router(progress_api.router)
+    app.include_router(account_api.router)
 
     @app.get("/health", tags=["ops"])
     async def health() -> dict:

@@ -31,7 +31,7 @@ from app.modules.assessment.report import (
 )
 from app.modules.assessment.safety import contains_profanity
 from app.modules.content.models import TilmateTask
-from app.modules.mission.runs import MissionRun, MissionTurn
+from app.modules.mission.runs import MissionRun, MissionTurn, lock_live_run_owner
 from app.modules.mission.script import MissionScript, script_from_task
 from app.modules.speech.audio_store import AudioStore
 
@@ -93,6 +93,8 @@ def _base_report(status: str, grader: str, script: MissionScript, turns: list[Mi
 
 
 async def _store(session: AsyncSession, run_id: uuid.UUID, report: Report, now: datetime) -> None:
+    """Every result is written here, under the learner's row lock: a deleted learner's run gets nothing."""
+    await lock_live_run_owner(session, run_id)
     assessment = await session.scalar(select(Assessment).where(Assessment.run_id == run_id))
     if assessment is None:
         assessment = Assessment(run_id=run_id, queued_at=now, updated_at=now, attempts=0)
@@ -111,6 +113,12 @@ async def _finished_report(session: AsyncSession, run_id: uuid.UUID) -> Report |
     if assessment is not None and assessment.status in TERMINAL and assessment.report is not None:
         return Report.model_validate(assessment.report)
     return None
+
+
+async def _refuse_closed_account(session: AsyncSession, run_id: uuid.UUID) -> None:
+    """Raises AccountClosed for a deleted learner's run; an unknown run is left to `_load` (LookupError)."""
+    if await session.get(MissionRun, run_id) is not None:
+        await lock_live_run_owner(session, run_id)
 
 
 async def _begin(session: AsyncSession, run_id: uuid.UUID, now: datetime) -> None:
@@ -133,6 +141,7 @@ async def assess_run(
     finished = await _finished_report(session, run_id)
     if finished is not None:
         return finished
+    await _refuse_closed_account(session, run_id)
     await _begin(session, run_id, now)
     run, turns, script = await _load(session, run_id)
     if not turns:  # every turn write failed: never score a learner on nothing

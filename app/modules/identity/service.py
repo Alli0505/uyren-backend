@@ -3,12 +3,15 @@
 import uuid
 from datetime import timedelta
 
+from sqlalchemy import delete, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.clock import Clock
 from app.core.config import Settings
 from app.core.errors import AppError
 from app.modules.identity import repository as repo
+from app.modules.identity.models import AuthIdentity, User
 from app.modules.identity.otp import OtpService
 from app.modules.identity.phone import normalize_phone
 from app.modules.identity.schemas import TokenPairOut, UserOut
@@ -45,6 +48,54 @@ class AuthService:
         await self._session.commit()
         return pair
 
+    async def social_sign_in(self, provider: str, subject: str) -> TokenPairOut:
+        """`subject` is verified by SocialVerifier. A deleted learner's identity starts a new learner."""
+        identity = await self._live_identity(provider, subject)
+        if identity is not None:
+            return await self._sign_in(identity.user_id, is_new=False)
+        try:
+            user_id = await self._link_new_learner(provider, subject)
+        except IntegrityError:
+            # A parallel first sign-in with the same account won the race: sign in to its learner.
+            await self._session.rollback()
+            identity = await self._live_identity(provider, subject)
+            if identity is None:
+                raise
+            return await self._sign_in(identity.user_id, is_new=False)
+        return await self._sign_in(user_id, is_new=True)
+
+    async def _live_identity(self, provider: str, subject: str) -> AuthIdentity | None:
+        return await self._session.scalar(
+            select(AuthIdentity)
+            .join(User, User.id == AuthIdentity.user_id)
+            .where(
+                AuthIdentity.provider == provider, AuthIdentity.subject == subject, User.deleted_at.is_(None)
+            )
+        )
+
+    async def _link_new_learner(self, provider: str, subject: str) -> uuid.UUID:
+        user = User(phone=None)
+        self._session.add(user)
+        await self._session.flush()
+        # A previous (deleted, not yet purged) learner may still hold this identity; the new learner takes it
+        # over. A live learner's identity is never taken: the insert then fails on the unique constraint.
+        deleted_learners = select(User.id).where(User.deleted_at.is_not(None))
+        await self._session.execute(
+            delete(AuthIdentity).where(
+                AuthIdentity.provider == provider,
+                AuthIdentity.subject == subject,
+                AuthIdentity.user_id.in_(deleted_learners),
+            )
+        )
+        self._session.add(AuthIdentity(user_id=user.id, provider=provider, subject=subject))
+        await self._session.flush()
+        return user.id
+
+    async def _sign_in(self, user_id: uuid.UUID, is_new: bool) -> TokenPairOut:
+        pair = await self._issue(user_id, None, is_new, family_id=uuid.uuid4())
+        await self._session.commit()
+        return pair
+
     async def refresh(self, refresh_token: str) -> TokenPairOut:
         now = self._clock()
         stored = await repo.find_refresh_token(self._session, hash_refresh_token(refresh_token))
@@ -71,7 +122,7 @@ class AuthService:
             await self._session.commit()
 
     async def _issue(
-        self, user_id: uuid.UUID, phone: str, is_new: bool, family_id: uuid.UUID
+        self, user_id: uuid.UUID, phone: str | None, is_new: bool, family_id: uuid.UUID
     ) -> TokenPairOut:
         refresh = new_refresh_token()
         expires_at = self._clock() + timedelta(seconds=self._settings.refresh_token_ttl_s)

@@ -40,3 +40,22 @@ async def test_deleting_a_run_removes_its_audio(tmp_path):
     await store.delete_run(run_id)
 
     assert not (tmp_path / "runs" / str(run_id)).exists()
+
+
+async def test_deleting_a_run_without_recordings_is_fine(tmp_path):
+    await LocalAudioStore(tmp_path).delete_run(uuid.uuid4())
+
+
+async def test_a_failed_delete_is_reported_not_ignored(tmp_path):
+    store = LocalAudioStore(tmp_path)
+    run_id = uuid.uuid4()
+    key = await store.save_turn(run_id, 1, b"RIFF")
+    run_dir = (tmp_path / key).parent
+    run_dir.chmod(0o500)  # its files cannot be removed
+    try:
+        with pytest.raises(OSError):
+            await store.delete_run(run_id)
+    finally:
+        run_dir.chmod(0o700)
+
+    assert (tmp_path / key).exists()

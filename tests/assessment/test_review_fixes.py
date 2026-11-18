@@ -82,7 +82,7 @@ async def test_sweeper_requeues_stuck_rows_and_gives_up_after_the_last_try(app, 
     assert sorted(map(str, enqueued)) == sorted(map(str, [queued_run, running_run]))
     assert (await assessment(app, exhausted_run)).status == "partial"
     assert (await assessment(app, fresh_run)).status == "queued"
-    assert summary == {"requeued": 2, "gave_up": 1}
+    assert summary == {"requeued": 2, "gave_up": 1, "purges": 0}
 
 
 async def test_enqueue_failure_after_finish_is_logged_and_left_for_the_sweeper(app, client, sender, caplog):

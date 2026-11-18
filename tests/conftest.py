@@ -85,10 +85,15 @@ class FakeQueue:
     async def enqueue(self, run_id, retry_tag=None) -> None:
         self.enqueued.append(run_id)
 
+    async def enqueue_purge(self, user_id, retry_tag=None) -> None:
+        self.enqueued.append(user_id)
+
 
 @pytest.fixture
 async def app(_schema, settings, sender, clock, redis):
-    application = create_app(settings, redis=redis, sender=sender, clock=clock, grading_queue=FakeQueue())
+    application = create_app(
+        settings, redis=redis, sender=sender, clock=clock, grading_queue=FakeQueue(), purge_queue=FakeQueue()
+    )
     yield application
     engine = application.state.engine
     async with engine.begin() as conn:

@@ -15,7 +15,7 @@ from typing import Any, Protocol
 
 from app.modules.mission.catalog import MissionCatalog, RunRecorder
 from app.modules.mission.ports import ReplyContext, ReplyModel
-from app.modules.mission.runs import TurnRecord
+from app.modules.mission.runs import AccountClosed, TurnRecord
 from app.modules.mission.script import MissionScript, covers
 from app.modules.speech.audio_store import pcm_to_wav
 from app.modules.speech.ports import Stt, SttStream, SttUnavailable, Transcript, Tts
@@ -41,6 +41,11 @@ class SessionRefused(Exception):
         self.code = code
         self.close_code = close_code
         self.message = message or code
+
+
+def _signed_out() -> SessionRefused:
+    """The learner deleted their account while connected: same answer as a revoked token at connect."""
+    return SessionRefused("token_invalid", 4401, "Sign in again")
 
 
 class ActiveSessions:
@@ -161,6 +166,8 @@ class MissionSession:
         assert self._user is not None
         try:
             self._run_id = await self._deps.recorder.start(self._user, mission)
+        except AccountClosed:
+            raise _signed_out() from None
         except Exception:
             logger.exception("Could not record the start of %s; the mission continues", mission.task_id)
         card = mission.card
@@ -343,6 +350,8 @@ class MissionSession:
         )
         try:
             await self._deps.recorder.turn(self._run_id, record, pcm_to_wav(pcm) if pcm else b"")
+        except AccountClosed:
+            raise _signed_out() from None
         except Exception:
             logger.exception("Could not record turn %s of run %s", self._turn, self._run_id)
 

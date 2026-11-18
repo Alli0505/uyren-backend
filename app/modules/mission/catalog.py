@@ -11,7 +11,13 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from app.core.clock import Clock
 from app.modules.content.models import TilmateTask
 from app.modules.curriculum.models import PUBLISHED, CurriculumVersion, Mission, Unit
-from app.modules.mission.runs import TurnRecord, record_finish, record_start, record_turn
+from app.modules.mission.runs import (
+    TurnRecord,
+    lock_live_run_owner,
+    record_finish,
+    record_start,
+    record_turn,
+)
 from app.modules.mission.script import MissionScript, script_from_task
 from app.modules.speech.audio_store import AudioStore
 
@@ -84,8 +90,10 @@ class DbRecorder:
         self._after_finish = after_finish
 
     async def turn(self, run_id: uuid.UUID, record: TurnRecord, audio: bytes) -> None:
-        key = await self._audio.save_turn(run_id, record.index, audio) if audio else None
+        """Raises AccountClosed, before writing anything, once the learner has deleted their account."""
         async with self._sessionmaker() as session:
+            await lock_live_run_owner(session, run_id)
+            key = await self._audio.save_turn(run_id, record.index, audio) if audio else None
             await record_turn(session, run_id, record, key, self._clock())
 
     async def start(self, user_id: uuid.UUID, script: MissionScript) -> uuid.UUID:

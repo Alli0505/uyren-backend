@@ -108,7 +108,7 @@ class ConsentService:
         if self._clock().year - birth_year <= MIN_AGE:
             raise AppError("age_not_allowed", f"Uyren is for learners born {MIN_AGE + 1}+ years ago.", 422)
 
-    def _guardian_phone(self, raw: str | None, learner_phone: str) -> str:
+    def _guardian_phone(self, raw: str | None, learner_phone: str | None) -> str:
         if not raw:
             raise AppError("guardian_required", "Learners under 18 need a parent's phone number.", 422)
         phone = normalize_phone(raw, self._settings.allowed_phone_regions)
