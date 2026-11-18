@@ -1,0 +1,172 @@
+"""History, streaks, trends and level completion for one learner."""
+
+import uuid
+from collections import Counter
+from datetime import datetime
+from typing import Any
+
+from sqlalchemy import Float, and_, cast, func, select, tuple_
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.errors import AppError
+from app.modules.assessment.models import DONE, Assessment
+from app.modules.content.models import TilmateTask
+from app.modules.curriculum.builder import LEVELS
+from app.modules.curriculum.service import path_for
+from app.modules.mission.runs import MissionRun, MissionTurn
+from app.modules.progress.days import local_day, streaks, week
+
+TREND_SIZE = 10
+AREAS = ("task", "fluency", "language", "pronunciation")
+
+_ENGLISH_TURN = and_(
+    MissionTurn.rescue.is_(False),
+    MissionTurn.text != "",
+    func.jsonb_typeof(MissionTurn.languages["en"]) == "number",
+    cast(MissionTurn.languages["en"].astext, Float) >= 0.5,
+    MissionTurn.audio_key.is_not(None),
+)
+
+
+async def history(
+    session: AsyncSession, user_id: uuid.UUID, limit: int, before: uuid.UUID | None
+) -> dict[str, Any]:
+    query = (
+        select(MissionRun, TilmateTask, Assessment)
+        .join(TilmateTask, TilmateTask.id == MissionRun.tilmate_task_id)
+        .outerjoin(Assessment, Assessment.run_id == MissionRun.id)
+        .where(MissionRun.user_id == user_id, MissionRun.finished_at.is_not(None))
+        .order_by(MissionRun.finished_at.desc(), MissionRun.id.desc())
+        .limit(limit + 1)
+    )
+    if before is not None:
+        anchor = await session.get(MissionRun, before)
+        if anchor is None or anchor.user_id != user_id or anchor.finished_at is None:
+            raise AppError("invalid_cursor", "This page cursor is not valid; start from the first page", 422)
+        query = query.where(tuple_(MissionRun.finished_at, MissionRun.id) < (anchor.finished_at, anchor.id))
+    rows = (await session.execute(query)).all()
+    items = [_history_item(run, task, assessment) for run, task, assessment in rows[:limit]]
+    return {"items": items, "next": items[-1]["id"] if len(rows) > limit else None}
+
+
+def _history_item(run: MissionRun, task: TilmateTask, assessment: Assessment | None) -> dict[str, Any]:
+    report = assessment.report if assessment is not None and assessment.status == DONE else None
+    return {
+        "id": str(run.id),
+        "task_id": task.id,
+        "title": task.title,
+        "level": task.level,
+        "finished_at": run.finished_at.isoformat() if run.finished_at else None,
+        "report_status": assessment.status if assessment is not None else "queued",
+        "total": report.get("total") if report else None,
+        "band": report.get("band") if report else None,
+    }
+
+
+async def turn_audio_key(
+    session: AsyncSession, user_id: uuid.UUID, run_id: uuid.UUID, index: int
+) -> str | None:
+    return await session.scalar(
+        select(MissionTurn.audio_key)
+        .join(MissionRun, MissionRun.id == MissionTurn.run_id)
+        .where(MissionTurn.run_id == run_id, MissionTurn.index == index, MissionRun.user_id == user_id)
+    )
+
+
+async def progress(session: AsyncSession, user_id: uuid.UUID, level: str, now: datetime) -> dict[str, Any]:
+    finished = (
+        await session.scalars(
+            select(MissionRun.finished_at).where(
+                MissionRun.user_id == user_id, MissionRun.finished_at.is_not(None)
+            )
+        )
+    ).all()
+    counts = Counter(local_day(moment) for moment in finished)
+    today = local_day(now)
+    streak = streaks(set(counts), today)
+    spoken_ms = await session.scalar(
+        select(func.coalesce(func.sum(MissionTurn.duration_ms), 0))
+        .join(MissionRun, MissionRun.id == MissionTurn.run_id)
+        .where(MissionRun.user_id == user_id)
+    )
+    trend, areas = await _trend_and_areas(session, user_id)
+    return {
+        "streak": {"days": streak.days, "today_done": streak.today_done, "best": streak.best},
+        "week": [{"date": d.date.isoformat(), "missions": d.missions} for d in week(counts, today)],
+        "totals": {"missions": len(finished), "minutes_spoken": int(spoken_ms) // 60_000},
+        "trend": trend,
+        "areas": areas,
+        "level": await _level(session, user_id, level),
+    }
+
+
+async def _trend_and_areas(
+    session: AsyncSession, user_id: uuid.UUID
+) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+    rows = (
+        await session.execute(
+            select(MissionRun.id, MissionRun.finished_at, Assessment.report)
+            .join(Assessment, Assessment.run_id == MissionRun.id)
+            .where(
+                MissionRun.user_id == user_id, Assessment.status == DONE, MissionRun.finished_at.is_not(None)
+            )
+            .order_by(MissionRun.finished_at.desc(), MissionRun.id.desc())
+            .limit(TREND_SIZE)
+        )
+    ).all()
+    rows = list(reversed(rows))
+    trend = [
+        {"run_id": str(run_id), "finished_at": finished_at.isoformat(), "total": report.get("total")}
+        for run_id, finished_at, report in rows
+    ]
+    scores: dict[str, list[float]] = {area: [] for area in AREAS}
+    for _, _, report in rows:
+        for area in report.get("areas", []):
+            if area.get("id") in scores and area.get("score") is not None and not area.get("not_scored"):
+                scores[area["id"]].append(area["score"])
+    areas = {area: (round(sum(v) / len(v), 2) if v else None) for area, v in scores.items()}
+    return trend, areas
+
+
+async def _level(session: AsyncSession, user_id: uuid.UUID, level: str) -> dict[str, Any]:
+    path = await path_for(session, user_id, level)
+    units = path["units"]
+    passed = sum(1 for unit in units if unit["passed"])
+    completed = bool(units) and passed == len(units)
+    index = LEVELS.index(level)
+    return {
+        "code": level,
+        "units_passed": passed,
+        "units_total": len(units),
+        "completed": completed,
+        "next": LEVELS[index + 1] if index + 1 < len(LEVELS) else None,
+        "clips": await _clips(session, user_id, level) if completed else None,
+    }
+
+
+async def _clips(session: AsyncSession, user_id: uuid.UUID, level: str) -> dict[str, Any] | None:
+    base = (
+        select(MissionTurn.run_id, MissionTurn.index, MissionRun.finished_at)
+        .join(MissionRun, MissionRun.id == MissionTurn.run_id)
+        .where(MissionRun.user_id == user_id, MissionRun.finished_at.is_not(None), _ENGLISH_TURN)
+    )
+    first = (
+        await session.execute(
+            base.order_by(MissionRun.finished_at, MissionRun.id, MissionTurn.index).limit(1)
+        )
+    ).first()
+    latest = (
+        await session.execute(
+            base.join(TilmateTask, TilmateTask.id == MissionRun.tilmate_task_id)
+            .where(TilmateTask.level == level)
+            .order_by(MissionRun.finished_at.desc(), MissionRun.id.desc(), MissionTurn.index)
+            .limit(1)
+        )
+    ).first()
+    if first is None or latest is None:
+        return None
+
+    def clip(row: Any) -> dict[str, Any]:
+        return {"run_id": str(row.run_id), "index": row.index, "date": local_day(row.finished_at).isoformat()}
+
+    return {"first": clip(first), "latest": clip(latest)}

@@ -123,6 +123,7 @@ async def path_for(session: AsyncSession, user_id: uuid.UUID, level: str) -> dic
 
     visible = [view for view in units if view["missions"]]
     for view in visible:
+        view["passed"] = _passed(view)
         del view["checkpoint"], view["unlocked"]
     return {"level": level, "version": version.label, "units": visible, "next": next_mission}
 

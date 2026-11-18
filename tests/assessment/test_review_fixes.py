@@ -132,3 +132,31 @@ async def test_report_of_an_unfinished_run_says_so(app, client, sender):
     data = (await client.get(f"/v1/runs/{run_id}/report", headers=headers)).json()["data"]
 
     assert data == {"status": "unfinished", "report": None}
+
+
+async def test_sweeper_grades_finished_runs_that_never_got_an_assessment_row(app, client, sender, clock):
+    user_id, _ = await signed_in(client, sender)
+    orphan = await finished_run(app, user_id, GOOD)  # finished, but queue_assessment never ran
+    clock.advance(seconds=STUCK_QUEUED_AFTER.total_seconds() + 1)
+    enqueued = []
+
+    class Queue:
+        async def enqueue(self, run_id, retry_tag=None):
+            enqueued.append(run_id)
+
+    summary = await sweep_stuck({"sessionmaker": app.state.sessionmaker, "clock": clock, "queue": Queue()})
+
+    assert enqueued == [orphan] and summary["requeued"] == 1
+    assert (await assessment(app, orphan)).status == "queued"
+
+
+async def test_a_run_with_no_stored_turns_gets_a_partial_report_not_a_zero(app, client, sender):
+    user_id, _ = await signed_in(client, sender)
+    run_id = await finished_run(app, user_id, [])
+    async with app.state.sessionmaker() as session:
+        await queue_assessment(session, run_id, now=app.state.clock())
+        report = await assess_run(
+            session, run_id, StubGrader(), None, app.state.audio_store, now=app.state.clock()
+        )
+
+    assert report.status == "partial" and report.total is None and report.band is None

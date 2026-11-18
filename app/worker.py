@@ -2,7 +2,7 @@
 
 import logging
 import uuid
-from datetime import timedelta
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -16,13 +16,13 @@ from app.core.config import RedisOnlySettings, get_settings
 from app.core.db import make_engine, make_sessionmaker
 from app.modules.assessment import models as _assessment_models  # noqa: F401  (register tables)
 from app.modules.assessment.models import QUEUED, RUNNING, Assessment
-from app.modules.assessment.pipeline import assess_run, mark_partial
+from app.modules.assessment.pipeline import assess_run, mark_partial, queue_assessment
 from app.modules.assessment.queue import ArqGradingQueue
 from app.modules.assessment.stub import StubGrader
 from app.modules.consent import models as _consent_models  # noqa: F401
 from app.modules.content import models as _content_models  # noqa: F401
 from app.modules.curriculum import models as _curriculum_models  # noqa: F401
-from app.modules.mission import runs as _mission_runs  # noqa: F401
+from app.modules.mission.runs import MissionRun
 from app.modules.speech.audio_store import LocalAudioStore
 
 logger = logging.getLogger("uyren.worker")
@@ -52,10 +52,31 @@ async def grade_run(ctx: dict[str, Any], run_id: str) -> str:
             return (await mark_partial(session, uuid.UUID(run_id), clock())).status
 
 
+async def _adopt_orphans(session: Any, now: datetime) -> int:
+    """Finished runs that never got an assessment row (the DB failed right after the mission) get one now."""
+    orphans = (
+        await session.scalars(
+            select(MissionRun.id)
+            .outerjoin(Assessment, Assessment.run_id == MissionRun.id)
+            .where(
+                MissionRun.finished_at.is_not(None),
+                MissionRun.finished_at < now - STUCK_QUEUED_AFTER,
+                Assessment.id.is_(None),
+            )
+            .limit(SWEEP_BATCH)
+        )
+    ).all()
+    for run_id in orphans:
+        # Back-dated so the same sweep sees it as stuck and enqueues it.
+        await queue_assessment(session, run_id, now - STUCK_QUEUED_AFTER - timedelta(seconds=1))
+    return len(orphans)
+
+
 async def sweep_stuck(ctx: dict[str, Any]) -> dict[str, int]:
     now = ctx["clock"]()
     requeued = gave_up = 0
     async with ctx["sessionmaker"]() as session:
+        await _adopt_orphans(session, now)
         stuck = (
             await session.scalars(
                 select(Assessment)

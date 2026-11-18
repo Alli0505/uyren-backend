@@ -30,6 +30,7 @@ from app.modules.mission import ws as mission_ws
 from app.modules.mission.catalog import DbCatalog, DbRecorder
 from app.modules.mission.coach import ScriptedDana
 from app.modules.mission.session import ActiveSessions
+from app.modules.progress import api as progress_api
 from app.modules.speech.audio_store import LocalAudioStore
 from app.modules.speech.factory import build_stt, build_tts
 
@@ -105,6 +106,7 @@ def create_app(
     app.include_router(mission_ws.router)
     app.include_router(curriculum_api.router)
     app.include_router(assessment_api.router)
+    app.include_router(progress_api.router)
 
     @app.get("/health", tags=["ops"])
     async def health() -> dict:
