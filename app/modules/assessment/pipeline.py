@@ -135,6 +135,11 @@ async def assess_run(
         return finished
     await _begin(session, run_id, now)
     run, turns, script = await _load(session, run_id)
+    if not turns:  # every turn write failed: never score a learner on nothing
+        logger.warning("Run %s has no stored turns; giving a partial report", run_id)
+        report = _base_report(PARTIAL, "none", script, turns)
+        await _store(session, run_id, report, now)
+        return report
     grader_name = getattr(grader, "name", type(grader).__name__)
 
     if any(contains_profanity(t.text) for t in turns):

@@ -68,6 +68,7 @@ In `dev` the OTP code is printed to the API log (no fixed backdoor code).
 Path = {
   "level": "A1", "version": "A1-C1 draft 1" | null,
   "units": [{ "id", "position", "theme", "title_kk", "title_ru", "can_do_kk", "can_do_ru", "done": 2, "total": 9,
+              "passed": true | false,
               "missions": [{ "id": "<uuid>", "task_id": "S-A1-AB-01", "kind": "task" | "checkpoint",
                              "state": "done" | "now" | "open" | "locked", "title_en", "type_name_kk", "type_name_ru" }] }],
   "next": <the mission whose state is "now"> | null
@@ -93,6 +94,16 @@ Path = {
 - `Report` is described in `docs/assessment-v1.md`. `partial` has the transcript and language share but no
   scores; `blocked` (swearing) has no turns and no scores, only a neutral message for the app to show.
 - The mistake bank lists the newest 100 items.
+
+## History and progress (progress module)
+
+| Method | Path | Success `data` |
+|---|---|---|
+| GET | `/v1/runs?limit=20&before=<run id>` | `{ "items": [{ "id", "task_id", "title", "level", "finished_at", "report_status", "total", "band" }], "next" }` |
+| GET | `/v1/runs/{run_id}/turns/{index}/audio` | the learner's own recording, `audio/wav` (not the envelope) |
+| GET | `/v1/progress?level=A1` | streak, week, totals, trend, areas, level — see `docs/progress-v1.md` |
+
+Open a past report with `GET /v1/runs/{id}/report`. All three answer `not_found` for another learner's runs.
 
 ## Error codes
 
