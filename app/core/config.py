@@ -61,6 +61,15 @@ class Settings(BaseSettings):
         return self
 
 
+class RedisOnlySettings(BaseSettings):
+    """Just the Redis address, for code that runs at import time (the arq worker class) where the full
+    settings must not be required: CI and fresh machines have no .env."""
+
+    model_config = SettingsConfigDict(env_prefix="UYREN_", env_file=".env", extra="ignore", frozen=True)
+
+    redis_url: str = "redis://localhost:6381/0"
+
+
 @lru_cache
 def get_settings() -> Settings:
     return Settings()

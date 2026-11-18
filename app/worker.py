@@ -12,7 +12,7 @@ from arq.worker import Retry
 from sqlalchemy import or_, select
 
 from app.core.clock import system_clock
-from app.core.config import get_settings
+from app.core.config import RedisOnlySettings, get_settings
 from app.core.db import make_engine, make_sessionmaker
 from app.modules.assessment import models as _assessment_models  # noqa: F401  (register tables)
 from app.modules.assessment.models import QUEUED, RUNNING, Assessment
@@ -108,4 +108,4 @@ class WorkerSettings:
     on_shutdown = shutdown
     max_tries = MAX_TRIES
     job_timeout = JOB_TIMEOUT_S
-    redis_settings = RedisSettings.from_dsn(get_settings().redis_url)
+    redis_settings = RedisSettings.from_dsn(RedisOnlySettings().redis_url)  # full settings load at startup
