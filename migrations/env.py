@@ -7,6 +7,7 @@ from sqlalchemy.engine import Connection
 
 from app.core.config import get_settings
 from app.core.db import Base, make_engine
+from app.modules.assessment import models as _assessment  # noqa: F401
 from app.modules.consent import models as _consent  # noqa: F401
 from app.modules.content import models as _content  # noqa: F401
 from app.modules.curriculum import models as _curriculum  # noqa: F401

@@ -44,6 +44,9 @@ class Settings(BaseSettings):
     tilmate_url: str = "https://api.tilmate.kz/v1"
     tilmate_published_only: bool = False
 
+    # Learners' turn recordings (local folder in development; object storage in production).
+    audio_dir: str = "var/audio"
+
     @model_validator(mode="after")
     def _require_real_secrets_in_prod(self) -> "Settings":
         if self.env != "prod":

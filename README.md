@@ -14,6 +14,7 @@ cp .env.example .env                 # then put real random values in the two se
 uv sync
 uv run alembic upgrade head
 uv run uvicorn app.main:app_from_env --factory --port 8100
+uv run arq app.worker.WorkerSettings  # grading worker (separate process)
 ```
 
 In `dev` the sign-in code is printed to the server log (`DEV OTP for ...`). There is no fixed backdoor code.

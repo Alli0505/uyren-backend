@@ -2,6 +2,7 @@
 
 import re
 import uuid
+from collections.abc import Awaitable, Callable
 from typing import Protocol
 
 from sqlalchemy import select
@@ -10,8 +11,9 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from app.core.clock import Clock
 from app.modules.content.models import TilmateTask
 from app.modules.curriculum.models import PUBLISHED, CurriculumVersion, Mission, Unit
-from app.modules.mission.runs import record_finish, record_start
+from app.modules.mission.runs import TurnRecord, record_finish, record_start, record_turn
 from app.modules.mission.script import MissionScript, script_from_task
+from app.modules.speech.audio_store import AudioStore
 
 _TASK_ID = re.compile(r"^S-(A1|A2|B1|B2|C1)-[A-Z]{2}-\d{2,3}$")
 
@@ -22,6 +24,7 @@ class MissionCatalog(Protocol):
 
 class RunRecorder(Protocol):
     async def start(self, user_id: uuid.UUID, script: MissionScript) -> uuid.UUID: ...
+    async def turn(self, run_id: uuid.UUID, record: TurnRecord, audio: bytes) -> None: ...
     async def finish(self, run_id: uuid.UUID, turns: int, covered: list[str], total: int) -> None: ...
 
 
@@ -68,9 +71,22 @@ class DbCatalog:
 
 
 class DbRecorder:
-    def __init__(self, sessionmaker: async_sessionmaker[AsyncSession], clock: Clock) -> None:
+    def __init__(
+        self,
+        sessionmaker: async_sessionmaker[AsyncSession],
+        clock: Clock,
+        audio: AudioStore,
+        after_finish: Callable[[uuid.UUID], Awaitable[None]] | None = None,
+    ) -> None:
         self._sessionmaker = sessionmaker
         self._clock = clock
+        self._audio = audio
+        self._after_finish = after_finish
+
+    async def turn(self, run_id: uuid.UUID, record: TurnRecord, audio: bytes) -> None:
+        key = await self._audio.save_turn(run_id, record.index, audio) if audio else None
+        async with self._sessionmaker() as session:
+            await record_turn(session, run_id, record, key, self._clock())
 
     async def start(self, user_id: uuid.UUID, script: MissionScript) -> uuid.UUID:
         async with self._sessionmaker() as session:
@@ -81,3 +97,5 @@ class DbRecorder:
     async def finish(self, run_id: uuid.UUID, turns: int, covered: list[str], total: int) -> None:
         async with self._sessionmaker() as session:
             await record_finish(session, run_id, turns, covered, total, self._clock())
+        if self._after_finish is not None:
+            await self._after_finish(run_id)

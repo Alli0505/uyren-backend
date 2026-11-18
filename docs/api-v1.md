@@ -81,6 +81,19 @@ Path = {
 - Start a mission by sending its `id` as `start.mission` on the mission socket (`docs/mission-ws-v1.md`).
 - Rules (unlocking, progress across versions): `docs/curriculum-v1.md`. Real example: `docs/examples-path-a1.json`.
 
+## Reports and mistakes (assessment module)
+
+| Method | Path | Success `data` |
+|---|---|---|
+| GET | `/v1/runs/{run_id}/report` | `{ "status": "queued" \| "running" \| "done" \| "partial" \| "blocked", "report": Report \| null }` |
+| GET | `/v1/mistakes` | `{ "items": [{ "id", "run_id", "turn", "original", "better", "why_kk", "why_ru", "next_review_at" }] }` |
+
+- `run_id` comes from the mission socket's `mission_end`. Grading runs in the background after the mission;
+  poll the report every 2 s for up to 60 s. Another learner's run is `not_found`.
+- `Report` is described in `docs/assessment-v1.md`. `partial` has the transcript and language share but no
+  scores; `blocked` (swearing) has no turns and no scores, only a neutral message for the app to show.
+- The mistake bank lists the newest 100 items.
+
 ## Error codes
 
 `validation_error` (422) · `invalid_phone` (422) · `rate_limited` (429) · `otp_cooldown` (429) ·

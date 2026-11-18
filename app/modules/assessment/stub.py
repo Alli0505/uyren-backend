@@ -1,0 +1,87 @@
+"""Stand-in grader until Claude Sonnet is configured: scores only what can be measured honestly.
+
+Kazakh and Russian notes are drafts for native-speaker review.
+"""
+
+import re
+
+from app.modules.assessment.ports import GradeInput, GradeOutput
+from app.modules.assessment.report import AREA_MAX, Area
+
+_WORD = re.compile(r"[A-Za-z']+")
+WORDS_PER_SECOND = {"A1": 0.8, "A2": 1.0, "B1": 1.3, "B2": 1.6, "C1": 2.0}
+DISTINCT_WORDS_PER_TURN = {"A1": 4, "A2": 6, "B1": 8, "B2": 10, "C1": 12}
+
+NOTES = {
+    "task": (
+        ("Барлық тапсырманы орындадыңыз.", "Вы выполнили всё задание."),
+        (
+            "Тапсырманың көп бөлігін орындадыңыз. Келесіде қалған тармақтарды да айтып көріңіз.",
+            "Большая часть задания выполнена. В следующий раз скажите и остальные пункты.",
+        ),
+        (
+            "Келесіде карточкадағы әр тармақты айтып көріңіз.",
+            "В следующий раз пройдите каждый пункт карточки.",
+        ),
+    ),
+    "fluency": (
+        ("Еркін, жақсы қарқынмен сөйледіңіз.", "Вы говорили свободно и в хорошем темпе."),
+        (
+            "Жақсы. Келесіде кідірісті азайтып көріңіз.",
+            "Хорошо. В следующий раз попробуйте делать меньше пауз.",
+        ),
+        (
+            "Толық сөйлеммен, ұзағырақ жауап беріп көріңіз.",
+            "Попробуйте отвечать длиннее, полными предложениями.",
+        ),
+    ),
+    "language": (
+        ("Сөз қорыңыз бай.", "Разнообразная лексика."),
+        ("Жақсы. Жаңа сөздерді қосып көріңіз.", "Хорошо. Добавляйте новые слова."),
+        ("Әр жауапқа бір-екі жаңа сөз қосып көріңіз.", "Добавляйте в каждый ответ одно-два новых слова."),
+    ),
+}
+
+
+def _words(text: str) -> list[str]:
+    return [w.lower() for w in _WORD.findall(text)]
+
+
+def _area(area_id: str, ratio: float, tier: int | None = None) -> Area:
+    score = round(min(1.0, max(0.0, ratio)) * AREA_MAX, 1)
+    if tier is None:
+        tier = 0 if score >= 1.2 else 1 if score >= 0.7 else 2
+    note_kk, note_ru = NOTES[area_id][tier]
+    return Area(id=area_id, score=score, note_kk=note_kk, note_ru=note_ru)
+
+
+class StubGrader:
+    name = "stub-v1"
+
+    def grade(self, data: GradeInput) -> GradeOutput:
+        level = data.script.level
+        points = len(data.script.points) or 1
+        covered = len({t.point_id for t in data.turns if t.covered})
+        english = [t for t in data.turns if t.english]
+        words = [w for t in english for w in _words(t.text)]
+        seconds = sum(t.duration_ms for t in english) / 1000
+        rate = len(words) / seconds if seconds else 0.0
+        distinct_per_turn = len(set(words)) / len(english) if english else 0.0
+
+        areas = [
+            # "All done" only when every point is covered; otherwise the note names what is left.
+            _area(
+                "task", covered / points, tier=0 if covered >= points else 1 if covered / points >= 0.5 else 2
+            ),
+            _area("fluency", rate / WORDS_PER_SECOND.get(level, 1.0)),
+            _area("language", distinct_per_turn / DISTINCT_WORDS_PER_TURN.get(level, 6)),
+            Area(id="pronunciation", score=None, not_scored=True),
+        ]
+        return GradeOutput(
+            grader=self.name,
+            areas=areas,
+            corrections=[],
+            praise_kk="Жарайсыз! Миссияны аяқтадыңыз.",
+            praise_ru="Отлично! Вы прошли миссию.",
+            practise_words=[],
+        )

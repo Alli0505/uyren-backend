@@ -90,10 +90,15 @@ class FakeCatalog:
 class FakeRecorder:
     started: list = field(default_factory=list)
     finished: list = field(default_factory=list)
+    turns: list = field(default_factory=list)
+    run_id: object = field(default_factory=lambda: __import__("uuid").uuid4())
+
+    async def turn(self, run_id, record, audio):
+        self.turns.append((record, audio))
 
     async def start(self, user_id, script):
         self.started.append((user_id, script.task_id))
-        return __import__("uuid").uuid4()
+        return self.run_id
 
     async def finish(self, run_id, turns, covered, total):
         self.finished.append((turns, covered, total))

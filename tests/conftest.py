@@ -42,13 +42,14 @@ class MovableClock:
 
 
 @pytest.fixture
-def settings() -> Settings:
+def settings(tmp_path) -> Settings:
     return Settings(
         _env_file=None,
         env="test",
         database_url=TEST_DB_URL,
         jwt_secret="test-jwt-secret-that-is-long-enough-123",
         otp_pepper="test-pepper",
+        audio_dir=str(tmp_path / "audio"),
     )
 
 
@@ -77,9 +78,17 @@ def redis() -> FakeAsyncRedis:
     return FakeAsyncRedis(decode_responses=True)
 
 
+@dataclass
+class FakeQueue:
+    enqueued: list = field(default_factory=list)
+
+    async def enqueue(self, run_id, retry_tag=None) -> None:
+        self.enqueued.append(run_id)
+
+
 @pytest.fixture
 async def app(_schema, settings, sender, clock, redis):
-    application = create_app(settings, redis=redis, sender=sender, clock=clock)
+    application = create_app(settings, redis=redis, sender=sender, clock=clock, grading_queue=FakeQueue())
     yield application
     engine = application.state.engine
     async with engine.begin() as conn:

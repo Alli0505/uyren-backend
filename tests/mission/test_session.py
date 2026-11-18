@@ -411,3 +411,71 @@ async def test_a_failing_run_recorder_never_spoils_a_finished_mission():
 
     assert transport.of_type("mission_end")
     assert not transport.of_type("error")
+
+
+async def test_each_turn_is_recorded_with_its_audio_and_mission_end_names_the_run():
+    import wave
+    from io import BytesIO
+
+    recorder = FakeRecorder()
+    transport, _, session = make(
+        [en("Hello, nice to meet you"), Transcript("мен шай ішкім келеді", {"kk": 1.0}), en("um")],
+        recorder=recorder,
+    )
+    transport.put({"type": "auth", "access_token": "good"})
+    transport.put({"type": "start", "mission": "a1-cafe"})
+    speak_turn(transport, frames=5)
+    speak_turn(transport, frames=2)
+    speak_turn(transport, frames=1)
+    transport.put(None)
+
+    await run_until_closed(session, transport)
+
+    records = [r for r, _ in recorder.turns]
+    assert [(r.index, r.point_id, r.covered, r.rescue) for r in records] == [
+        (1, "p1", True, False),
+        (2, "p2", False, True),
+        (3, "p2", False, False),
+    ]
+    assert records[0].text == "Hello, nice to meet you" and records[1].languages == {"kk": 1.0}
+    assert records[0].duration_ms == 500
+    with wave.open(BytesIO(recorder.turns[0][1])) as w:
+        assert (w.getframerate(), w.getnchannels(), w.getsampwidth()) == (16000, 1, 2)
+        assert w.getnframes() == 5 * 1600
+
+
+async def test_mission_end_carries_the_run_id():
+    recorder = FakeRecorder()
+    transport, _, session = make(
+        [
+            en("Hello, nice to meet you"),
+            en("I would like plov and green tea"),
+            en("Can I have the bill please"),
+        ],
+        recorder=recorder,
+    )
+    transport.put({"type": "auth", "access_token": "good"})
+    transport.put({"type": "start", "mission": "a1-cafe"})
+    for _ in range(3):
+        speak_turn(transport)
+    transport.put(None)
+
+    await run_until_closed(session, transport)
+
+    assert transport.of_type("mission_end")[0]["run_id"] == str(recorder.run_id)
+
+
+async def test_a_turn_recorder_failure_does_not_stop_the_mission():
+    class FlakyRecorder(FakeRecorder):
+        async def turn(self, run_id, record, audio):
+            raise OSError("disk full")
+
+    transport, _, session = make([en("Hello, nice to meet you")], recorder=FlakyRecorder())
+    transport.put({"type": "auth", "access_token": "good"})
+    transport.put({"type": "start", "mission": "a1-cafe"})
+    speak_turn(transport)
+    transport.put(None)
+
+    await run_until_closed(session, transport)
+
+    assert transport.of_type("heard") and not transport.of_type("error")

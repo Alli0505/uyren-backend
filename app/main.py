@@ -1,8 +1,10 @@
 """Application factory. Everything shared lives on `app.state` so tests can swap it."""
 
 import logging
+import uuid
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 from fastapi import FastAPI
 from redis.asyncio import Redis
@@ -12,6 +14,10 @@ from app.core.clock import Clock, system_clock
 from app.core.config import Settings, get_settings
 from app.core.db import make_engine, make_sessionmaker
 from app.core.errors import envelope, install_error_handlers
+from app.modules.assessment import api as assessment_api
+from app.modules.assessment import models as _assessment_models  # noqa: F401  (register tables)
+from app.modules.assessment.pipeline import queue_assessment
+from app.modules.assessment.queue import ArqGradingQueue, GradingQueue
 from app.modules.consent import api as consent_api
 from app.modules.consent import models as _consent_models  # noqa: F401  (register tables)
 from app.modules.content import models as _content_models  # noqa: F401  (register tables)
@@ -24,6 +30,7 @@ from app.modules.mission import ws as mission_ws
 from app.modules.mission.catalog import DbCatalog, DbRecorder
 from app.modules.mission.coach import ScriptedDana
 from app.modules.mission.session import ActiveSessions
+from app.modules.speech.audio_store import LocalAudioStore
 from app.modules.speech.factory import build_stt, build_tts
 
 
@@ -33,6 +40,7 @@ def create_app(
     redis: Redis | None = None,
     sender: OtpSender | None = None,
     clock: Clock | None = None,
+    grading_queue: GradingQueue | None = None,
 ) -> FastAPI:
     settings = settings or get_settings()
     sender = sender or LogOtpSender()
@@ -44,6 +52,9 @@ def create_app(
         yield
         await app.state.engine.dispose()
         await app.state.redis.aclose()
+        close_queue = getattr(app.state.grading_queue, "aclose", None)
+        if close_queue is not None:
+            await close_queue()
 
     show_docs = settings.env != "prod"
     app = FastAPI(
@@ -69,7 +80,23 @@ def create_app(
     app.state.mission_catalog = DbCatalog(
         app.state.sessionmaker, allow_draft_tasks=not settings.tilmate_published_only
     )
-    app.state.mission_recorder = DbRecorder(app.state.sessionmaker, app.state.clock)
+    app.state.audio_store = LocalAudioStore(Path(settings.audio_dir))
+    app.state.grading_queue = grading_queue or ArqGradingQueue(settings.redis_url)
+
+    async def after_mission_finish(run_id: uuid.UUID) -> None:
+        async with app.state.sessionmaker() as session:
+            await queue_assessment(session, run_id, now=app.state.clock())
+        try:
+            await app.state.grading_queue.enqueue(run_id)
+        except Exception:
+            logging.getLogger("uyren.assessment").warning(
+                "Could not enqueue grading for run %s; the sweeper will retry", run_id, exc_info=True
+            )
+
+    app.state.after_mission_finish = after_mission_finish
+    app.state.mission_recorder = DbRecorder(
+        app.state.sessionmaker, app.state.clock, app.state.audio_store, after_finish=after_mission_finish
+    )
 
     install_error_handlers(app)
     app.include_router(identity_api.router)
@@ -77,6 +104,7 @@ def create_app(
     app.include_router(me.router)
     app.include_router(mission_ws.router)
     app.include_router(curriculum_api.router)
+    app.include_router(assessment_api.router)
 
     @app.get("/health", tags=["ops"])
     async def health() -> dict:

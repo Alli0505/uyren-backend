@@ -15,7 +15,9 @@ from typing import Any, Protocol
 
 from app.modules.mission.catalog import MissionCatalog, RunRecorder
 from app.modules.mission.ports import ReplyContext, ReplyModel
+from app.modules.mission.runs import TurnRecord
 from app.modules.mission.script import MissionScript, covers
+from app.modules.speech.audio_store import pcm_to_wav
 from app.modules.speech.ports import Stt, SttStream, SttUnavailable, Transcript, Tts
 
 logger = logging.getLogger("uyren.mission")
@@ -91,6 +93,7 @@ class MissionSession:
         self._listening = False
         self._turn = 0
         self._turn_bytes = 0
+        self._turn_audio = bytearray()
         self._covered: frozenset[str] = frozenset()
         self._user: uuid.UUID | None = None
         # True after the server ended a turn on its own (length cap, speech failure): the learner's
@@ -220,6 +223,7 @@ class MissionSession:
                 return
         self._listening = True
         self._turn_bytes = 0
+        self._turn_audio = bytearray()
 
     async def _on_audio(self, pcm: bytes) -> bool:
         """Returns True when the mission ended because the turn hit its length limit."""
@@ -228,6 +232,7 @@ class MissionSession:
         room = MAX_TURN_BYTES - self._turn_bytes
         chunk = pcm[:room]
         self._turn_bytes += len(chunk)
+        self._turn_audio.extend(chunk)
         try:
             await self._stream.send(chunk)
         except SttUnavailable as exc:
@@ -268,6 +273,7 @@ class MissionSession:
                 "next_point": self._next_point_id(),
             }
         )
+        await self._record_turn(asked, heard, rescue, just_covered is not None)
         timing = await self._reply(heard, rescue, just_covered, started)
         await self._send({"type": "timing", "turn": self._turn, "stt_final_ms": stt_ms, **timing})
         if len(self._covered) == len(self._mission.points):
@@ -279,7 +285,14 @@ class MissionSession:
                     )
                 except Exception:
                     logger.exception("Could not record the finish of run %s", self._run_id)
-            await self._send({"type": "mission_end", "turns": self._turn, "points_covered": covered})
+            await self._send(
+                {
+                    "type": "mission_end",
+                    "turns": self._turn,
+                    "points_covered": covered,
+                    "run_id": str(self._run_id) if self._run_id else None,
+                }
+            )
             await self._t.close(1000)
             return True
         return False
@@ -312,6 +325,26 @@ class MissionSession:
             "tts_ms": tts_ms,
             "total_ms": _ms(started),
         }
+
+    async def _record_turn(
+        self, point_id: str | None, heard: Transcript, rescue: bool, covered: bool
+    ) -> None:
+        if self._run_id is None:
+            return
+        pcm, self._turn_audio = bytes(self._turn_audio), bytearray()
+        record = TurnRecord(
+            index=self._turn,
+            point_id=point_id,
+            text=heard.text,
+            languages=heard.languages,
+            rescue=rescue,
+            covered=covered,
+            duration_ms=len(pcm) * 1000 // (16000 * 2),
+        )
+        try:
+            await self._deps.recorder.turn(self._run_id, record, pcm_to_wav(pcm) if pcm else b"")
+        except Exception:
+            logger.exception("Could not record turn %s of run %s", self._turn, self._run_id)
 
     def _next_point_id(self) -> str | None:
         assert self._mission is not None
