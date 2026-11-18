@@ -4,9 +4,13 @@ import uuid
 import pytest
 
 from app.modules.mission.coach import ScriptedDana
+from app.modules.mission.script import script_from_task
 from app.modules.mission.session import ActiveSessions, MissionDeps, MissionSession, SessionRefused
 from app.modules.speech.ports import SttUnavailable, Transcript
-from tests.mission.fakes import FakeStt, FakeTransport, FakeTts, en
+from tests.content.fixtures import task
+from tests.mission.fakes import FakeCatalog, FakeRecorder, FakeStt, FakeTransport, FakeTts, en
+
+CAFE = script_from_task(task("S-A1-PL-01", title_en="At the café"), ref="a1-cafe")
 
 USER = uuid.uuid4()
 
@@ -17,7 +21,7 @@ async def allow(token):
     raise SessionRefused("token_invalid", 4401)
 
 
-def make(script, authorize=allow, tts=None, limiter=None, idle_timeout_s=1.0):
+def make(script, authorize=allow, tts=None, limiter=None, idle_timeout_s=1.0, recorder=None):
     transport = FakeTransport()
     stt = FakeStt(script)
     deps = MissionDeps(
@@ -26,6 +30,8 @@ def make(script, authorize=allow, tts=None, limiter=None, idle_timeout_s=1.0):
         tts=tts or FakeTts(),
         authorize=authorize,
         limiter=limiter or ActiveSessions(per_user=2),
+        catalog=FakeCatalog({"a1-cafe": CAFE}),
+        recorder=recorder or FakeRecorder(),
         auth_timeout_s=0.2,
         idle_timeout_s=idle_timeout_s,
         tts_timeout_s=0.2,
@@ -45,8 +51,14 @@ async def run_until_closed(session, transport):
 
 
 async def test_full_mission_happy_path():
+    recorder = FakeRecorder()
     transport, stt, session = make(
-        [en("Hello! I would like plov and tea"), en("For my friend pasta please"), en("Can I have the bill")]
+        [
+            en("Hello, nice to meet you"),
+            en("I would like plov and green tea"),
+            en("Can I have the bill please"),
+        ],
+        recorder=recorder,
     )
     transport.put({"type": "auth", "access_token": "good"})
     transport.put({"type": "start", "mission": "a1-cafe"})
@@ -57,22 +69,19 @@ async def test_full_mission_happy_path():
     await run_until_closed(session, transport)
 
     mission = transport.of_type("mission")[0]
-    assert mission["id"] == "a1-cafe" and len(mission["points"]) == 4
-    assert transport.of_type("dana")[0]["turn"] == 0
-    heard = transport.of_type("heard")
-    assert [h["text"] for h in heard] == [
-        "Hello! I would like plov and tea",
-        "For my friend pasta please",
-        "Can I have the bill",
-    ]
+    assert mission["id"] == "a1-cafe" and mission["task_id"] == "S-A1-PL-01"
+    assert [p["goal"] for p in mission["points"]][0] == "say hello"
+    assert mission["card"]["lines"][0].startswith("MAIN DISHES") and mission["card"]["format"] == "list"
+    assert mission["instruction_kk"].startswith("Дананың") and mission["type_name_kk"] == "Қалада: жағдаят"
+    assert transport.of_type("dana")[0]["text"].startswith("At the café.")
+    assert [h["covered"] for h in transport.of_type("heard")] == [["p1"], ["p1", "p2"], ["p1", "p2", "p3"]]
     assert transport.of_type("partial")
     assert len(stt.stream.received) == 3 * 3 * 3200
-    timings = transport.of_type("timing")
-    assert len(timings) == 3
-    assert {"stt_final_ms", "reply_first_ms", "reply_done_ms", "tts_ms", "total_ms"} <= set(timings[0])
-    end = transport.of_type("mission_end")[0]
-    assert set(end["points_covered"]) == {"greet", "order_self", "order_friend", "bill"}
+    assert len(transport.of_type("timing")) == 3
+    assert transport.of_type("mission_end")[0]["points_covered"] == ["p1", "p2", "p3"]
     assert stt.stream.closed
+    assert recorder.started[0][1] == "S-A1-PL-01"
+    assert recorder.finished == [(3, ["p1", "p2", "p3"], 3)]
 
 
 async def test_every_dana_line_is_followed_by_its_audio():
@@ -358,7 +367,8 @@ async def test_unexpected_failure_is_internal_error():
 
 
 async def test_heard_reports_progress_so_the_app_can_underline_the_next_point():
-    transport, _, session = make([en("Hello! I would like tea"), en("um")])
+    recorder = FakeRecorder()
+    transport, _, session = make([en("Hello, nice to meet you"), en("um")], recorder=recorder)
     transport.put({"type": "auth", "access_token": "good"})
     transport.put({"type": "start", "mission": "a1-cafe"})
     speak_turn(transport)
@@ -368,6 +378,36 @@ async def test_heard_reports_progress_so_the_app_can_underline_the_next_point():
     await run_until_closed(session, transport)
 
     first, second = transport.of_type("heard")
-    assert first["covered"] == ["greet", "order_self"] and first["next_point"] == "order_friend"
-    assert second["covered"] == ["greet", "order_self"] and second["next_point"] == "order_friend"
-    assert transport.of_type("mission")[0]["next_point"] == "greet"
+    assert first["covered"] == ["p1"] and first["next_point"] == "p2"
+    assert second["covered"] == ["p1"] and second["next_point"] == "p2"
+    assert transport.of_type("mission")[0]["next_point"] == "p1"
+    assert "more" in [m for m in transport.of_type("dana") if m["turn"] == 2][-1]["text"]
+    assert recorder.finished == []
+
+
+async def test_a_failing_run_recorder_never_spoils_a_finished_mission():
+    class BrokenRecorder(FakeRecorder):
+        async def start(self, user_id, script):
+            raise RuntimeError("db down")
+
+        async def finish(self, run_id, turns, covered, total):
+            raise RuntimeError("db down")
+
+    transport, _, session = make(
+        [
+            en("Hello, nice to meet you"),
+            en("I would like plov and green tea"),
+            en("Can I have the bill please"),
+        ],
+        recorder=BrokenRecorder(),
+    )
+    transport.put({"type": "auth", "access_token": "good"})
+    transport.put({"type": "start", "mission": "a1-cafe"})
+    for _ in range(3):
+        speak_turn(transport)
+    transport.put(None)
+
+    await run_until_closed(session, transport)
+
+    assert transport.of_type("mission_end")
+    assert not transport.of_type("error")

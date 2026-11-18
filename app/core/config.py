@@ -40,6 +40,10 @@ class Settings(BaseSettings):
     tts_provider: Literal["say", "silent"] = "silent"
     tts_voice: str = "Samantha"
 
+    # tilmate content API (read-only). Production uses only published tasks.
+    tilmate_url: str = "https://api.tilmate.kz/v1"
+    tilmate_published_only: bool = False
+
     @model_validator(mode="after")
     def _require_real_secrets_in_prod(self) -> "Settings":
         if self.env != "prod":

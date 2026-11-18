@@ -76,3 +76,24 @@ class FakeTts:
 
 def en(text: str) -> Transcript:
     return Transcript(text=text, languages={"en": 1.0} if text else {})
+
+
+class FakeCatalog:
+    def __init__(self, scripts):
+        self.scripts = scripts
+
+    async def get(self, ref):
+        return self.scripts.get(ref)
+
+
+@dataclass
+class FakeRecorder:
+    started: list = field(default_factory=list)
+    finished: list = field(default_factory=list)
+
+    async def start(self, user_id, script):
+        self.started.append((user_id, script.task_id))
+        return __import__("uuid").uuid4()
+
+    async def finish(self, run_id, turns, covered, total):
+        self.finished.append((turns, covered, total))
