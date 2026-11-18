@@ -3,7 +3,7 @@
 from functools import lru_cache
 from typing import Literal
 
-from pydantic import Field, model_validator
+from pydantic import Field, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 _INSECURE_SECRETS = {"", "change-me", "dev-only-secret"}
@@ -33,6 +33,12 @@ class Settings(BaseSettings):
     # Proxies whose X-Forwarded-For we trust, as CIDRs. Empty = use the TCP peer address.
     trusted_proxies: tuple[str, ...] = ()
     adult_age: int = 18
+
+    # Speech vendors. With no Soniox key the mission socket answers with `stt_unavailable`.
+    soniox_api_key: SecretStr | None = None
+    soniox_url: str = "wss://stt-rt.soniox.com/transcribe-websocket"
+    tts_provider: Literal["say", "silent"] = "silent"
+    tts_voice: str = "Samantha"
 
     @model_validator(mode="after")
     def _require_real_secrets_in_prod(self) -> "Settings":
