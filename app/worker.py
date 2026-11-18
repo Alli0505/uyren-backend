@@ -9,11 +9,12 @@ from typing import Any
 from arq import cron
 from arq.connections import RedisSettings
 from arq.worker import Retry
-from sqlalchemy import or_, select
+from sqlalchemy import exists, or_, select
 
 from app.core.clock import system_clock
 from app.core.config import RedisOnlySettings, get_settings
 from app.core.db import make_engine, make_sessionmaker
+from app.modules.account.purge import purge_user
 from app.modules.assessment import models as _assessment_models  # noqa: F401  (register tables)
 from app.modules.assessment.models import QUEUED, RUNNING, Assessment
 from app.modules.assessment.pipeline import assess_run, mark_partial, queue_assessment
@@ -22,7 +23,8 @@ from app.modules.assessment.stub import StubGrader
 from app.modules.consent import models as _consent_models  # noqa: F401
 from app.modules.content import models as _content_models  # noqa: F401
 from app.modules.curriculum import models as _curriculum_models  # noqa: F401
-from app.modules.mission.runs import MissionRun
+from app.modules.identity.models import User
+from app.modules.mission.runs import AccountClosed, MissionRun
 from app.modules.speech.audio_store import LocalAudioStore
 
 logger = logging.getLogger("uyren.worker")
@@ -33,9 +35,18 @@ JOB_TIMEOUT_S = 120
 STUCK_QUEUED_AFTER = timedelta(minutes=2)
 STUCK_RUNNING_AFTER = timedelta(seconds=JOB_TIMEOUT_S + 60)
 SWEEP_BATCH = 100
+PURGE_RETRY_BUCKET_S = 600
 
 
 async def grade_run(ctx: dict[str, Any], run_id: str) -> str:
+    try:
+        return await _grade(ctx, run_id)
+    except AccountClosed:
+        logger.info("Run %s belongs to a deleted account; not grading it", run_id)
+        return "skipped"
+
+
+async def _grade(ctx: dict[str, Any], run_id: str) -> str:
     sessionmaker, clock = ctx["sessionmaker"], ctx["clock"]
     try:
         async with sessionmaker() as session:
@@ -43,6 +54,8 @@ async def grade_run(ctx: dict[str, Any], run_id: str) -> str:
                 session, uuid.UUID(run_id), ctx["grader"], ctx["scorer"], ctx["audio"], clock()
             )
         return report.status
+    except AccountClosed:
+        raise
     except Exception:
         attempt = ctx["job_try"]
         logger.exception("Grading run %s failed (attempt %s of %s)", run_id, attempt, MAX_TRIES)
@@ -57,8 +70,10 @@ async def _adopt_orphans(session: Any, now: datetime) -> int:
     orphans = (
         await session.scalars(
             select(MissionRun.id)
+            .join(User, User.id == MissionRun.user_id)
             .outerjoin(Assessment, Assessment.run_id == MissionRun.id)
             .where(
+                User.deleted_at.is_(None),  # a deleted learner's runs are erased, never graded
                 MissionRun.finished_at.is_not(None),
                 MissionRun.finished_at < now - STUCK_QUEUED_AFTER,
                 Assessment.id.is_(None),
@@ -80,11 +95,14 @@ async def sweep_stuck(ctx: dict[str, Any]) -> dict[str, int]:
         stuck = (
             await session.scalars(
                 select(Assessment)
+                .join(MissionRun, MissionRun.id == Assessment.run_id)
+                .join(User, User.id == MissionRun.user_id)
                 .where(
+                    User.deleted_at.is_(None),
                     or_(
                         (Assessment.status == QUEUED) & (Assessment.updated_at < now - STUCK_QUEUED_AFTER),
                         (Assessment.status == RUNNING) & (Assessment.updated_at < now - STUCK_RUNNING_AFTER),
-                    )
+                    ),
                 )
                 .limit(SWEEP_BATCH)
             )
@@ -98,9 +116,47 @@ async def sweep_stuck(ctx: dict[str, Any]) -> dict[str, int]:
             await session.commit()
             await ctx["queue"].enqueue(row.run_id, retry_tag=f"sweep{row.attempts}-{int(now.timestamp())}")
             requeued += 1
-    if requeued or gave_up:
-        logger.warning("Sweeper re-queued %d stuck assessments and gave up on %d", requeued, gave_up)
-    return {"requeued": requeued, "gave_up": gave_up}
+        purges = await _requeue_purges(ctx, session, now)
+    if requeued or gave_up or purges:
+        logger.warning(
+            "Sweeper re-queued %d stuck assessments, gave up on %d, re-queued %d purges",
+            requeued,
+            gave_up,
+            purges,
+        )
+    return {"requeued": requeued, "gave_up": gave_up, "purges": purges}
+
+
+async def purge_user_job(ctx: dict[str, Any], user_id: str) -> str:
+    async with ctx["sessionmaker"]() as session:
+        await purge_user(session, uuid.UUID(user_id), ctx["audio"], ctx["clock"]())
+    return "purged"
+
+
+async def _requeue_purges(ctx: dict[str, Any], session: Any, now: datetime) -> int:
+    """Deleted accounts whose data is not (or no longer) erased are queued again: the enqueue failed, the
+    job died, or a write raced the purge and left a run behind."""
+    pending = (
+        await session.scalars(
+            select(User.id)
+            .where(
+                User.deleted_at.is_not(None),
+                User.deleted_at < now - STUCK_QUEUED_AFTER,
+                or_(User.purged_at.is_(None), exists().where(MissionRun.user_id == User.id)),
+            )
+            .limit(SWEEP_BATCH)
+        )
+    ).all()
+    # One job id per user per bucket, so a purge still running is not started again every minute.
+    tag = f"sweep-{int(now.timestamp()) // PURGE_RETRY_BUCKET_S}"
+    queued = 0
+    for user_id in pending:
+        try:
+            await ctx["queue"].enqueue_purge(user_id, retry_tag=tag)
+            queued += 1
+        except Exception:
+            logger.warning("Could not re-queue the purge of user %s", user_id, exc_info=True)
+    return queued
 
 
 async def startup(ctx: dict[str, Any]) -> None:
@@ -123,7 +179,7 @@ async def shutdown(ctx: dict[str, Any]) -> None:
 
 
 class WorkerSettings:
-    functions = [grade_run]
+    functions = [grade_run, purge_user_job]
     cron_jobs = [cron(sweep_stuck, second=0)]  # every minute
     on_startup = startup
     on_shutdown = shutdown

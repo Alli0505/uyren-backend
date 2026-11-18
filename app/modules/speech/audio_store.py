@@ -1,6 +1,7 @@
 """Where turn recordings live: a local folder in development, S3-compatible storage in Kazakhstan later."""
 
 import asyncio
+import contextlib
 import io
 import shutil
 import uuid
@@ -48,4 +49,10 @@ class LocalAudioStore:
         return await asyncio.to_thread(self._path(key).read_bytes)
 
     async def delete_run(self, run_id: uuid.UUID) -> None:
-        await asyncio.to_thread(shutil.rmtree, self._path(f"runs/{run_id}"), True)
+        """A run without recordings is fine; any other failure raises, so the purge is retried."""
+        await asyncio.to_thread(_remove_tree, self._path(f"runs/{run_id}"))
+
+
+def _remove_tree(path: Path) -> None:
+    with contextlib.suppress(FileNotFoundError):
+        shutil.rmtree(path)

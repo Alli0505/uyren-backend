@@ -58,10 +58,10 @@ class OtpService:
             raise AppError(
                 "otp_cooldown", "Wait before asking for another code.", 429, retry_after_s=max(ttl, 1)
             )
-        await self._count_or_refuse(
+        await self.count_or_refuse(
             f"otp:rate:{_purpose_kind(purpose)}:phone:{phone}", self._settings.otp_per_phone_per_hour
         )
-        await self._count_or_refuse(f"otp:rate:ip:{ip}", self._settings.otp_per_ip_per_hour)
+        await self.count_or_refuse(f"otp:rate:ip:{ip}", self._settings.otp_per_ip_per_hour)
 
         code = f"{secrets.randbelow(10**_CODE_DIGITS):0{_CODE_DIGITS}d}"
         key = f"otp:{purpose}:{phone}"
@@ -93,12 +93,21 @@ class OtpService:
             raise AppError("otp_invalid", "The code is not right. Try again.", 400)
         raise AppError("otp_expired", "The code has expired. Ask for a new one.", 400)
 
-    async def _count_or_refuse(self, key: str, limit: int) -> None:
+    async def count_or_refuse(
+        self, key: str, limit: int, message: str = "Too many codes requested. Try later."
+    ) -> None:
+        """Counts one attempt in an hourly window; over `limit` answers `rate_limited` (429)."""
         count, ttl = await self._count(keys=[key], args=[_HOUR_S])
         if int(count) > limit:
-            raise AppError(
-                "rate_limited", "Too many codes requested. Try later.", 429, retry_after_s=max(int(ttl), 1)
-            )
+            raise AppError("rate_limited", message, 429, retry_after_s=max(int(ttl), 1))
+
+    async def limit_social(self, ip: str) -> None:
+        """Apple/Google token checks per client address (sign-in and deletion share the budget)."""
+        await self.count_or_refuse(
+            f"social:rate:ip:{ip}",
+            self._settings.social_per_ip_per_hour,
+            "Too many sign-in attempts. Try later.",
+        )
 
     def _hash(self, phone: str, purpose: str, code: str) -> str:
         message = f"{purpose}:{phone}:{code}".encode()

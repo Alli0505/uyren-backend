@@ -1,0 +1,42 @@
+"""Erases a deleted learner's data: runs (turns, reports, mistakes), audio files, consents, tokens,
+the Apple/Google link and the phone.
+
+Safe to run more than once. The user row stays, without personal data, so ids in logs stay meaningful.
+"""
+
+import logging
+import uuid
+from datetime import datetime
+
+from sqlalchemy import delete, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.modules.assessment.models import Mistake
+from app.modules.consent.models import Consent
+from app.modules.identity.models import AuthIdentity, RefreshToken, User
+from app.modules.mission.runs import MissionRun
+from app.modules.speech.audio_store import AudioStore
+
+logger = logging.getLogger("uyren.account")
+
+
+async def purge_user(session: AsyncSession, user_id: uuid.UUID, audio: AudioStore, now: datetime) -> None:
+    user = await session.get(User, user_id)
+    if user is None:
+        return
+    if user.deleted_at is None:
+        raise ValueError(f"user {user_id} is not deleted; refusing to purge")
+    run_ids = list((await session.scalars(select(MissionRun.id).where(MissionRun.user_id == user_id))).all())
+    for run_id in run_ids:
+        await audio.delete_run(run_id)
+    await session.execute(delete(Mistake).where(Mistake.user_id == user_id))
+    await session.execute(
+        delete(MissionRun).where(MissionRun.user_id == user_id)
+    )  # cascades turns and reports
+    await session.execute(delete(Consent).where(Consent.user_id == user_id))
+    await session.execute(delete(RefreshToken).where(RefreshToken.user_id == user_id))
+    await session.execute(delete(AuthIdentity).where(AuthIdentity.user_id == user_id))
+    user.phone = None
+    user.purged_at = user.purged_at or now
+    await session.commit()
+    logger.info("Purged user %s: %d runs", user_id, len(run_ids))

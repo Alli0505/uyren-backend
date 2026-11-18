@@ -479,3 +479,42 @@ async def test_a_turn_recorder_failure_does_not_stop_the_mission():
     await run_until_closed(session, transport)
 
     assert transport.of_type("heard") and not transport.of_type("error")
+
+
+async def test_a_learner_deleted_before_the_run_starts_is_signed_out():
+    from app.modules.mission.runs import AccountClosed
+
+    class ClosedRecorder(FakeRecorder):
+        async def start(self, user_id, script):
+            raise AccountClosed(user_id)
+
+    transport, _, session = make([], recorder=ClosedRecorder())
+    transport.put({"type": "auth", "access_token": "good"})
+    transport.put({"type": "start", "mission": "a1-cafe"})
+
+    await run_until_closed(session, transport)
+
+    assert transport.of_type("error")[0]["code"] == "token_invalid"
+    assert transport.closed_with == 4401 and not transport.of_type("mission")
+
+
+async def test_a_learner_deleted_during_the_mission_is_signed_out():
+    from app.modules.mission.runs import AccountClosed
+
+    class ClosingRecorder(FakeRecorder):
+        async def turn(self, run_id, record, audio):
+            raise AccountClosed(run_id)
+
+    transport, _, session = make(
+        [en("Hello, nice to meet you"), en("I want plov")], recorder=ClosingRecorder()
+    )
+    transport.put({"type": "auth", "access_token": "good"})
+    transport.put({"type": "start", "mission": "a1-cafe"})
+    speak_turn(transport)
+    speak_turn(transport)
+    transport.put(None)
+
+    await run_until_closed(session, transport)
+
+    assert transport.of_type("error")[0]["code"] == "token_invalid"
+    assert transport.closed_with == 4401 and len(transport.of_type("heard")) == 1

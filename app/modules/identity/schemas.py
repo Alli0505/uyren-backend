@@ -1,6 +1,7 @@
 """Request and response shapes for the identity endpoints."""
 
 import uuid
+from typing import Literal
 
 from pydantic import BaseModel, Field
 
@@ -14,13 +15,19 @@ class OtpVerifyIn(BaseModel):
     code: str = Field(pattern=r"^\d{6}$")
 
 
+class SocialIn(BaseModel):
+    provider: Literal["apple", "google"]
+    id_token: str = Field(min_length=20, max_length=8192)
+    nonce: str | None = Field(default=None, max_length=256)
+
+
 class RefreshIn(BaseModel):
     refresh_token: str = Field(min_length=20, max_length=128)
 
 
 class UserOut(BaseModel):
     id: uuid.UUID
-    phone: str
+    phone: str | None
     is_new: bool
 
 

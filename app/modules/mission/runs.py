@@ -3,12 +3,14 @@
 import uuid
 from dataclasses import dataclass
 from datetime import datetime
+from typing import Any
 
 from sqlalchemy import (
     Boolean,
     DateTime,
     ForeignKey,
     Integer,
+    Select,
     SmallInteger,
     String,
     Text,
@@ -21,6 +23,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.db import Base
+from app.modules.identity.models import User
+
+
+class AccountClosed(Exception):
+    """The learner deleted their account: nothing new may be written for them."""
 
 
 class MissionRun(Base):
@@ -87,9 +94,32 @@ async def record_turn(
     await session.commit()
 
 
+async def _lock_live_learner(session: AsyncSession, owner: Select[Any]) -> None:
+    """Holds the learner row (FOR SHARE) until the caller commits, so account deletion waits for this
+    write and the purge then sees it; a learner already deleted is refused instead."""
+    row = (await session.execute(owner.with_for_update(read=True, of=User))).first()
+    if row is None or row.deleted_at is not None:
+        raise AccountClosed("the learner's account is deleted")
+
+
+async def lock_live_learner(session: AsyncSession, user_id: uuid.UUID) -> None:
+    await _lock_live_learner(session, select(User.deleted_at).where(User.id == user_id))
+
+
+async def lock_live_run_owner(session: AsyncSession, run_id: uuid.UUID) -> None:
+    """Like `lock_live_learner`, by run. A run that no longer exists (purged) is refused too."""
+    await _lock_live_learner(
+        session,
+        select(User.deleted_at)
+        .join(MissionRun, MissionRun.user_id == User.id)
+        .where(MissionRun.id == run_id),
+    )
+
+
 async def record_start(
     session: AsyncSession, user_id: uuid.UUID, mission_id: uuid.UUID | None, task_id: str, now: datetime
 ) -> uuid.UUID:
+    await lock_live_learner(session, user_id)
     run = MissionRun(user_id=user_id, mission_id=mission_id, tilmate_task_id=task_id, started_at=now)
     session.add(run)
     await session.commit()
