@@ -1,0 +1,12 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "uyren-backend",
+      "runtimeExecutable": "uv",
+      "runtimeArgs": ["run", "uvicorn", "app.main:app_from_env", "--factory", "--port", "8100", "--reload"],
+      "port": 8100,
+      "url": "http://localhost:8100/docs"
+    }
+  ]
+}

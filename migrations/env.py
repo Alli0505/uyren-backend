@@ -1,0 +1,29 @@
+"""Alembic environment: runs migrations with the async engine against UYREN_DATABASE_URL."""
+
+import asyncio
+
+from alembic import context
+from sqlalchemy.engine import Connection
+
+from app.core.config import get_settings
+from app.core.db import Base, make_engine
+from app.modules.consent import models as _consent  # noqa: F401
+from app.modules.identity import models as _identity  # noqa: F401
+
+target_metadata = Base.metadata
+
+
+def _run(connection: Connection) -> None:
+    context.configure(connection=connection, target_metadata=target_metadata, compare_type=True)
+    with context.begin_transaction():
+        context.run_migrations()
+
+
+async def _run_async() -> None:
+    engine = make_engine(get_settings().database_url)
+    async with engine.connect() as connection:
+        await connection.run_sync(_run)
+    await engine.dispose()
+
+
+asyncio.run(_run_async())
