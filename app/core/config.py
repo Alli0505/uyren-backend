@@ -44,6 +44,9 @@ class Settings(BaseSettings):
     tilmate_url: str = "https://api.tilmate.kz/v1"
     tilmate_published_only: bool = False
 
+    # Learners' turn recordings (local folder in development; object storage in production).
+    audio_dir: str = "var/audio"
+
     @model_validator(mode="after")
     def _require_real_secrets_in_prod(self) -> "Settings":
         if self.env != "prod":
@@ -56,6 +59,15 @@ class Settings(BaseSettings):
                 f"at least {_MIN_SECRET_LENGTH} characters each, and different from each other"
             )
         return self
+
+
+class RedisOnlySettings(BaseSettings):
+    """Just the Redis address, for code that runs at import time (the arq worker class) where the full
+    settings must not be required: CI and fresh machines have no .env."""
+
+    model_config = SettingsConfigDict(env_prefix="UYREN_", env_file=".env", extra="ignore", frozen=True)
+
+    redis_url: str = "redis://localhost:6381/0"
 
 
 @lru_cache

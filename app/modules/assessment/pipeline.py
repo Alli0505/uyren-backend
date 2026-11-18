@@ -1,0 +1,207 @@
+"""Grades one finished run: collect turns, safety stop, pronunciation, grade, store report and mistakes."""
+
+import logging
+import uuid
+from collections import defaultdict
+from datetime import datetime, timedelta
+
+from sqlalchemy import delete, select
+from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.modules.assessment.models import (
+    BLOCKED,
+    DONE,
+    PARTIAL,
+    QUEUED,
+    RUNNING,
+    TERMINAL,
+    Assessment,
+    Mistake,
+)
+from app.modules.assessment.ports import GradeInput, Grader, PronunciationScorer, TurnInput
+from app.modules.assessment.report import (
+    AREA_MAX,
+    Area,
+    PointResult,
+    Report,
+    TurnSummary,
+    band_for,
+    total_for,
+)
+from app.modules.assessment.safety import contains_profanity
+from app.modules.content.models import TilmateTask
+from app.modules.mission.runs import MissionRun, MissionTurn
+from app.modules.mission.script import MissionScript, script_from_task
+from app.modules.speech.audio_store import AudioStore
+
+logger = logging.getLogger("uyren.assessment")
+FIRST_REVIEW_AFTER = timedelta(days=1)
+
+
+async def queue_assessment(session: AsyncSession, run_id: uuid.UUID, now: datetime) -> None:
+    await session.execute(
+        insert(Assessment)
+        .values(id=uuid.uuid4(), run_id=run_id, status=QUEUED, attempts=0, queued_at=now, updated_at=now)
+        .on_conflict_do_nothing(index_elements=[Assessment.run_id])
+    )
+    await session.commit()
+
+
+async def _load(
+    session: AsyncSession, run_id: uuid.UUID
+) -> tuple[MissionRun, list[MissionTurn], MissionScript]:
+    run = await session.get(MissionRun, run_id)
+    if run is None:
+        raise LookupError(f"run {run_id} not found")
+    turns = list(
+        (
+            await session.scalars(
+                select(MissionTurn).where(MissionTurn.run_id == run_id).order_by(MissionTurn.index)
+            )
+        ).all()
+    )
+    task = await session.get(TilmateTask, run.tilmate_task_id)
+    if task is None:
+        raise LookupError(f"task {run.tilmate_task_id} not found")
+    return run, turns, script_from_task(task.payload)
+
+
+def _language_share(turns: list[MissionTurn]) -> dict[str, float]:
+    weights: dict[str, float] = defaultdict(float)
+    for turn in turns:
+        for language, share in (turn.languages or {}).items():
+            weights[language] += share * max(turn.duration_ms, 1)
+    total = sum(weights.values())
+    return (
+        {lang: round(w / total, 2) for lang, w in sorted(weights.items(), key=lambda kv: -kv[1])}
+        if total
+        else {}
+    )
+
+
+def _base_report(status: str, grader: str, script: MissionScript, turns: list[MissionTurn]) -> Report:
+    covered = {t.point_id for t in turns if t.covered}
+    return Report(
+        status=status,
+        grader=grader,
+        level=script.level,
+        languages=_language_share(turns),
+        points=[PointResult(id=p.id, goal=p.goal, covered=p.id in covered) for p in script.points],
+        turns=[TurnSummary(index=t.index, point_id=t.point_id, text=t.text, rescue=t.rescue) for t in turns],
+    )
+
+
+async def _store(session: AsyncSession, run_id: uuid.UUID, report: Report, now: datetime) -> None:
+    assessment = await session.scalar(select(Assessment).where(Assessment.run_id == run_id))
+    if assessment is None:
+        assessment = Assessment(run_id=run_id, queued_at=now, updated_at=now, attempts=0)
+        session.add(assessment)
+    assessment.status = report.status
+    assessment.updated_at = now
+    assessment.grader = report.grader
+    assessment.report = report.model_dump(mode="json")
+    assessment.finished_at = now
+    await session.commit()
+
+
+async def _finished_report(session: AsyncSession, run_id: uuid.UUID) -> Report | None:
+    """A run that already has a final report keeps it: jobs may run twice, results must not change."""
+    assessment = await session.scalar(select(Assessment).where(Assessment.run_id == run_id))
+    if assessment is not None and assessment.status in TERMINAL and assessment.report is not None:
+        return Report.model_validate(assessment.report)
+    return None
+
+
+async def _begin(session: AsyncSession, run_id: uuid.UUID, now: datetime) -> None:
+    assessment = await session.scalar(select(Assessment).where(Assessment.run_id == run_id))
+    if assessment is not None:
+        assessment.status = RUNNING
+        assessment.attempts += 1
+        assessment.updated_at = now
+        await session.commit()
+
+
+async def assess_run(
+    session: AsyncSession,
+    run_id: uuid.UUID,
+    grader: Grader,
+    scorer: PronunciationScorer | None,
+    audio: AudioStore,
+    now: datetime,
+) -> Report:
+    finished = await _finished_report(session, run_id)
+    if finished is not None:
+        return finished
+    await _begin(session, run_id, now)
+    run, turns, script = await _load(session, run_id)
+    grader_name = getattr(grader, "name", type(grader).__name__)
+
+    if any(contains_profanity(t.text) for t in turns):
+        report = Report(status=BLOCKED, grader=grader_name, level=script.level)
+        await _store(session, run_id, report, now)
+        return report
+
+    inputs = [
+        TurnInput(t.index, t.point_id, t.text, t.languages or {}, t.rescue, t.covered, t.duration_ms)
+        for t in turns
+    ]
+    pronunciation = None
+    if scorer is not None:
+        clips = [
+            await audio.read(t.audio_key)
+            for t, i in zip(turns, inputs, strict=True)
+            if i.english and t.audio_key
+        ]
+        pronunciation = await scorer.score(clips, script.level) if clips else None
+
+    graded = grader.grade(GradeInput(script=script, turns=inputs, pronunciation=pronunciation))
+    areas = [
+        Area(id="pronunciation", score=round(min(max(pronunciation.score, 0.0), AREA_MAX), 1), max=AREA_MAX)
+        if a.id == "pronunciation" and pronunciation is not None
+        else a
+        for a in graded.areas
+    ]
+    total = total_for(areas)
+    report = _base_report(DONE, graded.grader, script, turns).model_copy(
+        update={
+            "provisional": graded.provisional,
+            "areas": areas,
+            "total": total,
+            "band": band_for(total),
+            "corrections": graded.corrections,
+            "praise_kk": graded.praise_kk,
+            "praise_ru": graded.praise_ru,
+            "practise_words": graded.practise_words,
+        }
+    )
+    await session.execute(
+        delete(Mistake).where(Mistake.run_id == run_id)
+    )  # a retry replaces, never duplicates
+    session.add_all(
+        Mistake(
+            user_id=run.user_id,
+            run_id=run_id,
+            turn_index=c.turn,
+            original=c.original,
+            better=c.better,
+            why_kk=c.why_kk,
+            why_ru=c.why_ru,
+            created_at=now,
+            next_review_at=now + FIRST_REVIEW_AFTER,
+        )
+        for c in graded.corrections
+    )
+    await _store(session, run_id, report, now)
+    return report
+
+
+async def mark_partial(session: AsyncSession, run_id: uuid.UUID, now: datetime) -> Report:
+    """After the last retry: transcript and language share, no scores. Never overwrites a final report."""
+    finished = await _finished_report(session, run_id)
+    if finished is not None:
+        return finished
+    _, turns, script = await _load(session, run_id)
+    report = _base_report(PARTIAL, "none", script, turns)
+    await _store(session, run_id, report, now)
+    return report

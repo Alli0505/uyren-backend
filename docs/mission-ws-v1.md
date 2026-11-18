@@ -23,7 +23,7 @@ app                                   server
  |<-- {"type":"dana_audio", turn, format:"wav", bytes:N} + binary frame --|
  |<-- {"type":"timing", turn, stt_final_ms, reply_first_ms, reply_done_ms, tts_ms, total_ms} --|
  |      … more turns …
- |<-- {"type":"mission_end", turns:N, points_covered:[…]} --|  after the last point is covered
+ |<-- {"type":"mission_end", turns:N, points_covered:[…], run_id} --|  after the last point; then poll the report
 ```
 
 - `covered` lists point ids done so far, in mission order; `next_point` is the id to underline next

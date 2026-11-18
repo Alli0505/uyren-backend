@@ -73,7 +73,7 @@ async def test_recorder_writes_start_and_finish(app, client, sender):
     )
     await publish_latest(app)
     script = await DbCatalog(app.state.sessionmaker).get(str(mission.id))
-    recorder = DbRecorder(app.state.sessionmaker, app.state.clock)
+    recorder = DbRecorder(app.state.sessionmaker, app.state.clock, app.state.audio_store)
 
     run_id = await recorder.start(user_id, script)
     await recorder.finish(run_id, 4, ["p1", "p2", "p3"], 3)
@@ -95,3 +95,28 @@ async def test_draft_tasks_are_hidden_when_drafts_are_not_allowed(app):
     catalog = DbCatalog(app.state.sessionmaker, allow_draft_tasks=False)
 
     assert await catalog.get("S-A1-FO-03") is None
+
+
+async def test_recorder_stores_turn_text_and_audio(app, client, sender):
+    from app.modules.mission.runs import MissionTurn, TurnRecord
+
+    mission = await seed(app)
+    await publish_latest(app)
+    phone = "+77011234567"
+    await client.post("/v1/auth/otp/request", json={"phone": phone})
+    user_id = uuid.UUID(
+        (
+            await client.post("/v1/auth/otp/verify", json={"phone": phone, "code": sender.last_code(phone)})
+        ).json()["data"]["user"]["id"]
+    )
+    recorder = DbRecorder(app.state.sessionmaker, app.state.clock, app.state.audio_store)
+    run_id = await recorder.start(user_id, await DbCatalog(app.state.sessionmaker).get(str(mission.id)))
+
+    await recorder.turn(
+        run_id, TurnRecord(1, "p1", "Hello there friend", {"en": 1.0}, False, True, 1200), b"RIFF-wav"
+    )
+
+    async with app.state.sessionmaker() as session:
+        turn = (await session.scalars(select(MissionTurn).where(MissionTurn.run_id == run_id))).one()
+    assert (turn.index, turn.point_id, turn.covered, turn.duration_ms) == (1, "p1", True, 1200)
+    assert await app.state.audio_store.read(turn.audio_key) == b"RIFF-wav"
