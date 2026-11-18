@@ -14,6 +14,7 @@ dependencies = [
   "redis>=5.0",
   "pyjwt>=2.9",
   "phonenumbers>=8.13",
+  "websockets>=13",
 ]
 
 [dependency-groups]

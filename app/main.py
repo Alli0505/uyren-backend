@@ -16,6 +16,10 @@ from app.modules.consent import api as consent_api
 from app.modules.consent import models as _consent_models  # noqa: F401  (register tables)
 from app.modules.identity import api as identity_api
 from app.modules.identity.sender import LogOtpSender, OtpSender
+from app.modules.mission import ws as mission_ws
+from app.modules.mission.coach import ScriptedDana
+from app.modules.mission.session import ActiveSessions
+from app.modules.speech.factory import build_stt, build_tts
 
 
 def create_app(
@@ -52,11 +56,17 @@ def create_app(
     app.state.redis = redis or Redis.from_url(settings.redis_url, decode_responses=True)
     app.state.sender = sender
     app.state.clock = clock or system_clock
+    app.state.stt = build_stt(settings)
+    app.state.tts = build_tts(settings)
+    app.state.reply_model = ScriptedDana()
+    app.state.mission_authorizer = mission_ws.make_authorizer(app.state)
+    app.state.mission_limiter = ActiveSessions(per_user=2)
 
     install_error_handlers(app)
     app.include_router(identity_api.router)
     app.include_router(consent_api.router)
     app.include_router(me.router)
+    app.include_router(mission_ws.router)
 
     @app.get("/health", tags=["ops"])
     async def health() -> dict:
