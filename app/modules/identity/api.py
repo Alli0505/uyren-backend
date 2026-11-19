@@ -2,9 +2,9 @@
 
 from fastapi import APIRouter, Depends, Request, status
 
-from app.core.deps import client_ip, ip_limit
-from app.core.errors import envelope
-from app.core.ratelimit import HOUR_S, MINUTE_S
+from app.core.deps import client_ip, ip_limit, ip_limit_key
+from app.core.errors import AppError, envelope
+from app.core.ratelimit import HOUR_S, MINUTE_S, refund
 from app.modules.identity.deps import AuthDep, OtpDep
 from app.modules.identity.schemas import OtpRequestIn, OtpVerifyIn, RefreshIn, SocialIn
 
@@ -22,7 +22,14 @@ async def request_otp(body: OtpRequestIn, request: Request, auth: AuthDep) -> di
     "/otp/verify", dependencies=[Depends(ip_limit("otp_verify", "otp_verify_per_ip_per_hour", HOUR_S))]
 )
 async def verify_otp(body: OtpVerifyIn, request: Request, auth: AuthDep) -> dict:
-    pair = await auth.verify_otp(body.phone, body.code, ip=client_ip(request))
+    try:
+        pair = await auth.verify_otp(
+            body.phone, body.code, ip=client_ip(request), invite_code=body.invite_code
+        )
+    except AppError as exc:
+        if exc.code == "invite_required":  # the app repeats the call with the invite: one try, not two
+            await refund(request.app.state.redis, ip_limit_key("otp_verify", request))
+        raise
     return envelope(pair.model_dump(mode="json"))
 
 
@@ -36,7 +43,8 @@ async def social(body: SocialIn, request: Request, auth: AuthDep, otp: OtpDep) -
         body.nonce,
         max_age_s=request.app.state.settings.social_sign_in_max_age_s,
     )
-    return envelope((await auth.social_sign_in(body.provider, subject, ip=ip)).model_dump(mode="json"))
+    pair = await auth.social_sign_in(body.provider, subject, ip=ip, invite_code=body.invite_code)
+    return envelope(pair.model_dump(mode="json"))
 
 
 @router.post("/refresh")

@@ -94,6 +94,9 @@ class Metrics:
             "Devices disabled by the last reminder run",
             registry=registry,
         )
+        self.feedback = Counter(
+            "uyren_feedback_received", "Feedback sent from the app", ["platform"], registry=registry
+        )
         self.source_up = Gauge(
             "uyren_metrics_source_up", "Whether scrape-time queries worked", ["source"], registry=registry
         )

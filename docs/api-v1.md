@@ -20,7 +20,7 @@ a reason to sign the learner out.
 | Method | Path | Body | Success `data` |
 |---|---|---|---|
 | POST | `/v1/auth/otp/request` | `{ "phone": "+77011234567" }` | `{ "expires_in_s": 300, "resend_after_s": 60 }` (HTTP 202) |
-| POST | `/v1/auth/otp/verify` | `{ "phone": "...", "code": "123456" }` | `TokenPair` |
+| POST | `/v1/auth/otp/verify` | `{ "phone": "...", "code": "123456", "invite_code": "..." (beta) }` | `TokenPair` |
 | POST | `/v1/auth/refresh` | `{ "refresh_token": "..." }` | `TokenPair` (old refresh token is now spent) |
 | POST | `/v1/auth/logout` | `{ "refresh_token": "..." }` | `null` |
 | GET | `/v1/me` | — | `Me` |
@@ -50,6 +50,12 @@ In `dev` the OTP code is printed to the API log (no fixed backdoor code).
   count): `rate_limited`, checked before the code is used, so the same code works after the limit resets.
   Existing learners can always sign in.
 - `/auth/refresh` is not rate-limited.
+- Closed beta (`docs/beta-v1.md`): while `UYREN_BETA_MODE=true`, `otp/verify` and `/auth/social` take an optional
+  `"invite_code"`, needed only to create a new account. The sign-in code is checked first (without using it up):
+  a wrong code answers `otp_*` as usual. With a right code and no invite → `invite_required` (403); an unknown,
+  revoked, expired or used-up one → `invite_invalid` (403); the code stays valid, so the app asks for the invite
+  and repeats the same request with it. 20 wrong invite codes per network per hour → `rate_limited`; Redis
+  unavailable during the invite check → `signup_unavailable` (503).
 
 ## Consent (consent module)
 
@@ -128,7 +134,7 @@ Open a past report with `GET /v1/runs/{id}/report`. All three answer `not_found`
 
 | Method | Path | Body | Success `data` |
 |---|---|---|---|
-| POST | `/v1/auth/social` | `{ provider: apple or google, id_token, nonce? }` | `TokenPair` (`user.phone` is null) |
+| POST | `/v1/auth/social` | `{ provider: apple or google, id_token, nonce?, invite_code? }` | `TokenPair` (`user.phone` is null) |
 | POST | `/v1/me/delete/request` | none | `{ method: code, expires_in_s, resend_after_s }` or `{ method: provider, provider }` |
 | POST | `/v1/me/delete/confirm` | `{ code }` or `{ provider, id_token, nonce? }` | `{ status: deleted }` |
 
@@ -163,5 +169,5 @@ Full rules, product prices and the webhook mapping: `docs/billing-v1.md`.
 `consent_version_mismatch` (409) · `age_not_allowed` (422) · `birth_year_locked` (409) · `guardian_required` (422) · `guardian_same_phone` (422) ·
 `guardian_pending` (409) · `guardian_not_pending` (409) · `social_token_invalid` (401) · `provider_disabled` (404) ·
 `reauth_required` (409) · `checkout_unavailable` (503) · `too_many_orders` (429) · `too_many_pending_orders` (429) ·
-`sms_unavailable` (503) ·
+`sms_unavailable` (503) · `invite_required` (403) · `invite_invalid` (403) · `signup_unavailable` (503) ·
 `unauthorized` (401, webhook) · `bad_request` (400, webhook) · `not_found` (404) · `http_error` (other 4xx) · `internal_error` (500)

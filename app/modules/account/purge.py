@@ -1,4 +1,5 @@
-"""Erases a deleted learner's data: runs (turns, reports, mistakes), audio files, consents, tokens,
+"""Erases a deleted learner's data: runs (turns, reports, mistakes), audio files, feedback, the invite link,
+consents, tokens,
 the Apple/Google link, Plus entitlements and store webhook events, push devices and reminders, and the
 phone. Kaspi orders stay as accounting records (no personal data).
 
@@ -13,6 +14,7 @@ from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.assessment.models import Mistake
+from app.modules.beta.models import Feedback, InviteUse
 from app.modules.billing.models import BillingEvent, Entitlement
 from app.modules.consent.models import Consent
 from app.modules.identity.models import AuthIdentity, RefreshToken, User
@@ -35,6 +37,8 @@ async def purge_user(session: AsyncSession, user_id: uuid.UUID, audio: AudioStor
     for run_id in run_ids:
         await audio.delete_run(run_id)
     await session.execute(delete(Mistake).where(Mistake.user_id == user_id))
+    await session.execute(delete(Feedback).where(Feedback.user_id == user_id))
+    await session.execute(delete(InviteUse).where(InviteUse.user_id == user_id))
     await session.execute(delete(Detour).where(Detour.user_id == user_id))
     await session.execute(delete(LearnerLevel).where(LearnerLevel.user_id == user_id))
     await session.execute(

@@ -8,6 +8,7 @@ import hashlib
 import hmac
 import logging
 import secrets
+from typing import Any
 
 from redis.asyncio import Redis
 
@@ -40,6 +41,16 @@ if attempts >= tonumber(ARGV[2]) then redis.call('DEL', KEYS[1]) return 'locked'
 return 'invalid'
 """
 
+# Like _VERIFY, but a right code is left in place (not used up); a wrong one costs an attempt as usual.
+_CHECK = """
+local h = redis.call('HGET', KEYS[1], 'h')
+if not h then return 'expired' end
+if h == ARGV[1] then return 'ok' end
+local attempts = redis.call('HINCRBY', KEYS[1], 'attempts', 1)
+if attempts >= tonumber(ARGV[2]) then redis.call('DEL', KEYS[1]) return 'locked' end
+return 'invalid'
+"""
+
 
 def _purpose_kind(purpose: str) -> str:
     """`guardian:<user id>` and `login` get separate per-phone quotas."""
@@ -53,6 +64,7 @@ class OtpService:
         self._sender = sender
         self._count = redis.register_script(COUNT_SCRIPT)
         self._verify = redis.register_script(_VERIFY)
+        self._check = redis.register_script(_CHECK)
 
     async def request(self, phone: str, purpose: str, ip: str, known_phone: bool = False) -> dict[str, int]:
         """Sends a code. `known_phone`: the number belongs to an account (it may use the SMS budget reserved
@@ -131,14 +143,21 @@ class OtpService:
             raise _sms_unavailable(await self._redis.ttl(SMS_GLOBAL_KEY))
 
     async def verify(self, phone: str, code: str, purpose: str, ip: str = "unknown") -> None:
-        """Checks a code. Wrong codes are also counted per phone *and network*: too many lock sign-in for that
-        phone from that network only, so nobody can lock a learner out from elsewhere."""
+        """Checks a code and uses it up. Wrong codes are also counted per phone *and network*: too many lock
+        sign-in for that phone from that network only, so nobody can lock a learner out from elsewhere."""
+        await self._run(self._verify, phone, code, purpose, ip)
+
+    async def check(self, phone: str, code: str, purpose: str, ip: str = "unknown") -> None:
+        """Like `verify`, but a right code stays valid (for a later `verify`). Wrong codes count as usual."""
+        await self._run(self._check, phone, code, purpose, ip)
+
+    async def _run(self, script: Any, phone: str, code: str, purpose: str, ip: str) -> None:
         scope = f"{_purpose_kind(purpose)}:{phone}:{network_bucket(ip)}"
         lock_key = f"otp:lock:{scope}"
         locked_for = await self._redis.ttl(lock_key)
         if locked_for > 0:
             raise AppError("otp_locked", "Too many wrong codes. Try later.", 423, retry_after_s=locked_for)
-        outcome = await self._verify(
+        outcome = await script(
             keys=[f"otp:{purpose}:{phone}"],
             args=[self._hash(phone, purpose, code), self._settings.otp_max_attempts],
         )
