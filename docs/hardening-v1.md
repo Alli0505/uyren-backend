@@ -175,11 +175,12 @@ the client address resolved through `UYREN_TRUSTED_PROXIES` (IPv6 per /64).
 | `POST /v1/consent/accept`, `/withdraw` | 10/day (`consent_writes_per_user_per_day`); accept is idempotent | learner |
 | `POST /v1/consent/guardian/verify`, `/resend` | 10/h (`guardian_per_user_per_hour`) | learner |
 | `POST /v1/me/delete/request` | 5/h (`deletion_requests_per_user_per_hour`) | learner |
-| `PUT /v1/devices`, `POST /v1/devices/unregister`, `PUT /v1/reminders`, `PUT /v1/level` | 30/h (`profile_writes_per_user_per_hour`) | learner |
+| `PUT /v1/devices`, `POST /v1/devices/unregister`, `PUT /v1/reminders`, `PUT /v1/level`, `PUT /v1/profile` | 30/h (`profile_writes_per_user_per_hour`) | learner |
 | `POST /v1/mistakes/{id}/review`, `/v1/detours/{id}/skip` | 120/h (`review_writes_per_user_per_hour`) | learner |
 | `POST /v1/billing/kaspi/orders` | 20/h coarse (`kaspi_orders_per_user_per_hour`); exact in the database: 10/h and ≤ 3 pending, under a lock on the learner row | learner |
 | `GET /v1/runs/{id}/turns/{n}/audio` | 60/min (`turn_audio_per_user_per_minute`) | learner |
 | `GET /v1/runs/{id}/report`, `GET /v1/billing/kaspi/orders/{id}` (polled every 2 s) | 120/min (`polls_per_user_per_minute`), their own bucket, not the general read limit | learner |
+| `GET /v1/topics/random` (called on every shuffle) | 120/min (`topics_per_user_per_minute`), its own bucket, not the general read limit | learner |
 | every other authenticated `GET` | 120/min (`reads_per_user_per_minute`); no per-address read limit | learner |
 | `POST /v1/billing/webhooks/revenuecat` | 120/min (`webhook_per_ip_per_minute`) | address |
 | wrong invite codes (beta mode, `docs/beta-v1.md`) | 20/h (`invite_wrong_per_ip_per_hour`) | address |

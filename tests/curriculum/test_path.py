@@ -12,6 +12,7 @@ from tests.content.fixtures import task
 from tests.content.test_sync import StubClient
 
 PHONE = "+77011234567"
+UNIT_ONE = ["S-A1-FA-01", "S-A1-FA-02", "S-A1-FA-03", "S-A1-FA-04", "S-A1-FA-05"]
 
 
 def tasks():
@@ -65,7 +66,7 @@ async def test_new_learner_starts_at_the_first_mission(app, client, sender, curr
     assert path["level"] == "A1"
     assert [u["title_kk"] for u in path["units"]] == ["Отбасы және адамдар", "Тағам мен сусын"]
     first, second = path["units"]
-    assert [m["state"] for m in first["missions"]] == ["now", "open", "open", "open", "open"]
+    assert [m["state"] for m in first["missions"]] == ["now", "locked", "locked", "locked", "locked"]
     assert {m["state"] for m in second["missions"]} == {"locked"}
     assert first["missions"][-1]["kind"] == "checkpoint"
     assert path["next"]["task_id"] == "S-A1-FA-01"
@@ -82,7 +83,7 @@ async def test_finished_missions_are_done_and_next_moves_on(app, client, sender,
     path = (await client.get("/v1/path?level=A1", headers=headers)).json()["data"]
 
     states = [m["state"] for m in path["units"][0]["missions"]]
-    assert states == ["done", "now", "done", "open", "open"]
+    assert states == ["done", "now", "done", "locked", "locked"]
     assert path["units"][0]["done"] == 2 and path["units"][0]["total"] == 5
     assert path["next"]["task_id"] == "S-A1-FA-02"
 
@@ -90,12 +91,25 @@ async def test_finished_missions_are_done_and_next_moves_on(app, client, sender,
 async def test_checkpoint_unlocks_the_next_unit(app, client, sender, curriculum):
     user_id, headers = await user(client, sender)
     missions = await missions_by_task(app)
+    for task_id in UNIT_ONE:
+        await finish(app, user_id, missions[task_id])
+
+    path = (await client.get("/v1/path?level=A1", headers=headers)).json()["data"]
+
+    second = path["units"][1]["missions"]
+    assert [m["state"] for m in second][:2] == ["now", "locked"]
+    assert path["next"]["id"] == second[0]["id"]
+
+
+async def test_missions_open_strictly_in_order_even_after_the_checkpoint(app, client, sender, curriculum):
+    user_id, headers = await user(client, sender)
+    missions = await missions_by_task(app)
     await finish(app, user_id, missions["S-A1-FA-05"])
 
     path = (await client.get("/v1/path?level=A1", headers=headers)).json()["data"]
 
-    assert [m["state"] for m in path["units"][1]["missions"]][:2] == ["open", "open"]
     assert path["next"]["task_id"] == "S-A1-FA-01"
+    assert {m["state"] for m in path["units"][1]["missions"]} == {"locked"}
 
 
 async def test_unfinished_run_does_not_count(app, client, sender, curriculum):
@@ -162,11 +176,12 @@ async def test_a_retired_checkpoint_does_not_lock_the_path(app, client, sender, 
     user_id, headers = await user(client, sender)
     missions = await missions_by_task(app)
     await retire(app, "S-A1-FA-05")
-    await finish(app, user_id, missions["S-A1-FA-04"])
+    for task_id in UNIT_ONE[:-1]:
+        await finish(app, user_id, missions[task_id])
 
     path = (await client.get("/v1/path?level=A1", headers=headers)).json()["data"]
 
-    assert [m["state"] for m in path["units"][1]["missions"]][:1] == ["open"]
+    assert [m["state"] for m in path["units"][1]["missions"]][:1] == ["now"]
 
 
 async def test_a_passed_checkpoint_that_is_retired_later_keeps_the_next_unit_open(
@@ -174,12 +189,13 @@ async def test_a_passed_checkpoint_that_is_retired_later_keeps_the_next_unit_ope
 ):
     user_id, headers = await user(client, sender)
     missions = await missions_by_task(app)
-    await finish(app, user_id, missions["S-A1-FA-05"])
+    for task_id in UNIT_ONE:
+        await finish(app, user_id, missions[task_id])
     await retire(app, "S-A1-FA-05")
 
     path = (await client.get("/v1/path?level=A1", headers=headers)).json()["data"]
 
-    assert path["units"][1]["missions"][0]["state"] == "open"
+    assert path["units"][1]["missions"][0]["state"] == "now"
 
 
 async def test_progress_survives_a_new_curriculum_version(app, client, sender, curriculum):

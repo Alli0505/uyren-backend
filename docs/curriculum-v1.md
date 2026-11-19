@@ -39,7 +39,8 @@ Dana asked for it has at least the minimum English words and is not a rescue (mo
 ## Path
 
 `GET /v1/path?level=A1` returns the level's units and missions with each mission's state for the learner:
-`done` (a finished run exists), `now` (first not done), `open` (rest of the current unit), `locked`.
+`done` (a finished run exists), `now` (the first not done), `locked` (everything after it: missions open
+strictly in order, one at a time; `open` is no longer sent).
 A unit is passed when its checkpoint is done; if the checkpoint task was retired, when the unit's last
 remaining mission is done. A passed unit opens the next one. A checkpoint passed before it was retired
 still counts.

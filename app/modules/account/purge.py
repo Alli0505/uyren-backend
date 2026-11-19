@@ -1,5 +1,5 @@
 """Erases a deleted learner's data: runs (turns, reports, mistakes), audio files, feedback, the invite link,
-consents, tokens,
+consents, tokens, the level and the profile,
 the Apple/Google link, Plus entitlements and store webhook events, push devices and reminders, and the
 phone. Kaspi orders stay as accounting records (no personal data).
 
@@ -20,6 +20,7 @@ from app.modules.consent.models import Consent
 from app.modules.identity.models import AuthIdentity, RefreshToken, User
 from app.modules.mission.runs import MissionRun
 from app.modules.placement.models import LearnerLevel
+from app.modules.profile.models import LearnerProfile
 from app.modules.reminders.models import PushDevice, ReminderSent, ReminderSetting
 from app.modules.review.models import Detour
 from app.modules.speech.audio_store import AudioStore
@@ -41,6 +42,7 @@ async def purge_user(session: AsyncSession, user_id: uuid.UUID, audio: AudioStor
     await session.execute(delete(InviteUse).where(InviteUse.user_id == user_id))
     await session.execute(delete(Detour).where(Detour.user_id == user_id))
     await session.execute(delete(LearnerLevel).where(LearnerLevel.user_id == user_id))
+    await session.execute(delete(LearnerProfile).where(LearnerProfile.user_id == user_id))
     await session.execute(
         delete(MissionRun).where(MissionRun.user_id == user_id)
     )  # cascades turns and reports

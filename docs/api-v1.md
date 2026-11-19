@@ -32,7 +32,8 @@ TokenPair = {
 }
 Me = {
   "id": "uuid", "phone": "+77011234567",
-  "consent": { "status": "none" | "pending_guardian" | "granted" | "withdrawn", "version": "2026-11-v1-draft" | null }
+  "consent": { "status": "none" | "pending_guardian" | "granted" | "withdrawn", "version": "2026-11-v1-draft" | null },
+  "profile": Profile
 }
 ```
 
@@ -95,7 +96,7 @@ Path = {
   "units": [{ "id", "position", "theme", "title_kk", "title_ru", "can_do_kk", "can_do_ru", "done": 2, "total": 9,
               "passed": true | false,
               "missions": [{ "id": "<uuid>", "task_id": "S-A1-AB-01", "kind": "task" | "checkpoint",
-                             "state": "done" | "now" | "open" | "locked", "title_en", "type_name_kk", "type_name_ru" }] }],
+                             "state": "done" | "now" | "locked", "title_en", "type_name_kk", "type_name_ru" }] }],
   "next": <the mission whose state is "now"> | null
 }
 ```
@@ -103,7 +104,8 @@ Path = {
 - `level` is `A1`…`C1`; anything else is `validation_error`.
 - Every mission of the unit is listed (`missions.length == total`). Retired tasks are left out.
 - With no published curriculum: `{"level", "version": null, "units": [], "next": null}`.
-- `next` is null when every open mission of the level is done (the rest are locked or none remain).
+- Missions open strictly in order: only `now` (and `done`, to repeat) can be started from the path.
+- `next` is null when nothing can be started next (everything is done, or the rest is locked).
 - Start a mission by sending its `id` as `start.mission` on the mission socket (`docs/mission-ws-v1.md`).
 - Rules (unlocking, progress across versions): `docs/curriculum-v1.md`. Real example: `docs/examples-path-a1.json`.
 
@@ -160,6 +162,27 @@ Open a past report with `GET /v1/runs/{id}/report`. All three answer `not_found`
 
 Free learners get one spoken mission per Kazakhstan day; the mission socket refuses more with `quota_exceeded`.
 Full rules, product prices and the webhook mapping: `docs/billing-v1.md`.
+
+## Profile and free talk topics (profile and topics modules)
+
+| Method | Path | Body | Success `data` |
+|---|---|---|---|
+| GET | `/v1/profile` | — | `Profile` |
+| PUT | `/v1/profile` | `{ "display_name", "avatar": "a1"…"a8", "bio"?, "goals": [1–3 of work, study, travel, exam, move, people, culture, self] }` | `Profile` |
+| GET | `/v1/topics/random?count=5&theme=…&exclude=S-A1-PL-01,S-A1-PL-02` | — | `{ "level": "A2", "topics": [Topic] }` |
+| GET | `/v1/topics/themes` | — | `{ "level": "A2", "themes": [{ "theme", "title_kk", "title_ru", "count" }] }` |
+
+```json
+Profile = { "display_name": "Aliya" | null, "avatar": "a3" | null, "bio": "", "goals": ["travel"], "onboarded": true }
+Topic = { "id": "S-A2-PL-07", "level", "theme", "theme_kk", "theme_ru", "title_en", "situation_en", "type",
+          "type_name_kk", "type_name_ru", "points": 3, "speak_max_s": 60 | null }
+```
+
+- A learner who never saved a profile gets nulls, `""`, `[]` and `"onboarded": false`; the first `PUT` sets
+  `onboarded` for good. `PUT` replaces the whole profile; a bad field is `validation_error`.
+- Topics are for the learner's level (`A1` when none is set). `count` is 1–10; `exclude` takes at most 50 task
+  ids. Start one by sending its `id` as `start.mission` on the mission socket.
+- Rules and decisions: `docs/onboarding-topics-v1.md`.
 
 ## Error codes
 
