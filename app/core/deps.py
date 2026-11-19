@@ -72,13 +72,17 @@ def client_ip(request: Request) -> str:
     return rate_limit_ip(request, request.app.state.settings)
 
 
+def ip_limit_key(name: str, request: Request) -> str:
+    return f"rl:{name}:ip:{client_ip(request)}"
+
+
 def ip_limit(name: str, setting: str, window_s: int):
     """A dependency: at most `settings.<setting>` requests per client address per window (open if Redis is
     down: these limits protect capacity, not accounts)."""
 
     async def limited(request: Request) -> None:
         settings: Settings = request.app.state.settings
-        key = f"rl:{name}:ip:{client_ip(request)}"
+        key = ip_limit_key(name, request)
         await enforce(request.app.state.redis, key, getattr(settings, setting), window_s, fail_open=True)
 
     return limited

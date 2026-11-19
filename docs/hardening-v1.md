@@ -124,6 +124,7 @@ See "Results on the development machine" at the end of this document.
 | `uyren_reminders_last_run_devices_disabled` | gauge | — | Devices disabled by the last run. |
 | `uyren_metrics_source_up` | gauge | `source` | `db` / `redis`: whether the scrape-time queries for the gauges above worked (1/0). |
 | `uyren_api_start_time_seconds` | gauge | — | When this API process started (Unix time). |
+| `uyren_feedback_received_total` | counter | `platform` | Feedback sent from the app (`docs/beta-v1.md`). |
 
 The assessment and reminder gauges are computed **at scrape time** by the API: assessments from the database,
 reminders from a Redis hash (`uyren:ops:reminders:last_run`) that the worker writes at the end of every reminder
@@ -181,6 +182,8 @@ the client address resolved through `UYREN_TRUSTED_PROXIES` (IPv6 per /64).
 | `GET /v1/runs/{id}/report`, `GET /v1/billing/kaspi/orders/{id}` (polled every 2 s) | 120/min (`polls_per_user_per_minute`), their own bucket, not the general read limit | learner |
 | every other authenticated `GET` | 120/min (`reads_per_user_per_minute`); no per-address read limit | learner |
 | `POST /v1/billing/webhooks/revenuecat` | 120/min (`webhook_per_ip_per_minute`) | address |
+| wrong invite codes (beta mode, `docs/beta-v1.md`) | 20/h (`invite_wrong_per_ip_per_hour`) | address |
+| `POST /v1/feedback` | 10/day (`feedback_per_user_per_day`) | learner |
 | mission socket | see `docs/mission-ws-v1.md`, "Limits" | address, learner, run |
 
 Kazakh mobile carriers put many learners behind one address (CGNAT), so per-address limits are coarse flood

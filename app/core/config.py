@@ -62,6 +62,11 @@ class Settings(BaseSettings):
     polls_per_user_per_minute: int = 120  # report and Kaspi order status, polled every 2 s; own bucket
     webhook_per_ip_per_minute: int = 120
 
+    # Closed beta (docs/beta-v1.md): new accounts need an invite code while on.
+    beta_mode: bool = False
+    invite_wrong_per_ip_per_hour: int = 20
+    feedback_per_user_per_day: int = 10
+
     # Mission socket guards (docs/mission-ws-v1.md, "Limits").
     ws_connects_per_ip_per_minute: int = 300  # coarse flood guard before auth; per-learner limits follow
     ws_connects_per_user_per_hour: int = 30

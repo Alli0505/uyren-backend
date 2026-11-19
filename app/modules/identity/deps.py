@@ -7,6 +7,7 @@ from fastapi import Depends, Request
 from app.core.deps import ClockDep, RedisDep, SessionDep, SettingsDep
 from app.core.errors import AppError
 from app.core.ratelimit import MINUTE_S, enforce
+from app.modules.beta.invites import InviteGate
 from app.modules.identity import repository as repo
 from app.modules.identity.models import User
 from app.modules.identity.otp import OtpService
@@ -21,8 +22,11 @@ def get_otp_service(request: Request, settings: SettingsDep, redis: RedisDep) ->
 OtpDep = Annotated[OtpService, Depends(get_otp_service)]
 
 
-def get_auth_service(session: SessionDep, settings: SettingsDep, otp: OtpDep, clock: ClockDep) -> AuthService:
-    return AuthService(session=session, settings=settings, otp=otp, clock=clock)
+def get_auth_service(
+    session: SessionDep, settings: SettingsDep, otp: OtpDep, clock: ClockDep, redis: RedisDep
+) -> AuthService:
+    invites = InviteGate(redis, settings)
+    return AuthService(session=session, settings=settings, otp=otp, clock=clock, invites=invites)
 
 
 async def current_user(request: Request, session: SessionDep, settings: SettingsDep, clock: ClockDep) -> User:

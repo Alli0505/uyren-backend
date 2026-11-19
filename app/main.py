@@ -22,6 +22,8 @@ from app.modules.assessment import api as assessment_api
 from app.modules.assessment import models as _assessment_models  # noqa: F401  (register tables)
 from app.modules.assessment.pipeline import queue_assessment
 from app.modules.assessment.queue import ArqGradingQueue, GradingQueue, PurgeQueue
+from app.modules.beta import api as beta_api
+from app.modules.beta import models as _beta_models  # noqa: F401  (register tables)
 from app.modules.billing import api as billing_api
 from app.modules.billing import dev_checkout
 from app.modules.billing.checkout import DevCheckout
@@ -172,6 +174,7 @@ def create_app(
     app.include_router(review_api.router)
     app.include_router(placement_api.router)
     app.include_router(reminders_api.router)
+    app.include_router(beta_api.router)
     if settings.checkout_provider == "dev":
         app.include_router(dev_checkout.router)
 
