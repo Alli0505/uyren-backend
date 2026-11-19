@@ -44,6 +44,8 @@ A unit is passed when its checkpoint is done; if the checkpoint task was retired
 remaining mission is done. A passed unit opens the next one. A checkpoint passed before it was retired
 still counts.
 
+The path also carries the learner's open detour, if any (docs/detours-v1.md).
+
 Progress is keyed by tilmate task id, so publishing a new curriculum version keeps every learner's progress.
 Only a draft can be published, and at most one version is published (a unique index enforces it).
 

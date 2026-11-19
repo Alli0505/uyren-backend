@@ -17,6 +17,7 @@ from app.modules.billing.models import BillingEvent, Entitlement
 from app.modules.consent.models import Consent
 from app.modules.identity.models import AuthIdentity, RefreshToken, User
 from app.modules.mission.runs import MissionRun
+from app.modules.review.models import Detour
 from app.modules.speech.audio_store import AudioStore
 
 logger = logging.getLogger("uyren.account")
@@ -32,6 +33,7 @@ async def purge_user(session: AsyncSession, user_id: uuid.UUID, audio: AudioStor
     for run_id in run_ids:
         await audio.delete_run(run_id)
     await session.execute(delete(Mistake).where(Mistake.user_id == user_id))
+    await session.execute(delete(Detour).where(Detour.user_id == user_id))
     await session.execute(
         delete(MissionRun).where(MissionRun.user_id == user_id)
     )  # cascades turns and reports

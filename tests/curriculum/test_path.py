@@ -134,7 +134,13 @@ async def test_without_a_published_curriculum_the_path_is_empty(app, client, sen
 
     response = await client.get("/v1/path?level=A1", headers=headers)
 
-    assert response.json()["data"] == {"level": "A1", "version": None, "units": [], "next": None}
+    assert response.json()["data"] == {
+        "level": "A1",
+        "version": None,
+        "units": [],
+        "next": None,
+        "detour": None,
+    }
 
 
 async def test_publishing_a_new_version_retires_the_old_one(app, curriculum):

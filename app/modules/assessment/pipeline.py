@@ -33,6 +33,7 @@ from app.modules.assessment.safety import contains_profanity
 from app.modules.content.models import TilmateTask
 from app.modules.mission.runs import MissionRun, MissionTurn, lock_live_run_owner
 from app.modules.mission.script import MissionScript, script_from_task
+from app.modules.review.detours import after_report
 from app.modules.speech.audio_store import AudioStore
 
 logger = logging.getLogger("uyren.assessment")
@@ -138,6 +139,21 @@ async def assess_run(
     audio: AudioStore,
     now: datetime,
 ) -> Report:
+    """Grades the run once, then updates the learner's detours (also when the report already existed,
+    in case the worker stopped between the two)."""
+    report = await _assess(session, run_id, grader, scorer, audio, now)
+    await after_report(session, run_id, report, now)
+    return report
+
+
+async def _assess(
+    session: AsyncSession,
+    run_id: uuid.UUID,
+    grader: Grader,
+    scorer: PronunciationScorer | None,
+    audio: AudioStore,
+    now: datetime,
+) -> Report:
     finished = await _finished_report(session, run_id)
     if finished is not None:
         return finished
@@ -213,9 +229,9 @@ async def assess_run(
 async def mark_partial(session: AsyncSession, run_id: uuid.UUID, now: datetime) -> Report:
     """After the last retry: transcript and language share, no scores. Never overwrites a final report."""
     finished = await _finished_report(session, run_id)
-    if finished is not None:
-        return finished
-    _, turns, script = await _load(session, run_id)
-    report = _base_report(PARTIAL, "none", script, turns)
-    await _store(session, run_id, report, now)
-    return report
+    if finished is None:
+        _, turns, script = await _load(session, run_id)
+        finished = _base_report(PARTIAL, "none", script, turns)
+        await _store(session, run_id, finished, now)
+    await after_report(session, run_id, finished, now)  # a partial run still completes a detour
+    return finished

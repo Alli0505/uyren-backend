@@ -4,7 +4,7 @@ import uuid
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import DateTime, ForeignKey, SmallInteger, String, Text
+from sqlalchemy import DateTime, ForeignKey, Index, SmallInteger, String, Text, text
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -31,6 +31,15 @@ class Assessment(Base):
 
 class Mistake(Base):
     __tablename__ = "mistakes"
+    __table_args__ = (
+        # The warm-up asks for a learner's due, unmastered fixes (docs/detours-v1.md).
+        Index(
+            "ix_mistakes_user_due",
+            "user_id",
+            "next_review_at",
+            postgresql_where=text("mastered_at IS NULL"),
+        ),
+    )
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
     user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
@@ -42,3 +51,7 @@ class Mistake(Base):
     why_ru: Mapped[str] = mapped_column(Text, default="")
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     next_review_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    # Warm-up review: 0 = new … 3 = last step; mastered fixes are never due again.
+    review_step: Mapped[int] = mapped_column(SmallInteger, default=0, server_default="0")
+    last_reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    mastered_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
