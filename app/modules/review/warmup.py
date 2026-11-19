@@ -1,0 +1,75 @@
+"""Warm-up: the learner says due fixes from the mistake bank again; each review moves a fixed step."""
+
+import uuid
+from datetime import datetime, timedelta
+from typing import Any, Literal
+
+from sqlalchemy import ColumnElement, and_, func, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.errors import AppError
+from app.modules.assessment.models import Mistake
+
+WARMUP_SIZE = 3
+# Wait after «right» at step 0, 1, 2; «right» at the last step masters the fix.
+RIGHT_WAITS = (timedelta(days=3), timedelta(days=7), timedelta(days=21))
+LAST_STEP = len(RIGHT_WAITS)
+AGAIN_WAIT = timedelta(days=1)
+
+Result = Literal["right", "again"]
+
+
+def mistake_view(m: Mistake) -> dict[str, Any]:
+    return {
+        "id": str(m.id),
+        "run_id": str(m.run_id),
+        "turn": m.turn_index,
+        "original": m.original,
+        "better": m.better,
+        "why_kk": m.why_kk,
+        "why_ru": m.why_ru,
+        "next_review_at": m.next_review_at.isoformat(),
+        "step": m.review_step,
+        "mastered": m.mastered_at is not None,
+    }
+
+
+def _due(user_id: uuid.UUID, now: datetime) -> ColumnElement[bool]:
+    return and_(Mistake.user_id == user_id, Mistake.mastered_at.is_(None), Mistake.next_review_at <= now)
+
+
+async def warmup(session: AsyncSession, user_id: uuid.UUID, now: datetime) -> dict[str, Any]:
+    items = (
+        await session.scalars(
+            select(Mistake)
+            .where(_due(user_id, now))
+            .order_by(Mistake.next_review_at, Mistake.created_at, Mistake.id)
+            .limit(WARMUP_SIZE)
+        )
+    ).all()
+    due = await session.scalar(select(func.count()).select_from(Mistake).where(_due(user_id, now)))
+    return {"items": [mistake_view(m) for m in items], "due": due or 0}
+
+
+async def review(
+    session: AsyncSession, user_id: uuid.UUID, mistake_id: uuid.UUID, result: Result, now: datetime
+) -> dict[str, Any]:
+    # Row lock: two taps at once must not both move the fix.
+    mistake = await session.scalar(
+        select(Mistake).where(Mistake.id == mistake_id, Mistake.user_id == user_id).with_for_update()
+    )
+    if mistake is None:
+        raise AppError("not_found", "No such mistake", 404)
+    if mistake.mastered_at is not None or mistake.next_review_at > now:
+        raise AppError("not_due", "This fix is not due for review", 409)
+    mistake.last_reviewed_at = now
+    if result == "again":
+        mistake.review_step = 0
+        mistake.next_review_at = now + AGAIN_WAIT
+    elif mistake.review_step >= LAST_STEP:
+        mistake.mastered_at = now
+    else:
+        mistake.next_review_at = now + RIGHT_WAITS[mistake.review_step]
+        mistake.review_step += 1
+    await session.commit()
+    return mistake_view(mistake)

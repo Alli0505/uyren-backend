@@ -39,5 +39,5 @@ The learner's own recording of one turn (`audio/wav`). Owner only; `not_found` o
 
 ## Not in v1
 
-Placement check (needs real grading), push reminders (needs APNs/FCM), detours from the mistake bank
-(needs real corrections).
+Placement check (needs real grading), push reminders (needs APNs/FCM). Detours and the warm-up are
+built in docs/detours-v1.md.

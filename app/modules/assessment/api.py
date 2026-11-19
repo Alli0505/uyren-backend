@@ -10,6 +10,7 @@ from app.core.errors import AppError, envelope
 from app.modules.assessment.models import QUEUED, Assessment, Mistake
 from app.modules.identity.deps import CurrentUser
 from app.modules.mission.runs import MissionRun
+from app.modules.review.warmup import mistake_view
 
 router = APIRouter(prefix="/v1", tags=["assessment"])
 MISTAKES_PAGE = 100
@@ -38,17 +39,4 @@ async def list_mistakes(user: CurrentUser, session: SessionDep) -> dict:
             .limit(MISTAKES_PAGE)
         )
     ).all()
-    items = [
-        {
-            "id": str(m.id),
-            "run_id": str(m.run_id),
-            "turn": m.turn_index,
-            "original": m.original,
-            "better": m.better,
-            "why_kk": m.why_kk,
-            "why_ru": m.why_ru,
-            "next_review_at": m.next_review_at.isoformat(),
-        }
-        for m in rows
-    ]
-    return envelope({"items": items})
+    return envelope({"items": [mistake_view(m) for m in rows]})

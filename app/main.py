@@ -38,6 +38,8 @@ from app.modules.mission.catalog import DbCatalog, DbRecorder
 from app.modules.mission.coach import ScriptedDana
 from app.modules.mission.session import ActiveSessions
 from app.modules.progress import api as progress_api
+from app.modules.review import api as review_api
+from app.modules.review import models as _review_models  # noqa: F401  (register tables)
 from app.modules.speech.audio_store import LocalAudioStore
 from app.modules.speech.factory import build_stt, build_tts
 
@@ -128,6 +130,7 @@ def create_app(
     app.include_router(progress_api.router)
     app.include_router(account_api.router)
     app.include_router(billing_api.router)
+    app.include_router(review_api.router)
     if settings.checkout_provider == "dev":
         app.include_router(dev_checkout.router)
 
