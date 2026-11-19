@@ -1,0 +1,123 @@
+"""The free tier: N spoken missions per Kazakhstan day; Plus has no limit (docs/billing-v1.md).
+
+A run counts from its first learner turn, when the mission socket *claims* the slot: the learner row is
+locked, the day's claimed runs are checked, and the run is stamped `counted_at` in one transaction, so two
+sockets opened together cannot both be spoken.
+"""
+
+import uuid
+from collections import defaultdict
+from dataclasses import dataclass
+from datetime import UTC, datetime, time, timedelta
+
+from sqlalchemy import select, update
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+
+from app.core.clock import Clock
+from app.modules.billing.entitlements import active_plus
+from app.modules.identity.models import User
+from app.modules.mission.runs import MissionRun
+from app.modules.progress.days import KZ, local_day
+
+# A mission cut off before it finished may be tried again the same day, at most this many times in all.
+MAX_TRIES_PER_MISSION = 3
+
+
+def day_bounds(now: datetime) -> tuple[datetime, datetime]:
+    """Start of today and of tomorrow in Almaty, as UTC moments."""
+    start = datetime.combine(local_day(now), time(), tzinfo=KZ)
+    return start.astimezone(UTC), (start + timedelta(days=1)).astimezone(UTC)
+
+
+@dataclass(frozen=True)
+class CountedRun:
+    task_id: str
+    finished: bool
+
+
+async def counted_today(
+    session: AsyncSession, user_id: uuid.UUID, now: datetime, exclude_run: uuid.UUID | None = None
+) -> list[CountedRun]:
+    """Runs whose first turn was spoken today (Almaty)."""
+    start, _ = day_bounds(now)
+    query = select(MissionRun.tilmate_task_id, MissionRun.finished_at).where(
+        MissionRun.user_id == user_id, MissionRun.counted_at >= start
+    )
+    if exclude_run is not None:
+        query = query.where(MissionRun.id != exclude_run)
+    rows = (await session.execute(query)).all()
+    return [CountedRun(task_id=row.tilmate_task_id, finished=row.finished_at is not None) for row in rows]
+
+
+def slots_used(runs: list[CountedRun]) -> int:
+    """Each finished run uses a slot; the cut-off tries of a mission never finished share one slot."""
+    by_task: dict[str, list[CountedRun]] = defaultdict(list)
+    for run in runs:
+        by_task[run.task_id].append(run)
+    return sum(max(1, sum(r.finished for r in tries)) for tries in by_task.values())
+
+
+def within_quota(runs: list[CountedRun], task_id: str, daily_limit: int) -> bool:
+    tries = [r for r in runs if r.task_id == task_id]
+    if tries and not any(r.finished for r in tries):
+        return len(tries) < MAX_TRIES_PER_MISSION  # a restart after a lost connection
+    return slots_used(runs) < daily_limit
+
+
+def retry_open(runs: list[CountedRun]) -> bool:
+    """Some mission spoken today was cut off before it finished and may still be tried again."""
+    return any(within_quota(runs, r.task_id, 0) for r in runs if not r.finished)
+
+
+async def quota_json(
+    session: AsyncSession, user_id: uuid.UUID, now: datetime, daily_limit: int, plus: bool
+) -> dict:
+    runs = await counted_today(session, user_id, now)
+    used = slots_used(runs)
+    _, resets_at = day_bounds(now)
+    return {
+        "daily_limit": None if plus else daily_limit,
+        "used_today": used,
+        "remaining": None if plus else max(daily_limit - used, 0),
+        "retry_open": not plus and retry_open(runs),
+        "resets_at": resets_at.isoformat(),
+    }
+
+
+class DbQuotaGate:
+    """`allows` is a read-only check when a mission starts; `claim` is the binding one at the first turn."""
+
+    def __init__(
+        self, sessionmaker: async_sessionmaker[AsyncSession], clock: Clock, daily_limit: int
+    ) -> None:
+        self._sessionmaker = sessionmaker
+        self._clock = clock
+        self._daily_limit = daily_limit
+
+    async def allows(self, user_id: uuid.UUID, task_id: str) -> bool:
+        now = self._clock()
+        async with self._sessionmaker() as session:
+            if await active_plus(session, user_id, now) is not None:
+                return True
+            runs = await counted_today(session, user_id, now)
+        return within_quota(runs, task_id, self._daily_limit)
+
+    async def claim(self, user_id: uuid.UUID, task_id: str, run_id: uuid.UUID | None) -> bool:
+        """Counts `run_id` against today if there is room. A free run that was never recorded is refused."""
+        now = self._clock()
+        async with self._sessionmaker() as session:
+            await session.execute(select(User.id).where(User.id == user_id).with_for_update())
+            if await active_plus(session, user_id, now) is None:
+                if run_id is None:
+                    return False
+                runs = await counted_today(session, user_id, now, exclude_run=run_id)
+                if not within_quota(runs, task_id, self._daily_limit):
+                    return False
+            if run_id is not None:
+                await session.execute(
+                    update(MissionRun)
+                    .where(MissionRun.id == run_id, MissionRun.counted_at.is_(None))
+                    .values(counted_at=now)
+                )
+            await session.commit()
+        return True

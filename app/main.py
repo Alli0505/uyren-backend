@@ -20,6 +20,10 @@ from app.modules.assessment import api as assessment_api
 from app.modules.assessment import models as _assessment_models  # noqa: F401  (register tables)
 from app.modules.assessment.pipeline import queue_assessment
 from app.modules.assessment.queue import ArqGradingQueue, GradingQueue, PurgeQueue
+from app.modules.billing import api as billing_api
+from app.modules.billing import dev_checkout
+from app.modules.billing.checkout import DevCheckout
+from app.modules.billing.quota import DbQuotaGate
 from app.modules.consent import api as consent_api
 from app.modules.consent import models as _consent_models  # noqa: F401  (register tables)
 from app.modules.content import models as _content_models  # noqa: F401  (register tables)
@@ -83,6 +87,12 @@ def create_app(
     app.state.reply_model = ScriptedDana()
     app.state.mission_authorizer = mission_ws.make_authorizer(app.state)
     app.state.mission_limiter = ActiveSessions(per_user=2)
+    app.state.mission_quota = DbQuotaGate(
+        app.state.sessionmaker, app.state.clock, daily_limit=settings.free_missions_per_day
+    )
+    app.state.checkout_provider = (
+        DevCheckout(settings.public_base_url) if settings.checkout_provider == "dev" else None
+    )
     app.state.mission_catalog = DbCatalog(
         app.state.sessionmaker, allow_draft_tasks=not settings.tilmate_published_only
     )
@@ -117,6 +127,9 @@ def create_app(
     app.include_router(assessment_api.router)
     app.include_router(progress_api.router)
     app.include_router(account_api.router)
+    app.include_router(billing_api.router)
+    if settings.checkout_provider == "dev":
+        app.include_router(dev_checkout.router)
 
     @app.get("/health", tags=["ops"])
     async def health() -> dict:

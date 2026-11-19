@@ -121,6 +121,18 @@ Open a past report with `GET /v1/runs/{id}/report`. All three answer `not_found`
 - Deletion closes the account at once (every token stops working). A background job then erases all runs,
   recordings, reports, mistakes and consents (retried by the sweeper); the phone is blanked and may sign up anew.
 
+## Billing (billing module)
+
+| Method | Path | Body | Success `data` |
+|---|---|---|---|
+| GET | `/v1/billing/status` | none | `{ plan, plus, quota, offers, checkout }` |
+| POST | `/v1/billing/kaspi/orders` | `{ product: plus_month or plus_year }` | `Order` + `checkout_url` (201) |
+| GET | `/v1/billing/kaspi/orders/{order_id}` | none | `Order` `{ order_id, product, amount_kzt, status, created_at, paid_at }` |
+| POST | `/v1/billing/webhooks/revenuecat` | RevenueCat event (server to server) | `{ received: true }` |
+
+Free learners get one spoken mission per Kazakhstan day; the mission socket refuses more with `quota_exceeded`.
+Full rules, product prices and the webhook mapping: `docs/billing-v1.md`.
+
 ## Error codes
 
 `validation_error` (422) · `invalid_phone` (422) · `rate_limited` (429) · `otp_cooldown` (429) ·
@@ -128,4 +140,5 @@ Open a past report with `GET /v1/runs/{id}/report`. All three answer `not_found`
 `otp_send_failed` (503) · `content_empty` (409) · `not_draft` (409) ·
 `consent_version_mismatch` (409) · `age_not_allowed` (422) · `birth_year_locked` (409) · `guardian_required` (422) · `guardian_same_phone` (422) ·
 `guardian_pending` (409) · `guardian_not_pending` (409) · `social_token_invalid` (401) · `provider_disabled` (404) ·
-`reauth_required` (409) · `not_found` (404) · `http_error` (other 4xx) · `internal_error` (500)
+`reauth_required` (409) · `checkout_unavailable` (503) · `too_many_orders` (429) ·
+`unauthorized` (401, webhook) · `bad_request` (400, webhook) · `not_found` (404) · `http_error` (other 4xx) · `internal_error` (500)

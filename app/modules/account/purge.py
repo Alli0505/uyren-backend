@@ -1,5 +1,6 @@
 """Erases a deleted learner's data: runs (turns, reports, mistakes), audio files, consents, tokens,
-the Apple/Google link and the phone.
+the Apple/Google link, Plus entitlements and store webhook events, and the phone. Kaspi orders stay as
+accounting records (no personal data).
 
 Safe to run more than once. The user row stays, without personal data, so ids in logs stay meaningful.
 """
@@ -12,6 +13,7 @@ from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.assessment.models import Mistake
+from app.modules.billing.models import BillingEvent, Entitlement
 from app.modules.consent.models import Consent
 from app.modules.identity.models import AuthIdentity, RefreshToken, User
 from app.modules.mission.runs import MissionRun
@@ -36,6 +38,8 @@ async def purge_user(session: AsyncSession, user_id: uuid.UUID, audio: AudioStor
     await session.execute(delete(Consent).where(Consent.user_id == user_id))
     await session.execute(delete(RefreshToken).where(RefreshToken.user_id == user_id))
     await session.execute(delete(AuthIdentity).where(AuthIdentity.user_id == user_id))
+    await session.execute(delete(Entitlement).where(Entitlement.user_id == user_id))
+    await session.execute(delete(BillingEvent).where(BillingEvent.user_id == user_id))
     user.phone = None
     user.purged_at = user.purged_at or now
     await session.commit()
