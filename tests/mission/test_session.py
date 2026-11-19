@@ -4,6 +4,7 @@ import uuid
 import pytest
 
 from app.modules.mission.coach import ScriptedDana
+from app.modules.mission.guards import RunLimits
 from app.modules.mission.script import script_from_task
 from app.modules.mission.session import ActiveSessions, MissionDeps, MissionSession, SessionRefused
 from app.modules.speech.ports import SttUnavailable, Transcript
@@ -21,7 +22,7 @@ async def allow(token):
     raise SessionRefused("token_invalid", 4401)
 
 
-def make(script, authorize=allow, tts=None, limiter=None, idle_timeout_s=1.0, recorder=None):
+def make(script, authorize=allow, tts=None, limiter=None, idle_timeout_s=1.0, recorder=None, limits=None):
     transport = FakeTransport()
     stt = FakeStt(script)
     deps = MissionDeps(
@@ -35,6 +36,7 @@ def make(script, authorize=allow, tts=None, limiter=None, idle_timeout_s=1.0, re
         auth_timeout_s=0.2,
         idle_timeout_s=idle_timeout_s,
         tts_timeout_s=0.2,
+        limits=limits or RunLimits(),
     )
     return transport, stt, MissionSession(transport, deps)
 
@@ -172,7 +174,7 @@ async def test_audio_outside_a_turn_is_ignored():
 
 
 async def test_turn_is_cut_at_thirty_seconds():
-    transport, stt, session = make([en("Hello")])
+    transport, stt, session = make([en("Hello")], limits=RunLimits(max_audio_speed=None))
     transport.put({"type": "auth", "access_token": "good"})
     transport.put({"type": "start", "mission": "a1-cafe"})
     transport.put({"type": "turn_start"})
@@ -240,7 +242,7 @@ async def test_unknown_mission_and_bad_json():
 
 
 async def test_turn_start_during_a_turn_does_not_reset_the_length_cap():
-    transport, stt, session = make([en("Hello")])
+    transport, stt, session = make([en("Hello")], limits=RunLimits(max_audio_speed=None))
     transport.put({"type": "auth", "access_token": "good"})
     transport.put({"type": "start", "mission": "a1-cafe"})
     transport.put({"type": "turn_start"})
@@ -257,7 +259,7 @@ async def test_turn_start_during_a_turn_does_not_reset_the_length_cap():
 
 
 async def test_learner_stop_after_the_server_ended_the_turn_is_ignored():
-    transport, _, session = make([en("Hello")])
+    transport, _, session = make([en("Hello")], limits=RunLimits(max_audio_speed=None))
     transport.put({"type": "auth", "access_token": "good"})
     transport.put({"type": "start", "mission": "a1-cafe"})
     transport.put({"type": "turn_start"})
@@ -319,7 +321,7 @@ async def test_idle_socket_is_closed():
 
 async def test_a_user_can_hold_only_two_mission_sockets():
     limiter = ActiveSessions(per_user=2)
-    held = [limiter.acquire(USER), limiter.acquire(USER)]
+    held = [await limiter.acquire(USER, "a"), await limiter.acquire(USER, "b")]
     transport, _, session = make([], limiter=limiter)
     transport.put({"type": "auth", "access_token": "good"})
 
@@ -339,7 +341,7 @@ async def test_session_slot_is_released_when_it_ends():
 
     await run_until_closed(session, transport)
 
-    assert limiter.acquire(USER) is True
+    assert await limiter.acquire(USER, "next") is True
 
 
 async def test_oversized_text_message_is_refused():

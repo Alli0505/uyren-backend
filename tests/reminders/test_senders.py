@@ -10,6 +10,7 @@ from app.modules.reminders.apns import ApnsSender
 from app.modules.reminders.factory import build_push_senders
 from app.modules.reminders.fcm import FcmSender
 from app.modules.reminders.push import LogPushSender, PushMessage, PushResult, UnconfiguredPushSender
+from tests.prod_settings import PROD
 from tests.reminders.keys import p8_pem, service_account
 
 MESSAGE = PushMessage(title="Uyren", body="Сәлем", data={"kind": "daily", "route": "/home/today"})
@@ -68,11 +69,8 @@ def test_push_secrets_are_hidden_and_empty_values_are_unset():
     assert configured.apns_sandbox is False
 
 
-PROD = {"env": "prod", "jwt_secret": "j" * 40, "otp_pepper": "p" * 40}
-
-
 def prod_settings(**values) -> Settings:
-    return Settings(_env_file=None, **PROD, **values)
+    return Settings(**{**PROD, **values})
 
 
 async def test_in_prod_a_platform_without_credentials_never_counts_as_delivered(caplog):

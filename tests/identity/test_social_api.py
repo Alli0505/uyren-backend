@@ -166,3 +166,11 @@ async def test_an_apple_account_asked_for_a_code_must_sign_in_again(app, client)
     response = await client.post("/v1/me/delete/confirm", headers=headers, json={"code": "123456"})
 
     assert response.status_code == 409 and response.json()["error"]["code"] == "reauth_required"
+
+
+async def test_social_sign_in_needs_a_fresh_token(app, client):
+    stale = apple_body(iat=int(time.time()) - app.state.settings.social_sign_in_max_age_s - 60)
+
+    response = await client.post("/v1/auth/social", json=stale)
+
+    assert response.status_code == 401 and response.json()["error"]["code"] == "social_token_invalid"

@@ -73,6 +73,8 @@ subscription, which renews or ends on its own. A real provider adapter must chec
 that the amount paid matches the order before marking it paid.
 
 Errors: `checkout_unavailable` 503 (no provider), `too_many_orders` 429 (more than 10 orders in an hour),
+`too_many_pending_orders` 429 (3 unexpired orders already wait for payment; both caps are checked under a lock on
+the learner, so parallel requests cannot pass them),
 `validation_error` 422 (unknown product), `not_found` 404.
 
 Development provider (`UYREN_CHECKOUT_PROVIDER=dev`, refused in prod): `checkout_url` is
@@ -88,8 +90,9 @@ set in the RevenueCat dashboard). Without the secret configured the route answer
   An empty secret counts as unset; prod needs at least 32 characters.
 - Only billing fields are stored (ids, type, times, product, environment, store, transaction ids, reasons) —
   never app user ids, aliases or subscriber attributes.
-- `SANDBOX` events grant Plus only while `UYREN_REVENUECAT_ACCEPT_SANDBOX` is true (default; App Review buys
-  in the sandbox). Turn it off after launch if TestFlight testers should not get Plus.
+- `SANDBOX` events grant Plus only while `UYREN_REVENUECAT_ACCEPT_SANDBOX` is true. The default is **false**;
+  turn it on only while App Review tests purchases (it buys in the sandbox) — the API logs a warning at startup
+  in prod while it is on — and off again afterwards, so TestFlight testers do not get real Plus.
 - Every accepted event is stored once by `event.id` (RevenueCat retries reuse it); a repeat → 200, no change.
 - The learner is the first of `app_user_id`, `original_app_user_id`, `aliases` that is a known user id.
   Unknown learner, `TEST`, `TRANSFER` and other types we do not act on → 200 and stored only.

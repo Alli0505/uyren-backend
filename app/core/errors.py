@@ -38,8 +38,9 @@ def _error_body(code: str, message: str, retry_after_s: int | None = None) -> di
     return {"success": False, "data": None, "error": error}
 
 
-async def _app_error_handler(_: Request, exc: Exception) -> JSONResponse:
+async def _app_error_handler(request: Request, exc: Exception) -> JSONResponse:
     assert isinstance(exc, AppError)
+    request.state.error_code = exc.code  # the metrics middleware counts auth failures by code
     headers = {"Retry-After": str(exc.retry_after_s)} if exc.retry_after_s is not None else None
     return JSONResponse(
         _error_body(exc.code, exc.message, exc.retry_after_s), status_code=exc.status_code, headers=headers

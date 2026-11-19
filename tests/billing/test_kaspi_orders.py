@@ -131,7 +131,7 @@ async def test_an_unknown_product_is_refused(client, sender):
 async def test_more_than_ten_orders_an_hour_are_refused(app, client, sender):
     _, headers = await signed_in(client, sender)
     for _ in range(10):
-        await order(client, headers)
+        await pay(client, (await order(client, headers))["order_id"])  # paid: not pending any more
 
     response = await client.post("/v1/billing/kaspi/orders", json={"product": "plus_month"}, headers=headers)
 
@@ -156,3 +156,28 @@ async def test_kaspi_time_is_not_queued_behind_a_store_subscription(app, client,
     async with app.state.sessionmaker() as session:
         kaspi = await session.scalar(select(Entitlement).where(Entitlement.source == "kaspi"))
     assert kaspi.starts_at == NOW and kaspi.expires_at == NOW + timedelta(days=30)
+
+
+async def test_at_most_three_orders_wait_for_payment(app, client, sender):
+    _, headers = await signed_in(client, sender)
+    for _ in range(3):
+        await order(client, headers)
+
+    response = await client.post("/v1/billing/kaspi/orders", json={"product": "plus_month"}, headers=headers)
+
+    assert response.status_code == 429 and response.json()["error"]["code"] == "too_many_pending_orders"
+
+
+async def test_parallel_orders_cannot_pass_the_pending_cap(app, client, sender):
+    import asyncio
+
+    _, headers = await signed_in(client, sender)
+
+    responses = await asyncio.gather(
+        *(
+            client.post("/v1/billing/kaspi/orders", json={"product": "plus_month"}, headers=headers)
+            for _ in range(6)
+        )
+    )
+
+    assert sorted(r.status_code for r in responses) == [201, 201, 201, 429, 429, 429]

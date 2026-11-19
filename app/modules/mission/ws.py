@@ -3,9 +3,12 @@
 import uuid
 
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
+from fastapi.responses import JSONResponse
 from starlette.websockets import WebSocketState
 
+from app.core.deps import rate_limit_ip
 from app.core.errors import AppError
+from app.core.ratelimit import MINUTE_S, REDIS_DOWN, count, redis_down
 from app.modules.consent.models import GRANTED
 from app.modules.consent.service import consent_status
 from app.modules.identity import repository as identity_repo
@@ -60,8 +63,34 @@ class _StarletteTransport:
             await self._ws.close(code)
 
 
+async def _refuse_flooding_address(ws: WebSocket) -> bool:
+    """Connects per client address per minute, checked before the handshake completes: a coarse flood guard
+    (carriers put many learners behind one address); per-learner limits apply after auth. True = refused."""
+    state = ws.app.state
+    address = rate_limit_ip(ws, state.settings)  # type: ignore[arg-type]  (a WebSocket is an HTTPConnection)
+    try:
+        hits, retry_after = await count(state.redis, f"rl:ws_connect:ip:{address}", MINUTE_S)
+    except REDIS_DOWN:
+        redis_down("socket connects")
+        return False
+    if hits <= state.settings.ws_connects_per_ip_per_minute:
+        return False
+    if "websocket.http.response" in ws.scope.get("extensions", {}):
+        body = {
+            "success": False,
+            "data": None,
+            "error": {"code": "rate_limited", "message": "Too many connections"},
+        }
+        await ws.send_denial_response(JSONResponse(body, 429, headers={"Retry-After": str(retry_after)}))
+    else:  # the server cannot send an HTTP answer: a plain refusal (HTTP 403)
+        await ws.close(code=1008)
+    return True
+
+
 @router.websocket("/v1/missions/ws")
 async def mission_socket(ws: WebSocket) -> None:
+    if await _refuse_flooding_address(ws):
+        return
     await ws.accept()
     state = ws.app.state
     deps = MissionDeps(
@@ -73,5 +102,7 @@ async def mission_socket(ws: WebSocket) -> None:
         quota=state.mission_quota,
         catalog=state.mission_catalog,
         recorder=state.mission_recorder,
+        observer=state.mission_observer,
+        guards=state.mission_guards,
     )
     await MissionSession(_StarletteTransport(ws), deps).run()

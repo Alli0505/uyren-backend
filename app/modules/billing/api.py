@@ -5,17 +5,18 @@ import json
 import uuid
 from typing import Annotated
 
-from fastapi import APIRouter, Header, Request
+from fastapi import APIRouter, Depends, Header, Request
 from pydantic import BaseModel
 
-from app.core.deps import ClockDep, SessionDep, SettingsDep
+from app.core.deps import ClockDep, SessionDep, SettingsDep, ip_limit
 from app.core.errors import AppError, envelope
+from app.core.ratelimit import HOUR_S, MINUTE_S
 from app.modules.billing.checkout import create_order, get_order, order_json
 from app.modules.billing.entitlements import plus_json, plus_shown, store_subscription_active
 from app.modules.billing.plans import Product, offers_json
 from app.modules.billing.quota import quota_json
 from app.modules.billing.revenuecat import handle_event
-from app.modules.identity.deps import CurrentUser
+from app.modules.identity.deps import POLLING, CurrentUser, user_limit
 
 router = APIRouter(prefix="/v1/billing", tags=["billing"])
 MAX_WEBHOOK_BYTES = 64 * 1024  # RevenueCat events are a few KB
@@ -45,7 +46,11 @@ async def status(
     )
 
 
-@router.post("/kaspi/orders", status_code=201)
+@router.post(
+    "/kaspi/orders",
+    status_code=201,
+    dependencies=[Depends(user_limit("kaspi_orders", "kaspi_orders_per_user_per_hour", HOUR_S))],
+)
 async def new_order(
     body: OrderIn, request: Request, user: CurrentUser, session: SessionDep, clock: ClockDep
 ) -> dict:
@@ -56,7 +61,7 @@ async def new_order(
     return envelope({**order_json(order, clock()), "checkout_url": provider.checkout_url(order)})
 
 
-@router.get("/kaspi/orders/{order_id}")
+@router.get("/kaspi/orders/{order_id}", dependencies=POLLING)
 async def read_order(order_id: uuid.UUID, user: CurrentUser, session: SessionDep, clock: ClockDep) -> dict:
     return envelope(order_json(await get_order(session, user.id, order_id), clock()))
 
@@ -66,7 +71,10 @@ def _authorised(header: str | None, secret: str) -> bool:
     return header is not None and hmac.compare_digest(header.encode(), expected)
 
 
-@router.post("/webhooks/revenuecat")
+@router.post(
+    "/webhooks/revenuecat",
+    dependencies=[Depends(ip_limit("revenuecat", "webhook_per_ip_per_minute", MINUTE_S))],
+)
 async def revenuecat_webhook(
     request: Request,
     session: SessionDep,

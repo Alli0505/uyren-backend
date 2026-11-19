@@ -217,3 +217,28 @@ async def test_the_job_runs_at_the_top_of_every_hour_and_may_take_most_of_it():
 
     assert reminders.minute == 0 and reminders.second == 0 and reminders.hour is None
     assert WorkerSettings.job_timeout < reminders.timeout_s < 60 * 60
+
+
+async def test_each_run_publishes_its_counts_for_the_metrics_endpoint(app, client, sender):
+    from app.modules.ops.job_stats import read_reminder_run
+
+    await learner_with_device(app, client, sender)
+    ctx = {**job_ctx(app, RecordingSender()), "redis": app.state.redis}
+
+    await send_reminders(ctx)
+
+    published = await read_reminder_run(app.state.redis)
+    assert published is not None
+    assert published.finished_at == app.state.clock().timestamp()
+    assert published.counts == stats(due=1, sent=1)
+
+
+async def test_a_failure_to_publish_the_counts_does_not_fail_the_run(app, client, sender):
+    class BrokenRedis:
+        async def hset(self, *_args, **_kwargs):
+            raise ConnectionError("redis down")
+
+    await learner_with_device(app, client, sender)
+    ctx = {**job_ctx(app, RecordingSender()), "redis": BrokenRedis()}
+
+    assert await send_reminders(ctx) == stats(due=1, sent=1)

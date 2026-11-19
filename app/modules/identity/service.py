@@ -35,24 +35,31 @@ class AuthService:
 
     async def request_otp(self, raw_phone: str, ip: str) -> dict[str, int]:
         phone = normalize_phone(raw_phone, self._settings.allowed_phone_regions)
-        return await self._otp.request(phone, purpose=LOGIN, ip=ip)
+        known = await repo.find_user_by_phone(self._session, phone) is not None
+        return await self._otp.request(phone, purpose=LOGIN, ip=ip, known_phone=known)
 
-    async def verify_otp(self, raw_phone: str, code: str) -> TokenPairOut:
+    async def verify_otp(self, raw_phone: str, code: str, ip: str) -> TokenPairOut:
         phone = normalize_phone(raw_phone, self._settings.allowed_phone_regions)
-        await self._otp.verify(phone, code, purpose=LOGIN)
         user = await repo.find_user_by_phone(self._session, phone)
+        if user is None:  # checked before the code is used, so a refusal never burns it
+            await self._otp.check_new_account(ip)
+        await self._otp.verify(phone, code, purpose=LOGIN, ip=ip)
+        user = user or await repo.find_user_by_phone(self._session, phone)
         is_new = user is None
         if user is None:
             user = await repo.create_user(self._session, phone)
         pair = await self._issue(user.id, user.phone, is_new, family_id=uuid.uuid4())
         await self._session.commit()
+        if is_new:
+            await self._otp.count_new_account(ip)
         return pair
 
-    async def social_sign_in(self, provider: str, subject: str) -> TokenPairOut:
+    async def social_sign_in(self, provider: str, subject: str, ip: str) -> TokenPairOut:
         """`subject` is verified by SocialVerifier. A deleted learner's identity starts a new learner."""
         identity = await self._live_identity(provider, subject)
         if identity is not None:
             return await self._sign_in(identity.user_id, is_new=False)
+        await self._otp.check_new_account(ip)
         try:
             user_id = await self._link_new_learner(provider, subject)
         except IntegrityError:
@@ -62,7 +69,9 @@ class AuthService:
             if identity is None:
                 raise
             return await self._sign_in(identity.user_id, is_new=False)
-        return await self._sign_in(user_id, is_new=True)
+        pair = await self._sign_in(user_id, is_new=True)
+        await self._otp.count_new_account(ip)
+        return pair
 
     async def _live_identity(self, provider: str, subject: str) -> AuthIdentity | None:
         return await self._session.scalar(

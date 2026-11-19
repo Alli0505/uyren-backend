@@ -18,6 +18,7 @@ logger = logging.getLogger("uyren.billing")
 
 ORDER_TTL = timedelta(minutes=30)
 MAX_ORDERS_PER_HOUR = 10
+MAX_PENDING_ORDERS = 3  # unexpired orders waiting for payment
 EXPIRED = "expired"
 
 
@@ -42,13 +43,20 @@ class DevCheckout:
 async def create_order(
     session: AsyncSession, user_id: uuid.UUID, product: str, provider: CheckoutProvider, now: datetime
 ) -> CheckoutOrder:
-    recent = await session.scalar(
-        select(func.count())
-        .select_from(CheckoutOrder)
-        .where(CheckoutOrder.user_id == user_id, CheckoutOrder.created_at > now - timedelta(hours=1))
-    )
-    if (recent or 0) >= MAX_ORDERS_PER_HOUR:
+    # The learner row lock makes the caps exact: parallel requests are counted one after another.
+    await session.execute(select(User.id).where(User.id == user_id).with_for_update())
+    recent = select(func.count()).select_from(CheckoutOrder).where(CheckoutOrder.user_id == user_id)
+    in_hour = await session.scalar(recent.where(CheckoutOrder.created_at > now - timedelta(hours=1)))
+    if (in_hour or 0) >= MAX_ORDERS_PER_HOUR:
+        await session.rollback()
         raise AppError("too_many_orders", "Too many payment attempts. Try again later.", 429, 3600)
+    pending = await session.scalar(
+        recent.where(CheckoutOrder.status == PENDING, CheckoutOrder.created_at > now - ORDER_TTL)
+    )
+    if (pending or 0) >= MAX_PENDING_ORDERS:
+        await session.rollback()
+        retry = int(ORDER_TTL.total_seconds())
+        raise AppError("too_many_pending_orders", "Finish or wait out your open payments first.", 429, retry)
     order = CheckoutOrder(
         user_id=user_id,
         product=product,

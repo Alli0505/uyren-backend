@@ -272,3 +272,19 @@ async def test_parent_row_is_kept_when_the_sms_cannot_be_sent(client, auth, app)
 
     assert response.json()["error"]["code"] == "otp_send_failed"
     assert (await me_consent(client, auth))["status"] == "pending_guardian"
+
+
+async def test_accepting_again_when_already_granted_adds_no_row(app, client, auth):
+    from sqlalchemy import func, select
+
+    from app.modules.consent.models import Consent
+
+    version = await current_version(client)
+    body = {"version": version, "birth_year": 1990}
+
+    first = await client.post("/v1/consent/accept", headers=auth, json=body)
+    again = await client.post("/v1/consent/accept", headers=auth, json=body)
+
+    assert first.json()["data"] == again.json()["data"] == {"status": "granted"}
+    async with app.state.sessionmaker() as session:
+        assert await session.scalar(select(func.count()).select_from(Consent)) == 1

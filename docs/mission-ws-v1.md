@@ -39,7 +39,7 @@ app                                   server
 - `turn_start` while a turn is already open is ignored (it does not restart the 30 s budget).
 - When the server ended a turn itself (length cap, speech failure), the learner's own `turn_end` for that
   turn is ignored rather than treated as an error.
-- One user may hold at most 2 mission sockets. A socket with no message for 120 s is closed.
+- One user may hold at most 2 mission sockets. A socket with no message for 120 s is closed. More limits: "Limits".
 
 ## Errors
 
@@ -57,6 +57,35 @@ app                                   server
 | `too_many_sessions` | 4429 | The user already has 2 mission sockets open |
 | `quota_exceeded` | 4402 | Free learner already spoke today's mission (checked at `start` and at the first `turn_start`); see `docs/billing-v1.md` |
 | `internal_error` | 4500 | Unexpected server failure |
+| `run_limit` | 4429 | The run hit a cap (see Limits): too many turns, too much audio, too long, or audio sent too fast a second time. Start a new mission. |
+| `audio_too_fast` | — (stays open) | Audio arrived far faster than real time; that turn is dropped (its `turn_end` is ignored), start a new one. A second time ends the run with `run_limit`. |
+| `daily_audio_limit` | 4429 | The learner has spoken their daily audio budget (60 min per Almaty day); try tomorrow |
+| `rate_limited` | 4429 | Too many mission connections (30 per learner per hour) or missions started (20 per learner per hour) |
+| `server_busy` | 1013 | Too many learners are speaking right now (speech streams are capped); try again in a minute |
+
+A connection refused for its address (more than 300 connects per address per minute, a flood guard: carriers put
+many learners behind one address) never opens: the handshake
+answers HTTP 429 with the usual error envelope (`rate_limited`) and `Retry-After`.
+
+## Limits
+
+| Limit | Value | When it bites |
+|---|---|---|
+| Turns per run | 3 × the mission's points, at most 40 | the next `turn_start` → `run_limit` |
+| Learner audio per run | 600 s | the frame that passes it → `run_limit` |
+| Wall time per run | 900 s from the socket opening | → `run_limit` |
+| Audio pacing | all audio of the run at most 1.5 × the time since the socket opened, plus 8 s | first time → `audio_too_fast` (turn dropped), second → `run_limit` |
+| Idle | 120 s without a JSON message or in-turn audio (stray audio outside a turn is dropped and does not count) | → `idle_timeout` |
+| Sockets per learner | 2 at once, across all API processes (Redis) | at `auth` → `too_many_sessions` |
+| Connects | 300 per address per minute (before the handshake), 30 per learner per hour (after `auth`) | HTTP 429 / `rate_limited` |
+| Missions started | 20 per learner per hour | at `start` → `rate_limited` |
+| Speech streams | `UYREN_STT_MAX_STREAMS` (default 1000) at once, across all processes | first `turn_start` → `server_busy` |
+| Daily audio | `UYREN_DAILY_AUDIO_MINUTES` (default 60) per learner per Almaty day, free and Plus | `turn_start` → `daily_audio_limit` |
+
+The socket cap and speech streams are Redis slots that expire by themselves 16 minutes after they were taken (the
+longest run plus a minute), so a crashed API process frees them without help. Audio counts toward the daily
+budget at the end of each turn (and when a turn is dropped or the socket closes mid-turn); the turn that crosses
+it is finished, the next one is refused. If Redis is unavailable these cross-socket limits let learners through.
 | `stt_unavailable` | — (stays open) | The speech service failed; the turn is dropped, start a new one |
 
 ## Missions

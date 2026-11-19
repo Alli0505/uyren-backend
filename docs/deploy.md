@@ -12,6 +12,10 @@ Learner data and recordings stay on this VM (see the architecture doc, "Hosting,
 - [ ] Keys you choose to enable: Soniox; Apple/Google sign-in app ids. Anthropic and Azure come later.
 - [ ] Off-site backup storage (a second provider or bucket in Kazakhstan).
 
+Prod settings are checked at startup: the API refuses to start unless `UYREN_TRUSTED_PROXIES` is set,
+`UYREN_TILMATE_PUBLISHED_ONLY=true`, `UYREN_PUBLIC_BASE_URL` is https, `UYREN_DATABASE_URL` is not the development
+database, `UYREN_TTS_PROVIDER` is not `say`, and the secrets are real (docs/hardening-v1.md, section 5).
+
 ## First deploy
 
 1. Install Docker, Docker Compose v2 and git on the VM; clone the repo to `/opt/uyren`; check out a release tag.
@@ -51,6 +55,62 @@ Build `uyren-backend:smoke`, create `deploy/.env.prod` with `UYREN_VERSION=smoke
 `docker compose -f docker-compose.prod.yml -f docker-compose.smoke.yml up -d postgres redis migrate api worker`
 and `curl -s localhost:8180/health`. The smoke override runs in `dev` mode (codes in the log) because there is
 no SMS provider; never use it on a server. Take it down with the same two files and `down` with volumes.
+
+## Monitoring (Prometheus and Alertmanager)
+
+The API exposes `GET /metrics` (Prometheus text format; metric list in `docs/hardening-v1.md`). In prod it
+answers only with `Authorization: Bearer <UYREN_METRICS_TOKEN>`; with no token set it is `404`. The worker has no
+metrics port: the API reads the grading backlog from Postgres and the last reminder run from Redis at scrape time,
+so one target covers both. Counters are per API process: with several uvicorn workers, scrape each or run one.
+
+1. Set `UYREN_METRICS_TOKEN` in `deploy/.env.prod` (32+ random characters) and `up -d` the API.
+2. Run Prometheus where it can reach the API — preferably in the same Compose network (`api:8100`, no TLS hop);
+   otherwise through Caddy at `https://<domain>/metrics` (the token is then the only protection, keep it secret).
+   Put the same token in a file readable only by Prometheus, e.g. `/etc/prometheus/uyren_metrics_token`.
+3. `prometheus.yml`:
+
+   ```yaml
+   global:
+     scrape_interval: 15s
+     evaluation_interval: 30s
+   rule_files:
+     - /etc/prometheus/alerts.yml          # copy of deploy/alerts.yml
+   alerting:
+     alertmanagers:
+       - static_configs:
+           - targets: ["alertmanager:9093"]
+   scrape_configs:
+     - job_name: uyren-api                 # the alerts use job="uyren-api"
+       metrics_path: /metrics
+       authorization:
+         type: Bearer
+         credentials_file: /etc/prometheus/uyren_metrics_token
+       static_configs:
+         - targets: ["api:8100"]           # or scheme: https + targets: ["api.uyren.kz"]
+   ```
+
+4. Check the rules before loading them: `promtool check rules deploy/alerts.yml` (CI checks the metric names
+   with `tests/ops/test_alerts.py`). Reload Prometheus (`kill -HUP` or `POST /-/reload`).
+5. Alertmanager: route by `severity` — `critical` to the on-call phone (Telegram/SMS), `warning` to the team
+   chat; group by `alertname`, `repeat_interval: 4h`. Minimal `alertmanager.yml`:
+
+   ```yaml
+   route:
+     receiver: team
+     group_by: [alertname]
+     repeat_interval: 4h
+     routes:
+       - matchers: [severity="critical"]
+         receiver: on-call
+   receivers:
+     - name: team
+       telegram_configs: [{bot_token_file: /etc/alertmanager/tg_token, chat_id: <team chat id>}]
+     - name: on-call
+       telegram_configs: [{bot_token_file: /etc/alertmanager/tg_token, chat_id: <on-call chat id>}]
+   ```
+
+Prometheus and Alertmanager are not in `docker-compose.prod.yml` yet: add them there (on the same network, with
+their own volumes) or run them on a separate monitoring VM — the owner's choice.
 
 ## Notes
 

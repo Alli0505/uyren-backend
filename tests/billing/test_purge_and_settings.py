@@ -12,6 +12,7 @@ from app.modules.billing.models import BillingEvent, CheckoutOrder, Entitlement
 from app.modules.identity.models import User
 from tests.assessment.helpers import signed_in
 from tests.billing.helpers import grant_plus
+from tests.prod_settings import PROD
 
 NOW = datetime(2026, 11, 18, 9, 0, tzinfo=UTC)
 
@@ -58,8 +59,7 @@ async def test_purge_erases_plus_and_store_events_but_keeps_kaspi_orders(app, cl
 
 
 def prod(**overrides) -> Settings:
-    base = {"_env_file": None, "env": "prod", "jwt_secret": "j" * 40, "otp_pepper": "p" * 40}
-    return Settings(**{**base, **overrides})
+    return Settings(**{**PROD, **overrides})
 
 
 def test_prod_refuses_the_development_checkout():

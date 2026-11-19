@@ -18,4 +18,11 @@ USER uyren
 ENV PATH="/app/.venv/bin:$PATH" UYREN_AUDIO_DIR=/data/audio
 EXPOSE 8100
 # No --proxy-headers: the app trusts X-Forwarded-For only from UYREN_TRUSTED_PROXIES.
-CMD ["uvicorn", "app.main:app_from_env", "--factory", "--host", "0.0.0.0", "--port", "8100"]
+# --ws-max-size: a mission socket message is at most 64 KB (docs/mission-ws-v1.md).
+# --limit-concurrency: open connections (mission sockets included) plus in-flight requests per process, past
+# which uvicorn answers 503. It must stay above the speech-stream cap (UYREN_STT_MAX_STREAMS, 1000) plus HTTP
+# headroom, or sockets that may speak would be refused at the door; one process met the turn-latency target
+# with about 1000 sockets in the load test (docs/hardening-v1.md). /health is answered without touching the
+# database or Redis, so it stays cheap when the process is busy.
+CMD ["uvicorn", "app.main:app_from_env", "--factory", "--host", "0.0.0.0", "--port", "8100", \
+     "--ws-max-size", "65536", "--timeout-keep-alive", "5", "--limit-concurrency", "2000"]

@@ -49,8 +49,10 @@ class SocialVerifier:
         apple_client_ids: tuple[str, ...],
         google_client_ids: tuple[str, ...],
         clock: Clock = system_clock,
+        require_google_nonce: bool = False,
     ) -> None:
         self._http = http
+        self._require_google_nonce = require_google_nonce
         self._audiences = {"apple": apple_client_ids, "google": google_client_ids}
         self._clock = clock
         self._keys: dict[str, dict[str, Any]] = {}
@@ -90,10 +92,11 @@ class SocialVerifier:
             raise _invalid()
         return str(claims["sub"])
 
-    @staticmethod
-    def _check_nonce(provider: Provider, claims: dict[str, Any], nonce: str | None) -> None:
-        if provider.hashed_nonce and not nonce:
-            raise _invalid()  # Apple sign-in must carry a nonce, so a captured token cannot be replayed
+    def _check_nonce(self, provider: Provider, claims: dict[str, Any], nonce: str | None) -> None:
+        # Apple must carry a nonce, so a captured token cannot be replayed; Google once the app sends one.
+        required = provider.hashed_nonce or self._require_google_nonce
+        if required and not nonce:
+            raise _invalid()
         if nonce:
             expected = hashlib.sha256(nonce.encode()).hexdigest() if provider.hashed_nonce else nonce
             if claims.get("nonce") != expected:
