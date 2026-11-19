@@ -61,8 +61,14 @@ def _mark_polling(request: Request) -> None:
     request.state.polling = True
 
 
-# For endpoints the app polls (a report every 2 s): their own bucket instead of the general read limit.
-POLLING = [Depends(_mark_polling), Depends(user_limit("polls", "polls_per_user_per_minute", MINUTE_S))]
+def own_read_bucket(name: str, setting: str, window_s: int) -> list:
+    """Route dependencies for a GET the app calls often: its own per-learner bucket instead of the general
+    read limit."""
+    return [Depends(_mark_polling), Depends(user_limit(name, setting, window_s))]
+
+
+# For endpoints the app polls (a report every 2 s).
+POLLING = own_read_bucket("polls", "polls_per_user_per_minute", MINUTE_S)
 
 
 AuthDep = Annotated[AuthService, Depends(get_auth_service)]

@@ -54,12 +54,13 @@ class Settings(BaseSettings):
     consent_writes_per_user_per_day: int = 10
     guardian_per_user_per_hour: int = 10
     deletion_requests_per_user_per_hour: int = 5
-    profile_writes_per_user_per_hour: int = 30  # devices, reminders, level
+    profile_writes_per_user_per_hour: int = 30  # devices, reminders, level, profile
     review_writes_per_user_per_hour: int = 120
     kaspi_orders_per_user_per_hour: int = 20  # coarse; the exact cap (10/h, 3 pending) is in the database
     turn_audio_per_user_per_minute: int = 60
     reads_per_user_per_minute: int = 120  # authenticated GETs
     polls_per_user_per_minute: int = 120  # report and Kaspi order status, polled every 2 s; own bucket
+    topics_per_user_per_minute: int = 120  # free talk shuffles (`/v1/topics/random`); own bucket
     webhook_per_ip_per_minute: int = 120
 
     # Closed beta (docs/beta-v1.md): new accounts need an invite code while on.

@@ -21,7 +21,13 @@ from app.modules.mission.runs import (
 from app.modules.mission.script import PLACEMENT_REF, MissionScript, script_from_task
 from app.modules.speech.audio_store import AudioStore
 
-_TASK_ID = re.compile(r"^S-(A1|A2|B1|B2|C1)-[A-Z]{2}-\d{2,3}$")
+TASK_ID_PATTERN = r"^S-(A1|A2|B1|B2|C1)-[A-Z]{2}-\d{2,3}$"
+_TASK_ID = re.compile(TASK_ID_PATTERN)
+
+
+def is_task_id(ref: str) -> bool:
+    """Whether `ref` is exactly a tilmate speaking task id (what a free run is started with)."""
+    return _TASK_ID.fullmatch(ref) is not None
 
 
 class MissionCatalog(Protocol):

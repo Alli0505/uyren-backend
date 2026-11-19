@@ -109,12 +109,10 @@ async def path_for(session: AsyncSession, user_id: uuid.UUID, level: str) -> dic
             continue  # retired tasks leave the path, but a checkpoint passed earlier still counts
         if finished:
             state = "done"
-        elif not view["unlocked"]:
-            state = "locked"
-        elif next_mission is None:
+        elif view["unlocked"] and next_mission is None:
             state = "now"
         else:
-            state = "open"
+            state = "locked"  # strictly in order: the mission before it must be finished first
         item = _mission_view(mission, task, state)
         next_mission = next_mission or (item if state == "now" else None)
         view["missions"].append(item)

@@ -49,6 +49,8 @@ from app.modules.ops.middleware import HttpMetricsMiddleware
 from app.modules.placement import api as placement_api
 from app.modules.placement import models as _placement_models  # noqa: F401  (register tables)
 from app.modules.placement.service import finish_placement
+from app.modules.profile import api as profile_api
+from app.modules.profile import models as _profile_models  # noqa: F401  (register tables)
 from app.modules.progress import api as progress_api
 from app.modules.reminders import api as reminders_api
 from app.modules.reminders import models as _reminders_models  # noqa: F401  (register tables)
@@ -56,6 +58,7 @@ from app.modules.review import api as review_api
 from app.modules.review import models as _review_models  # noqa: F401  (register tables)
 from app.modules.speech.audio_store import LocalAudioStore
 from app.modules.speech.factory import build_stt, build_tts
+from app.modules.topics import api as topics_api
 
 
 def create_app(
@@ -175,6 +178,8 @@ def create_app(
     app.include_router(placement_api.router)
     app.include_router(reminders_api.router)
     app.include_router(beta_api.router)
+    app.include_router(profile_api.router)
+    app.include_router(topics_api.router)
     if settings.checkout_provider == "dev":
         app.include_router(dev_checkout.router)
 

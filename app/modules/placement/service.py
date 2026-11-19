@@ -37,6 +37,11 @@ async def level_view(session: AsyncSession, user_id: uuid.UUID, now: datetime) -
     }
 
 
+async def stored_level(session: AsyncSession, user_id: uuid.UUID) -> str | None:
+    """The learner's level, or None when it was never set."""
+    return await session.scalar(select(LearnerLevel.level).where(LearnerLevel.user_id == user_id))
+
+
 async def set_level(
     session: AsyncSession,
     user_id: uuid.UUID,
