@@ -16,6 +16,7 @@ from app.core.clock import Clock, system_clock
 from app.core.config import Settings, get_settings
 from app.core.db import make_engine, make_sessionmaker
 from app.core.errors import envelope, install_error_handlers
+from app.core.logs import quiet_http_logs
 from app.modules.account import api as account_api
 from app.modules.assessment import api as assessment_api
 from app.modules.assessment import models as _assessment_models  # noqa: F401  (register tables)
@@ -44,6 +45,8 @@ from app.modules.placement import api as placement_api
 from app.modules.placement import models as _placement_models  # noqa: F401  (register tables)
 from app.modules.placement.service import finish_placement
 from app.modules.progress import api as progress_api
+from app.modules.reminders import api as reminders_api
+from app.modules.reminders import models as _reminders_models  # noqa: F401  (register tables)
 from app.modules.review import api as review_api
 from app.modules.review import models as _review_models  # noqa: F401  (register tables)
 from app.modules.speech.audio_store import LocalAudioStore
@@ -60,6 +63,7 @@ def create_app(
     purge_queue: PurgeQueue | None = None,
 ) -> FastAPI:
     settings = settings or get_settings()
+    quiet_http_logs()
     sender = sender or LogOtpSender()
     if settings.env == "prod" and isinstance(sender, LogOtpSender):
         raise RuntimeError("A real OTP sender must be configured in prod")
@@ -142,6 +146,7 @@ def create_app(
     app.include_router(billing_api.router)
     app.include_router(review_api.router)
     app.include_router(placement_api.router)
+    app.include_router(reminders_api.router)
     if settings.checkout_provider == "dev":
         app.include_router(dev_checkout.router)
 

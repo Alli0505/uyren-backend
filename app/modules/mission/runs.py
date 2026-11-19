@@ -97,16 +97,17 @@ async def record_turn(
     await session.commit()
 
 
-async def _lock_live_learner(session: AsyncSession, owner: Select[Any]) -> None:
-    """Holds the learner row (FOR SHARE) until the caller commits, so account deletion waits for this
-    write and the purge then sees it; a learner already deleted is refused instead."""
-    row = (await session.execute(owner.with_for_update(read=True, of=User))).first()
+async def _lock_live_learner(session: AsyncSession, owner: Select[Any], exclusive: bool = False) -> None:
+    """Holds the learner row (FOR SHARE, or FOR UPDATE if `exclusive`) until the caller commits, so account
+    deletion waits for this write and the purge then sees it; a learner already deleted is refused instead."""
+    row = (await session.execute(owner.with_for_update(read=not exclusive, of=User))).first()
     if row is None or row.deleted_at is not None:
         raise AccountClosed("the learner's account is deleted")
 
 
-async def lock_live_learner(session: AsyncSession, user_id: uuid.UUID) -> None:
-    await _lock_live_learner(session, select(User.deleted_at).where(User.id == user_id))
+async def lock_live_learner(session: AsyncSession, user_id: uuid.UUID, exclusive: bool = False) -> None:
+    """`exclusive` also serialises this learner's own concurrent writes (e.g. a per-learner cap)."""
+    await _lock_live_learner(session, select(User.deleted_at).where(User.id == user_id), exclusive)
 
 
 async def lock_live_run_owner(session: AsyncSession, run_id: uuid.UUID) -> None:

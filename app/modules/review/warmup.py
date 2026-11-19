@@ -1,6 +1,7 @@
 """Warm-up: the learner says due fixes from the mistake bank again; each review moves a fixed step."""
 
 import uuid
+from collections.abc import Sequence
 from datetime import datetime, timedelta
 from typing import Any, Literal
 
@@ -34,8 +35,12 @@ def mistake_view(m: Mistake) -> dict[str, Any]:
     }
 
 
+def _due_now(now: datetime) -> ColumnElement[bool]:
+    return and_(Mistake.mastered_at.is_(None), Mistake.next_review_at <= now)
+
+
 def _due(user_id: uuid.UUID, now: datetime) -> ColumnElement[bool]:
-    return and_(Mistake.user_id == user_id, Mistake.mastered_at.is_(None), Mistake.next_review_at <= now)
+    return and_(Mistake.user_id == user_id, _due_now(now))
 
 
 async def warmup(session: AsyncSession, user_id: uuid.UUID, now: datetime) -> dict[str, Any]:
@@ -47,8 +52,13 @@ async def warmup(session: AsyncSession, user_id: uuid.UUID, now: datetime) -> di
             .limit(WARMUP_SIZE)
         )
     ).all()
+    return {"items": [mistake_view(m) for m in items], "due": await due_count(session, user_id, now)}
+
+
+async def due_count(session: AsyncSession, user_id: uuid.UUID, now: datetime) -> int:
+    """How many fixes the learner's warm-up has waiting now."""
     due = await session.scalar(select(func.count()).select_from(Mistake).where(_due(user_id, now)))
-    return {"items": [mistake_view(m) for m in items], "due": due or 0}
+    return due or 0
 
 
 async def review(
@@ -73,3 +83,15 @@ async def review(
         mistake.review_step += 1
     await session.commit()
     return mistake_view(mistake)
+
+
+async def due_counts(
+    session: AsyncSession, user_ids: Sequence[uuid.UUID], now: datetime
+) -> dict[uuid.UUID, int]:
+    """`due_count` for many learners in one query; learners with nothing due are left out."""
+    rows = await session.execute(
+        select(Mistake.user_id, func.count())
+        .where(Mistake.user_id.in_(user_ids), _due_now(now))
+        .group_by(Mistake.user_id)
+    )
+    return {user_id: count for user_id, count in rows}
