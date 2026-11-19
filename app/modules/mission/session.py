@@ -16,7 +16,7 @@ from typing import Any, Protocol
 from app.modules.mission.catalog import MissionCatalog, RunRecorder
 from app.modules.mission.ports import ReplyContext, ReplyModel
 from app.modules.mission.runs import AccountClosed, TurnRecord
-from app.modules.mission.script import MissionScript, covers
+from app.modules.mission.script import PLACEMENT_TASK_ID, MissionScript, covers
 from app.modules.speech.audio_store import pcm_to_wav
 from app.modules.speech.ports import Stt, SttStream, SttUnavailable, Transcript, Tts
 
@@ -57,7 +57,9 @@ def _signed_out() -> SessionRefused:
     return SessionRefused("token_invalid", 4401, "Sign in again")
 
 
-def _quota_used() -> SessionRefused:
+def _quota_used(mission: MissionScript | None) -> SessionRefused:
+    if mission is not None and mission.task_id == PLACEMENT_TASK_ID:
+        return SessionRefused("placement_used", 4409, "Today's level check is used")
     return SessionRefused("quota_exceeded", 4402, "Today's free mission is used")
 
 
@@ -180,7 +182,7 @@ class MissionSession:
         self._mission = mission
         assert self._user is not None
         if not await self._quota_allows():
-            raise _quota_used()
+            raise _quota_used(self._mission)
         try:
             self._run_id = await self._deps.recorder.start(self._user, mission)
         except AccountClosed:
@@ -257,7 +259,7 @@ class MissionSession:
             logger.exception("Quota claim failed")
             raise SessionRefused("internal_error", 4500, "Something went wrong") from None
         if not allowed:
-            raise _quota_used()
+            raise _quota_used(self._mission)
 
     async def _on_turn_start(self) -> None:
         if self._listening:
@@ -310,7 +312,12 @@ class MissionSession:
         self._turn += 1
         rescue = bool(heard.text) and heard.english_share < RESCUE_BELOW_ENGLISH_SHARE
         asked = self._next_point_id()
-        just_covered = asked if asked is not None and not rescue and covers(self._mission, heard) else None
+        answered = (
+            bool(heard.text.strip())
+            if self._mission.answer_advances  # placement: any answer moves on
+            else not rescue and covers(self._mission, heard)
+        )
+        just_covered = asked if asked is not None and answered else None
         if just_covered is not None:
             self._covered = self._covered | {just_covered}
         await self._send(

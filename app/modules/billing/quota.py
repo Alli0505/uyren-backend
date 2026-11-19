@@ -17,10 +17,13 @@ from app.core.clock import Clock
 from app.modules.billing.entitlements import active_plus
 from app.modules.identity.models import User
 from app.modules.mission.runs import MissionRun
+from app.modules.mission.script import PLACEMENT_TASK_ID
 from app.modules.progress.days import KZ, local_day
 
 # A mission cut off before it finished may be tried again the same day, at most this many times in all.
 MAX_TRIES_PER_MISSION = 3
+# The level check has its own allowance, for free and Plus learners alike (docs/placement-v1.md).
+PLACEMENTS_PER_DAY = 1
 
 
 def day_bounds(now: datetime) -> tuple[datetime, datetime]:
@@ -36,12 +39,19 @@ class CountedRun:
 
 
 async def counted_today(
-    session: AsyncSession, user_id: uuid.UUID, now: datetime, exclude_run: uuid.UUID | None = None
+    session: AsyncSession,
+    user_id: uuid.UUID,
+    now: datetime,
+    exclude_run: uuid.UUID | None = None,
+    placement: bool = False,
 ) -> list[CountedRun]:
-    """Runs whose first turn was spoken today (Almaty)."""
+    """Mission runs (or, with `placement`, level checks) whose first turn was spoken today (Almaty)."""
     start, _ = day_bounds(now)
+    is_placement = MissionRun.tilmate_task_id == PLACEMENT_TASK_ID
     query = select(MissionRun.tilmate_task_id, MissionRun.finished_at).where(
-        MissionRun.user_id == user_id, MissionRun.counted_at >= start
+        MissionRun.user_id == user_id,
+        MissionRun.counted_at >= start,
+        is_placement if placement else ~is_placement,
     )
     if exclude_run is not None:
         query = query.where(MissionRun.id != exclude_run)
@@ -67,6 +77,14 @@ def within_quota(runs: list[CountedRun], task_id: str, daily_limit: int) -> bool
 def retry_open(runs: list[CountedRun]) -> bool:
     """Some mission spoken today was cut off before it finished and may still be tried again."""
     return any(within_quota(runs, r.task_id, 0) for r in runs if not r.finished)
+
+
+async def placement_allowed(
+    session: AsyncSession, user_id: uuid.UUID, now: datetime, exclude_run: uuid.UUID | None = None
+) -> bool:
+    """One finished level check a day; a cut-off one may be retried like a mission."""
+    runs = await counted_today(session, user_id, now, exclude_run, placement=True)
+    return within_quota(runs, PLACEMENT_TASK_ID, PLACEMENTS_PER_DAY)
 
 
 async def quota_json(
@@ -97,6 +115,8 @@ class DbQuotaGate:
     async def allows(self, user_id: uuid.UUID, task_id: str) -> bool:
         now = self._clock()
         async with self._sessionmaker() as session:
+            if task_id == PLACEMENT_TASK_ID:
+                return await placement_allowed(session, user_id, now)
             if await active_plus(session, user_id, now) is not None:
                 return True
             runs = await counted_today(session, user_id, now)
@@ -107,7 +127,10 @@ class DbQuotaGate:
         now = self._clock()
         async with self._sessionmaker() as session:
             await session.execute(select(User.id).where(User.id == user_id).with_for_update())
-            if await active_plus(session, user_id, now) is None:
+            if task_id == PLACEMENT_TASK_ID:
+                if run_id is None or not await placement_allowed(session, user_id, now, run_id):
+                    return False
+            elif await active_plus(session, user_id, now) is None:
                 if run_id is None:
                     return False
                 runs = await counted_today(session, user_id, now, exclude_run=run_id)

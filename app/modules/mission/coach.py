@@ -24,7 +24,7 @@ class ScriptedDana:
         upcoming = context.next_point
         if upcoming is None:
             return [ReplyChunk(f"{_ACKS[context.turn % len(_ACKS)]} {context.script.closing}")]
-        if context.rescue:
+        if context.rescue and not context.script.answer_advances:  # placement moves on regardless
             return [ReplyChunk("Ағылшынша айтып көріңіз: ", speak=False), ReplyChunk(upcoming.ask)]
         if not context.heard.text:
             return [ReplyChunk(f"Sorry, I didn't hear you. {upcoming.ask}")]

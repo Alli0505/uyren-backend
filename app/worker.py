@@ -25,6 +25,9 @@ from app.modules.content import models as _content_models  # noqa: F401
 from app.modules.curriculum import models as _curriculum_models  # noqa: F401
 from app.modules.identity.models import User
 from app.modules.mission.runs import AccountClosed, MissionRun
+from app.modules.mission.script import PLACEMENT_TASK_ID
+from app.modules.placement.models import LearnerLevel
+from app.modules.placement.service import finish_placement
 from app.modules.speech.audio_store import LocalAudioStore
 
 logger = logging.getLogger("uyren.worker")
@@ -33,6 +36,7 @@ BACKOFF_S = (5, 30, 120)
 JOB_TIMEOUT_S = 120
 # The sweeper re-queues rows that are stuck: never enqueued (Redis was down) or a job that timed out / died.
 STUCK_QUEUED_AFTER = timedelta(minutes=2)
+PLACEMENT_RESCORE_WITHIN = timedelta(days=1)
 STUCK_RUNNING_AFTER = timedelta(seconds=JOB_TIMEOUT_S + 60)
 SWEEP_BATCH = 100
 PURGE_RETRY_BUCKET_S = 600
@@ -76,6 +80,7 @@ async def _adopt_orphans(session: Any, now: datetime) -> int:
                 User.deleted_at.is_(None),  # a deleted learner's runs are erased, never graded
                 MissionRun.finished_at.is_not(None),
                 MissionRun.finished_at < now - STUCK_QUEUED_AFTER,
+                MissionRun.tilmate_task_id != PLACEMENT_TASK_ID,  # level checks are never graded
                 Assessment.id.is_(None),
             )
             .limit(SWEEP_BATCH)
@@ -87,11 +92,35 @@ async def _adopt_orphans(session: Any, now: datetime) -> int:
     return len(orphans)
 
 
+async def _rescore_placements(session: Any, now: datetime) -> int:
+    """Recent level checks whose level was never written (the write failed at finish) get it now."""
+    lost = (
+        await session.scalars(
+            select(MissionRun.id)
+            .join(User, User.id == MissionRun.user_id)
+            .outerjoin(LearnerLevel, LearnerLevel.user_id == MissionRun.user_id)
+            .where(
+                User.deleted_at.is_(None),
+                MissionRun.tilmate_task_id == PLACEMENT_TASK_ID,
+                MissionRun.finished_at.is_not(None),
+                MissionRun.finished_at < now - STUCK_QUEUED_AFTER,
+                MissionRun.finished_at > now - PLACEMENT_RESCORE_WITHIN,
+                or_(LearnerLevel.user_id.is_(None), LearnerLevel.updated_at < MissionRun.finished_at),
+            )
+            .limit(SWEEP_BATCH)
+        )
+    ).all()
+    for run_id in lost:
+        await finish_placement(session, run_id, now)
+    return len(lost)
+
+
 async def sweep_stuck(ctx: dict[str, Any]) -> dict[str, int]:
     now = ctx["clock"]()
     requeued = gave_up = 0
     async with ctx["sessionmaker"]() as session:
         await _adopt_orphans(session, now)
+        await _rescore_placements(session, now)
         stuck = (
             await session.scalars(
                 select(Assessment)
