@@ -2,15 +2,18 @@
 # Secrets come from deploy/.env.prod (never committed).
 name: uyren
 
+# One environment for every app container (migrate, api, worker), so they all pass the same prod checks.
+x-app-env: &app-env
+  UYREN_ENV: prod
+  UYREN_DATABASE_URL: postgresql+asyncpg://uyren:${POSTGRES_PASSWORD}@postgres:5432/uyren
+  UYREN_REDIS_URL: redis://redis:6379/0
+  UYREN_AUDIO_DIR: /data/audio
+  UYREN_TILMATE_PUBLISHED_ONLY: "true"
+
 x-app: &app
   image: uyren-backend:${UYREN_VERSION:-latest}
   env_file: .env.prod
-  environment:
-    UYREN_ENV: prod
-    UYREN_DATABASE_URL: postgresql+asyncpg://uyren:${POSTGRES_PASSWORD}@postgres:5432/uyren
-    UYREN_REDIS_URL: redis://redis:6379/0
-    UYREN_AUDIO_DIR: /data/audio
-    UYREN_TILMATE_PUBLISHED_ONLY: "true"
+  environment: *app-env
   volumes:
     - audio:/data/audio            # API and worker must share the recordings
   restart: unless-stopped
@@ -50,9 +53,7 @@ services:
   migrate:
     image: uyren-backend:${UYREN_VERSION:-latest}
     env_file: .env.prod
-    environment:
-      UYREN_ENV: prod
-      UYREN_DATABASE_URL: postgresql+asyncpg://uyren:${POSTGRES_PASSWORD}@postgres:5432/uyren
+    environment: *app-env
     command: ["alembic", "upgrade", "head"]
     depends_on:
       postgres:

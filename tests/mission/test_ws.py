@@ -1,6 +1,7 @@
 import uuid
 
 import pytest
+from fakeredis import FakeAsyncRedis
 from starlette.testclient import TestClient
 
 from app.modules.mission.script import script_from_task
@@ -48,7 +49,7 @@ def test_socket_route_runs_a_turn_end_to_end(settings):
     from app.main import create_app
     from app.modules.mission.coach import ScriptedDana
 
-    app = create_app(settings, sender=FakeSender())
+    app = create_app(settings, sender=FakeSender(), redis=FakeAsyncRedis(decode_responses=True))
     app.state.stt = FakeStt([en("Hello, I would like tea")])
     app.state.tts = FakeTts()
     app.state.reply_model = ScriptedDana(chunk_delay_s=0)
@@ -82,7 +83,7 @@ def test_socket_route_runs_a_turn_end_to_end(settings):
 def test_without_a_soniox_key_the_turn_reports_stt_unavailable(settings):
     from app.main import create_app
 
-    app = create_app(settings, sender=FakeSender())
+    app = create_app(settings, sender=FakeSender(), redis=FakeAsyncRedis(decode_responses=True))
 
     async def allow(token):
         return uuid.uuid4()
@@ -102,3 +103,38 @@ def test_without_a_soniox_key_the_turn_reports_stt_unavailable(settings):
         error = ws.receive_json()
 
     assert error["code"] == "stt_unavailable"
+
+
+def test_connects_per_address_are_refused_before_the_handshake(settings):
+    from starlette.testclient import WebSocketDenialResponse
+
+    from app.main import create_app
+
+    tight = settings.model_copy(update={"ws_connects_per_ip_per_minute": 1})
+    app = create_app(tight, sender=FakeSender(), redis=FakeAsyncRedis(decode_responses=True))
+
+    async def allow(token):
+        return uuid.uuid4()
+
+    app.state.mission_authorizer = allow
+    with TestClient(app) as client:
+        with client.websocket_connect("/v1/missions/ws") as ws:
+            ws.send_json({"type": "hello"})
+            ws.receive_json()
+
+        with pytest.raises(WebSocketDenialResponse) as denied, client.websocket_connect("/v1/missions/ws"):
+            pass
+
+    assert denied.value.status_code == 429
+    assert denied.value.json()["error"]["code"] == "rate_limited"
+    assert int(denied.value.headers["Retry-After"]) >= 1
+
+
+def test_the_app_shares_socket_slots_and_guards_through_redis(settings):
+    from app.main import create_app
+    from app.modules.mission.guards import RedisMissionGuards, RedisSessionSlots
+
+    app = create_app(settings, sender=FakeSender(), redis=FakeAsyncRedis(decode_responses=True))
+
+    assert isinstance(app.state.mission_limiter, RedisSessionSlots)
+    assert isinstance(app.state.mission_guards, RedisMissionGuards)

@@ -18,7 +18,10 @@ URL = "/v1/billing/webhooks/revenuecat"
 
 @pytest.fixture
 def settings(settings):
-    return settings.model_copy(update={"revenuecat_webhook_secret": SecretStr(SECRET)})
+    # Most tests here send SANDBOX events (TestFlight), so they turn sandbox purchases on explicitly.
+    return settings.model_copy(
+        update={"revenuecat_webhook_secret": SecretStr(SECRET), "revenuecat_accept_sandbox": True}
+    )
 
 
 def ms(moment: datetime) -> int:

@@ -14,6 +14,14 @@ from dataclasses import dataclass
 from typing import Any, Protocol
 
 from app.modules.mission.catalog import MissionCatalog, RunRecorder
+from app.modules.mission.guards import (
+    BYTES_PER_AUDIO_S,
+    ActiveSessions,
+    MissionGuards,
+    OpenGuards,
+    RunLimits,
+    SessionSlots,
+)
 from app.modules.mission.ports import ReplyContext, ReplyModel
 from app.modules.mission.runs import AccountClosed, TurnRecord
 from app.modules.mission.script import PLACEMENT_TASK_ID, MissionScript, covers
@@ -44,6 +52,50 @@ class QuotaGate(Protocol):
     async def claim(self, user_id: uuid.UUID, task_id: str, run_id: uuid.UUID | None) -> bool: ...
 
 
+class MissionObserver(Protocol):
+    """Told what happens on mission sockets, for metrics (app/modules/ops/metrics.py)."""
+
+    def socket_opened(self) -> None: ...
+    def socket_closed(self) -> None: ...
+    def refused(self, code: str) -> None: ...
+    def mission_started(self) -> None: ...
+    def mission_finished(self) -> None: ...
+    def stt_failed(self) -> None: ...
+    def turn_timed(self, stt_ms: int, reply_ms: int, total_ms: int) -> None: ...
+
+
+class NullObserver:
+    def socket_opened(self) -> None:
+        pass
+
+    def socket_closed(self) -> None:
+        pass
+
+    def refused(self, code: str) -> None:
+        pass
+
+    def mission_started(self) -> None:
+        pass
+
+    def mission_finished(self) -> None:
+        pass
+
+    def stt_failed(self) -> None:
+        pass
+
+    def turn_timed(self, stt_ms: int, reply_ms: int, total_ms: int) -> None:
+        pass
+
+
+NULL_OBSERVER = NullObserver()
+OPEN_GUARDS = OpenGuards()
+__all__ = ["ActiveSessions", "MissionDeps", "MissionSession", "SessionRefused"]
+
+
+def _run_limit(message: str) -> "SessionRefused":
+    return SessionRefused("run_limit", 4429, message)
+
+
 class SessionRefused(Exception):
     def __init__(self, code: str, close_code: int, message: str = "") -> None:
         super().__init__(message or code)
@@ -63,27 +115,6 @@ def _quota_used(mission: MissionScript | None) -> SessionRefused:
     return SessionRefused("quota_exceeded", 4402, "Today's free mission is used")
 
 
-class ActiveSessions:
-    """Caps open mission sockets per user. Process-local: with several workers this moves to Redis."""
-
-    def __init__(self, per_user: int = 2) -> None:
-        self._per_user = per_user
-        self._open: dict[uuid.UUID, int] = {}
-
-    def acquire(self, user_id: uuid.UUID) -> bool:
-        if self._open.get(user_id, 0) >= self._per_user:
-            return False
-        self._open[user_id] = self._open.get(user_id, 0) + 1
-        return True
-
-    def release(self, user_id: uuid.UUID) -> None:
-        remaining = self._open.get(user_id, 0) - 1
-        if remaining > 0:
-            self._open[user_id] = remaining
-        else:
-            self._open.pop(user_id, None)
-
-
 @dataclass(frozen=True)
 class MissionDeps:
     stt: Stt
@@ -92,8 +123,11 @@ class MissionDeps:
     recorder: RunRecorder
     tts: Tts
     authorize: Callable[[str], Awaitable[uuid.UUID]]
-    limiter: ActiveSessions
+    limiter: SessionSlots
     quota: QuotaGate | None = None
+    observer: MissionObserver = NULL_OBSERVER
+    limits: RunLimits = RunLimits()
+    guards: MissionGuards = OPEN_GUARDS
     auth_timeout_s: float = 5.0
     idle_timeout_s: float = 120.0
     tts_timeout_s: float = 10.0
@@ -124,8 +158,21 @@ class MissionSession:
         self._partial_ready = asyncio.Event()
         self._partial_pump: asyncio.Task[None] | None = None
         self._quota_claimed = False
+        self._socket_id = uuid.uuid4().hex
+        self._slot_held = False
+        self._stt_held = False
+        self._turns_started = 0
+        self._run_audio_bytes = 0
+        self._uncharged_bytes = 0  # audio not yet added to the learner's daily budget
+        self._run_started_at = 0.0
+        self._pacing_strikes = 0
+        self._idle_deadline = 0.0
+        self._wall_deadline = 0.0
 
     async def run(self) -> None:
+        self._deps.observer.socket_opened()
+        self._run_started_at = time.monotonic()
+        self._wall_deadline = self._run_started_at + self._deps.limits.max_wall_s
         try:
             await self._authenticate()
             self._partial_pump = asyncio.create_task(self._pump_partials())
@@ -140,10 +187,21 @@ class MissionSession:
             if self._partial_pump is not None:
                 self._partial_pump.cancel()
             await self._close_stream()
-            if self._user is not None:
-                self._deps.limiter.release(self._user)
+            await self._charge_audio()  # audio of a turn that never finished still counts
+            await self._release_slots()
+            self._deps.observer.socket_closed()
+
+    async def _release_slots(self) -> None:
+        """Each slot on its own: one failing release must not keep the other (both expire by themselves)."""
+        if self._stt_held:
+            with contextlib.suppress(Exception):
+                await self._deps.guards.release_stt(self._socket_id)
+        if self._slot_held and self._user is not None:
+            with contextlib.suppress(Exception):
+                await self._deps.limiter.release(self._user, self._socket_id)
 
     async def _refuse(self, refusal: SessionRefused) -> None:
+        self._deps.observer.refused(refusal.code)
         with contextlib.suppress(Exception):
             await self._send({"type": "error", "code": refusal.code, "message": refusal.message})
             await self._t.close(refusal.close_code)
@@ -157,20 +215,33 @@ class MissionSession:
         if message.get("type") != "auth" or not isinstance(message.get("access_token"), str):
             raise SessionRefused("auth_required", 4401, "Send auth first")
         user = await self._deps.authorize(message["access_token"])
-        if not self._deps.limiter.acquire(user):
-            raise SessionRefused("too_many_sessions", 4429, "Close your other mission first")
         self._user = user
+        if not await self._deps.guards.connect_allowed(user):
+            raise SessionRefused("rate_limited", 4429, "Too many mission connections. Try later.")
+        if not await self._deps.limiter.acquire(user, self._socket_id):
+            raise SessionRefused("too_many_sessions", 4429, "Close your other mission first")
+        self._slot_held = True
+        self._idle_deadline = time.monotonic() + self._deps.idle_timeout_s
 
     async def _receive(self) -> str | bytes | None:
-        try:
-            raw = await asyncio.wait_for(self._t.receive(), self._deps.idle_timeout_s)
-        except TimeoutError:
-            raise SessionRefused("idle_timeout", 4408, "No activity, mission closed") from None
-        if isinstance(raw, str) and len(raw) > MAX_TEXT_BYTES:
-            raise SessionRefused("bad_message", 4400, "Message too large")
-        if isinstance(raw, bytes) and len(raw) > MAX_FRAME_BYTES:
-            raise SessionRefused("bad_message", 4400, "Audio frame too large")
-        return raw
+        """The next message that counts. Audio frames outside a turn are dropped and, like nothing at all,
+        do not keep the socket alive."""
+        while True:
+            deadline = min(self._idle_deadline, self._wall_deadline)
+            try:
+                raw = await asyncio.wait_for(self._t.receive(), max(deadline - time.monotonic(), 0))
+            except TimeoutError:
+                if time.monotonic() >= self._wall_deadline:
+                    raise _run_limit("This mission has run too long") from None
+                raise SessionRefused("idle_timeout", 4408, "No activity, mission closed") from None
+            if isinstance(raw, str) and len(raw) > MAX_TEXT_BYTES:
+                raise SessionRefused("bad_message", 4400, "Message too large")
+            if isinstance(raw, bytes) and len(raw) > MAX_FRAME_BYTES:
+                raise SessionRefused("bad_message", 4400, "Audio frame too large")
+            if isinstance(raw, bytes) and not self._listening:
+                continue
+            self._idle_deadline = time.monotonic() + self._deps.idle_timeout_s
+            return raw
 
     async def _start(self) -> None:
         raw = await self._receive()
@@ -183,6 +254,8 @@ class MissionSession:
         assert self._user is not None
         if not await self._quota_allows():
             raise _quota_used(self._mission)
+        if not await self._deps.guards.run_allowed(self._user):
+            raise SessionRefused("rate_limited", 4429, "Too many missions this hour. Try later.")
         try:
             self._run_id = await self._deps.recorder.start(self._user, mission)
         except AccountClosed:
@@ -211,6 +284,7 @@ class MissionSession:
                 "next_point": self._next_point_id(),
             }
         )
+        self._deps.observer.mission_started()
         await self._send({"type": "dana", "turn": 0, "text": mission.opening, "final": True})
         await self._send_audio(0, mission.opening)
 
@@ -264,27 +338,50 @@ class MissionSession:
     async def _on_turn_start(self) -> None:
         if self._listening:
             return
+        await self._check_turn_allowed()
         if not self._quota_claimed:
             self._quota_claimed = True
             await self._claim_quota()
         self._server_ended_turn = False
         if self._stream is None:
+            if not self._stt_held:
+                if not await self._deps.guards.acquire_stt(self._socket_id):
+                    raise SessionRefused(
+                        "server_busy", 1013, "Too many learners speaking now. Try again soon."
+                    )
+                self._stt_held = True
             try:
                 self._stream = await self._deps.stt.open(on_partial=self._on_partial)
             except SttUnavailable as exc:
                 await self._stt_failed(exc)
                 return
         self._listening = True
+        self._turns_started += 1
         self._turn_bytes = 0
         self._turn_audio = bytearray()
+
+    async def _check_turn_allowed(self) -> None:
+        assert self._mission is not None and self._user is not None
+        if self._turns_started >= self._deps.limits.turns_for(len(self._mission.points)):
+            raise _run_limit("This mission has had too many turns")
+        if await self._deps.guards.audio_left_s(self._user) <= 0:
+            raise SessionRefused("daily_audio_limit", 4429, "Today's speaking time is used up")
 
     async def _on_audio(self, pcm: bytes) -> bool:
         """Returns True when the mission ended because the turn hit its length limit."""
         if not self._listening or self._stream is None:
             return False
+        limits = self._deps.limits
+        if (self._run_audio_bytes + len(pcm)) / BYTES_PER_AUDIO_S > limits.max_audio_s:
+            raise _run_limit("This mission has too much audio")
+        if limits.audio_too_fast(self._run_audio_bytes + len(pcm), time.monotonic() - self._run_started_at):
+            await self._too_fast()
+            return False
         room = MAX_TURN_BYTES - self._turn_bytes
         chunk = pcm[:room]
         self._turn_bytes += len(chunk)
+        self._run_audio_bytes += len(chunk)
+        self._uncharged_bytes += len(chunk)
         self._turn_audio.extend(chunk)
         try:
             await self._stream.send(chunk)
@@ -309,6 +406,7 @@ class MissionSession:
             return False
         stt_ms = _ms(started)
         self._latest_partial = None
+        await self._charge_audio()
         self._turn += 1
         rescue = bool(heard.text) and heard.english_share < RESCUE_BELOW_ENGLISH_SHARE
         asked = self._next_point_id()
@@ -334,6 +432,7 @@ class MissionSession:
         await self._record_turn(asked, heard, rescue, just_covered is not None)
         timing = await self._reply(heard, rescue, just_covered, started)
         await self._send({"type": "timing", "turn": self._turn, "stt_final_ms": stt_ms, **timing})
+        self._deps.observer.turn_timed(stt_ms, timing["reply_done_ms"], timing["total_ms"])
         if len(self._covered) == len(self._mission.points):
             covered = [p.id for p in self._mission.points if p.id in self._covered]
             if self._run_id is not None:
@@ -343,6 +442,7 @@ class MissionSession:
                     )
                 except Exception:
                     logger.exception("Could not record the finish of run %s", self._run_id)
+            self._deps.observer.mission_finished()
             await self._send(
                 {
                     "type": "mission_end",
@@ -354,6 +454,35 @@ class MissionSession:
             await self._t.close(1000)
             return True
         return False
+
+    async def _too_fast(self) -> None:
+        """Audio ahead of the clock: the first time the turn is dropped (the learner may try again), the
+        second time the run ends."""
+        self._pacing_strikes += 1
+        if self._pacing_strikes > 1:
+            raise _run_limit("Audio arrives faster than real time")
+        self._listening = False
+        self._server_ended_turn = True
+        self._turn_audio = bytearray()
+        await self._charge_audio()
+        await self._close_stream()
+        await self._send(
+            {
+                "type": "error",
+                "code": "audio_too_fast",
+                "message": "Audio came too fast; the turn was dropped",
+            }
+        )
+
+    async def _charge_audio(self) -> None:
+        """Adds the audio received so far to the learner's daily budget; never ends the mission."""
+        seconds, self._uncharged_bytes = self._uncharged_bytes / BYTES_PER_AUDIO_S, 0
+        if not seconds or self._user is None:
+            return
+        try:
+            await self._deps.guards.add_audio(self._user, seconds)
+        except Exception:
+            logger.warning("Could not count audio for learner %s", self._user, exc_info=True)
 
     async def _reply(
         self, heard: Transcript, rescue: bool, just_covered: str | None, started: float
@@ -440,6 +569,8 @@ class MissionSession:
     async def _stt_failed(self, exc: SttUnavailable) -> None:
         self._listening = False
         self._server_ended_turn = True
+        self._deps.observer.stt_failed()
+        await self._charge_audio()
         logger.warning("Speech service failed: %s", exc)
         await self._send(
             {

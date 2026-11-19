@@ -7,8 +7,13 @@ Base URL (dev): `http://localhost:8100`. All bodies are JSON. Every response use
 { "success": false, "data": null,    "error": { "code": "otp_invalid", "message": "...", "retry_after_s": 42 } }
 ```
 
-`retry_after_s` appears only on `rate_limited` and `otp_cooldown`. Authenticated calls send
-`Authorization: Bearer <access_token>`.
+`retry_after_s` appears on `rate_limited`, `otp_cooldown`, `otp_locked` (phone lock), `sms_unavailable`,
+`too_many_orders` and `too_many_pending_orders`, with the same value in the `Retry-After` header. Authenticated calls
+send `Authorization: Bearer <access_token>`.
+
+Any endpoint may answer `rate_limited` (429): limits per address and per learner are listed in
+`docs/hardening-v1.md` ("Rate limits"). The app should wait `retry_after_s` and not retry in a loop; a 429 is never
+a reason to sign the learner out.
 
 ## Auth (identity module)
 
@@ -34,6 +39,18 @@ Me = {
 Phones are normalised to E.164; only Kazakhstan numbers (+7 7xx) are accepted at launch.
 In `dev` the OTP code is printed to the API log (no fixed backdoor code).
 
+- `otp/request`: at most 5 codes per phone, 30 per address and 150 per /24 per hour (a second tap inside the
+  60 s cooldown is `otp_cooldown` and uses nothing). When the service has sent its hourly SMS budget the answer
+  is `sms_unavailable` (503) until the hour ends; the last 20 % of the budget is kept for numbers that already
+  have an account.
+- `otp/verify`: 20 tries per address per hour. 10 wrong codes for one phone from one network (/24) within an hour
+  lock that phone's sign-in from that network for 15 minutes (`otp_locked`, 423, with `retry_after_s`), even with
+  the right code; other networks are not affected.
+- At most 50 new accounts per address per day (phone and Apple/Google together; only accounts actually created
+  count): `rate_limited`, checked before the code is used, so the same code works after the limit resets.
+  Existing learners can always sign in.
+- `/auth/refresh` is not rate-limited.
+
 ## Consent (consent module)
 
 | Method | Path | Body | Success `data` |
@@ -47,6 +64,8 @@ In `dev` the OTP code is printed to the API log (no fixed backdoor code).
 - `lang` is `kk` or `ru`.
 - Only `birth_year` is collected, so anyone whose `current_year - birth_year` is 18 or less is treated as
   possibly under 18 (conservative), and anyone with a difference of 13 or less is refused with `age_not_allowed`.
+- Accepting the same version again while consent is already `granted` changes nothing and answers
+  `{ "status": "granted" }` (no new history row). `accept` and `withdraw`: 10 per learner per day.
 - The birth year is fixed once given (`birth_year_locked`); accepting again while a parent's code is pending
   returns `guardian_pending`. Withdrawing adds a history row; accepting again later is allowed.
 - If the parent's SMS cannot be sent, `accept` returns `otp_send_failed` but the consent stays
@@ -115,6 +134,9 @@ Open a past report with `GET /v1/runs/{id}/report`. All three answer `not_found`
 
 - Apple needs `nonce`: the app makes a random nonce, gives Apple its sha256, and sends the raw nonce here.
 - A provider with no configured app id answers `provider_disabled` (404); a bad token `social_token_invalid` (401).
+- The ID token must be issued at most 5 minutes before sign-in (`UYREN_SOCIAL_SIGN_IN_MAX_AGE_S`), so a token
+  copied from an old session cannot be replayed. Apple must send `nonce`; Google must too once
+  `UYREN_GOOGLE_REQUIRE_NONCE=true` (off until the app passes a nonce to Google sign-in).
 - Deleting with Apple/Google needs a token issued in the last 5 minutes (sign in again right before confirming);
   an older one is `social_token_invalid`. An Apple/Google account that sends `{ code }` gets `reauth_required` (409).
 - Apple/Google token checks are limited per client address (`rate_limited`, 429, with `retry_after_s`).
@@ -140,5 +162,6 @@ Full rules, product prices and the webhook mapping: `docs/billing-v1.md`.
 `otp_send_failed` (503) · `content_empty` (409) · `not_draft` (409) ·
 `consent_version_mismatch` (409) · `age_not_allowed` (422) · `birth_year_locked` (409) · `guardian_required` (422) · `guardian_same_phone` (422) ·
 `guardian_pending` (409) · `guardian_not_pending` (409) · `social_token_invalid` (401) · `provider_disabled` (404) ·
-`reauth_required` (409) · `checkout_unavailable` (503) · `too_many_orders` (429) ·
+`reauth_required` (409) · `checkout_unavailable` (503) · `too_many_orders` (429) · `too_many_pending_orders` (429) ·
+`sms_unavailable` (503) ·
 `unauthorized` (401, webhook) · `bad_request` (400, webhook) · `not_found` (404) · `http_error` (other 4xx) · `internal_error` (500)

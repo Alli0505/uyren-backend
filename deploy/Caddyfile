@@ -1,9 +1,15 @@
 # TLS is automatic (Let's Encrypt) once UYREN_DOMAIN points at this VM.
 {$UYREN_DOMAIN} {
 	encode gzip
+	# The API takes small JSON bodies only (the RevenueCat webhook is a few KB).
+	request_body {
+		max_size 256KB
+	}
 	header {
-		Strict-Transport-Security "max-age=31536000"
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
 		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "no-referrer"
 		-Server
 	}
 	reverse_proxy api:8100

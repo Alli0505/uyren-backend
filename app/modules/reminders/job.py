@@ -18,6 +18,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.modules.mission.runs import AccountClosed, lock_live_learner
+from app.modules.ops.job_stats import publish_reminder_run
 from app.modules.progress.days import local_day
 from app.modules.reminders.due import BATCH_SIZE, Device, DueReminder, due_reminders, message_for, spoke_today
 from app.modules.reminders.models import PushDevice, ReminderSent
@@ -104,7 +105,8 @@ async def _guarded(ctx: dict[str, Any], gate: asyncio.Semaphore, due: DueReminde
 
 async def send_reminders(ctx: dict[str, Any]) -> dict[str, int]:
     """Pages through the learners due now; returns how many were due and what happened to them
-    (`due` = sent + failed + skipped + errors) and how many devices were disabled."""
+    (`due` = sent + failed + skipped + errors) and how many devices were disabled. The counts are also
+    published for `/metrics` (app/modules/ops/job_stats.py)."""
     now = ctx["clock"]()
     stats = {"due": 0, SENT: 0, FAILED: 0, SKIPPED: 0, ERRORS: 0, "disabled": 0}
     gate = asyncio.Semaphore(SEND_CONCURRENCY)
@@ -121,4 +123,6 @@ async def send_reminders(ctx: dict[str, Any]) -> dict[str, int]:
         after = page[-1].user_id
     log = logger.warning if stats[ERRORS] else logger.info
     log("Reminders at %s: %s", now.isoformat(), stats)
+    # arq puts its Redis pool in ctx; the API's /metrics reads the counts from there.
+    await publish_reminder_run(ctx.get("redis"), ctx["clock"](), stats)
     return stats

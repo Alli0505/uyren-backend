@@ -32,7 +32,7 @@ from app.modules.assessment.report import (
 from app.modules.assessment.safety import contains_profanity
 from app.modules.content.models import TilmateTask
 from app.modules.mission.runs import MissionRun, MissionTurn, lock_live_run_owner
-from app.modules.mission.script import MissionScript, script_from_task
+from app.modules.mission.script import PLACEMENT_TASK_ID, MissionScript, script_from_task
 from app.modules.review.detours import after_report
 from app.modules.speech.audio_store import AudioStore
 
@@ -40,7 +40,28 @@ logger = logging.getLogger("uyren.assessment")
 FIRST_REVIEW_AFTER = timedelta(days=1)
 
 
+async def _is_placement(session: AsyncSession, run_id: uuid.UUID) -> bool:
+    task_id = await session.scalar(select(MissionRun.tilmate_task_id).where(MissionRun.id == run_id))
+    return task_id == PLACEMENT_TASK_ID
+
+
+async def _drop_assessment(session: AsyncSession, run_id: uuid.UUID) -> None:
+    await session.execute(delete(Assessment).where(Assessment.run_id == run_id))
+    await session.commit()
+
+
+async def close_placement_assessments(session: AsyncSession) -> int:
+    """Level checks are never graded; deletes any assessment row one got anyway (older code did). Returns how
+    many, so the grading backlog never waits on them."""
+    placement_runs = select(MissionRun.id).where(MissionRun.tilmate_task_id == PLACEMENT_TASK_ID)
+    result = await session.execute(delete(Assessment).where(Assessment.run_id.in_(placement_runs)))
+    await session.commit()
+    return result.rowcount or 0
+
+
 async def queue_assessment(session: AsyncSession, run_id: uuid.UUID, now: datetime) -> None:
+    if await _is_placement(session, run_id):  # a level check sets the level; it is never graded
+        return
     await session.execute(
         insert(Assessment)
         .values(id=uuid.uuid4(), run_id=run_id, status=QUEUED, attempts=0, queued_at=now, updated_at=now)
@@ -138,9 +159,12 @@ async def assess_run(
     scorer: PronunciationScorer | None,
     audio: AudioStore,
     now: datetime,
-) -> Report:
+) -> Report | None:
     """Grades the run once, then updates the learner's detours (also when the report already existed,
-    in case the worker stopped between the two)."""
+    in case the worker stopped between the two). A level check is never graded: None."""
+    if await _is_placement(session, run_id):
+        await _drop_assessment(session, run_id)
+        return None
     report = await _assess(session, run_id, grader, scorer, audio, now)
     await after_report(session, run_id, report, now)
     return report
@@ -226,8 +250,12 @@ async def _assess(
     return report
 
 
-async def mark_partial(session: AsyncSession, run_id: uuid.UUID, now: datetime) -> Report:
-    """After the last retry: transcript and language share, no scores. Never overwrites a final report."""
+async def mark_partial(session: AsyncSession, run_id: uuid.UUID, now: datetime) -> Report | None:
+    """After the last retry: transcript and language share, no scores. Never overwrites a final report.
+    A level check is never graded: its row (if any) is removed and None returned."""
+    if await _is_placement(session, run_id):
+        await _drop_assessment(session, run_id)
+        return None
     finished = await _finished_report(session, run_id)
     if finished is None:
         _, turns, script = await _load(session, run_id)

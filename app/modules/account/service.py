@@ -31,16 +31,22 @@ async def request_deletion(session: AsyncSession, user: User, otp: OtpService, i
         if identity is None:
             raise AppError("not_found", "This account cannot be confirmed", 404)
         return {"method": "provider", "provider": identity.provider}
-    timers = await otp.request(user.phone, purpose=deletion_purpose(user.id), ip=ip)
+    timers = await otp.request(user.phone, purpose=deletion_purpose(user.id), ip=ip, known_phone=True)
     return {"method": "code", **timers}
 
 
 async def confirm_deletion(
-    session: AsyncSession, user: User, code: str, otp: OtpService, queue: PurgeQueue, now: datetime
+    session: AsyncSession,
+    user: User,
+    code: str,
+    otp: OtpService,
+    queue: PurgeQueue,
+    now: datetime,
+    ip: str = "unknown",
 ) -> None:
     if user.phone is None:
         raise AppError("reauth_required", "Confirm by signing in again with Apple or Google", 409)
-    await otp.verify(user.phone, code, purpose=deletion_purpose(user.id))
+    await otp.verify(user.phone, code, purpose=deletion_purpose(user.id), ip=ip)
     await close_account(session, user, queue, now)
 
 

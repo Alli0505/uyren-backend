@@ -3,12 +3,13 @@
 import uuid
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Path, Query, Request
+from fastapi import APIRouter, Depends, Path, Query, Request
 from fastapi.responses import Response
 
 from app.core.deps import ClockDep, SessionDep
 from app.core.errors import AppError, envelope
-from app.modules.identity.deps import CurrentUser
+from app.core.ratelimit import MINUTE_S
+from app.modules.identity.deps import CurrentUser, user_limit
 from app.modules.progress.service import history, progress, turn_audio_key
 
 router = APIRouter(prefix="/v1", tags=["progress"])
@@ -26,7 +27,10 @@ async def list_runs(
     return envelope(await history(session, user.id, limit, before))
 
 
-@router.get("/runs/{run_id}/turns/{index}/audio")
+@router.get(
+    "/runs/{run_id}/turns/{index}/audio",
+    dependencies=[Depends(user_limit("turn_audio", "turn_audio_per_user_per_minute", MINUTE_S))],
+)
 async def turn_audio(
     run_id: uuid.UUID,
     index: Annotated[int, Path(ge=1, le=MAX_TURN_INDEX)],

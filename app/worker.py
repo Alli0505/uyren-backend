@@ -20,7 +20,12 @@ from app.core.logs import quiet_http_logs
 from app.modules.account.purge import purge_user
 from app.modules.assessment import models as _assessment_models  # noqa: F401  (register tables)
 from app.modules.assessment.models import QUEUED, RUNNING, Assessment
-from app.modules.assessment.pipeline import assess_run, mark_partial, queue_assessment
+from app.modules.assessment.pipeline import (
+    assess_run,
+    close_placement_assessments,
+    mark_partial,
+    queue_assessment,
+)
 from app.modules.assessment.queue import ArqGradingQueue
 from app.modules.assessment.stub import StubGrader
 from app.modules.consent import models as _consent_models  # noqa: F401
@@ -65,7 +70,7 @@ async def _grade(ctx: dict[str, Any], run_id: str) -> str:
             report = await assess_run(
                 session, uuid.UUID(run_id), ctx["grader"], ctx["scorer"], ctx["audio"], clock()
             )
-        return report.status
+        return report.status if report is not None else "skipped"
     except AccountClosed:
         raise
     except Exception:
@@ -74,7 +79,8 @@ async def _grade(ctx: dict[str, Any], run_id: str) -> str:
         if attempt < MAX_TRIES:
             raise Retry(defer=BACKOFF_S[attempt - 1]) from None
         async with sessionmaker() as session:
-            return (await mark_partial(session, uuid.UUID(run_id), clock())).status
+            partial = await mark_partial(session, uuid.UUID(run_id), clock())
+        return partial.status if partial is not None else "skipped"
 
 
 async def _adopt_orphans(session: Any, now: datetime) -> int:
@@ -127,6 +133,7 @@ async def sweep_stuck(ctx: dict[str, Any]) -> dict[str, int]:
     now = ctx["clock"]()
     requeued = gave_up = 0
     async with ctx["sessionmaker"]() as session:
+        closed_placement = await close_placement_assessments(session)
         await _adopt_orphans(session, now)
         await _rescore_placements(session, now)
         stuck = (
@@ -136,6 +143,7 @@ async def sweep_stuck(ctx: dict[str, Any]) -> dict[str, int]:
                 .join(User, User.id == MissionRun.user_id)
                 .where(
                     User.deleted_at.is_(None),
+                    MissionRun.tilmate_task_id != PLACEMENT_TASK_ID,  # never graded
                     or_(
                         (Assessment.status == QUEUED) & (Assessment.updated_at < now - STUCK_QUEUED_AFTER),
                         (Assessment.status == RUNNING) & (Assessment.updated_at < now - STUCK_RUNNING_AFTER),
@@ -161,7 +169,9 @@ async def sweep_stuck(ctx: dict[str, Any]) -> dict[str, int]:
             gave_up,
             purges,
         )
-    return {"requeued": requeued, "gave_up": gave_up, "purges": purges}
+    if closed_placement:
+        logger.warning("Sweeper closed %d assessments of level checks (never graded)", closed_placement)
+    return {"requeued": requeued, "gave_up": gave_up, "purges": purges, "closed_placement": closed_placement}
 
 
 async def purge_user_job(ctx: dict[str, Any], user_id: str) -> str:
@@ -199,7 +209,9 @@ async def _requeue_purges(ctx: dict[str, Any], session: Any, now: datetime) -> i
 async def startup(ctx: dict[str, Any]) -> None:
     settings = get_settings()
     quiet_http_logs()
-    engine = make_engine(settings.database_url)
+    engine = make_engine(
+        settings.database_url, pool_size=settings.db_pool_size, max_overflow=settings.db_max_overflow
+    )
     push_client = httpx.AsyncClient(http2=True)  # APNs requires HTTP/2
     ctx.update(
         engine=engine,

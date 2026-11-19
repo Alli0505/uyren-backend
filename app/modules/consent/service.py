@@ -55,6 +55,8 @@ class ConsentService:
             raise AppError("consent_version_mismatch", "The consent text has changed. Read it again.", 409)
         latest = await latest_consent(self._session, user.id)
         self._check_can_accept(latest, birth_year)
+        if latest is not None and latest.status == GRANTED and latest.version == version:
+            return {"status": GRANTED}  # already given for this text: a retry adds no row
         is_minor = self._clock().year - birth_year <= self._settings.adult_age
         consent = Consent(
             user_id=user.id,
@@ -72,9 +74,9 @@ class ConsentService:
         timers = await self._otp.request(consent.guardian_phone, purpose=guardian_purpose(user.id), ip=ip)
         return {"status": consent.status, **timers}
 
-    async def verify_guardian(self, user: User, code: str) -> ConsentStatusOut:
+    async def verify_guardian(self, user: User, code: str, ip: str = "unknown") -> ConsentStatusOut:
         consent, guardian_phone = await self._pending(user.id)
-        await self._otp.verify(guardian_phone, code, purpose=guardian_purpose(user.id))
+        await self._otp.verify(guardian_phone, code, purpose=guardian_purpose(user.id), ip=ip)
         consent.status = GRANTED
         consent.guardian_verified_at = self._clock()
         await self._session.commit()

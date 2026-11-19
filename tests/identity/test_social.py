@@ -165,3 +165,19 @@ async def test_closing_the_verifier_closes_its_http_client():
     await v.aclose()
 
     assert http.is_closed
+
+
+async def test_google_can_be_required_to_carry_the_nonce():
+    strict = SocialVerifier(
+        httpx.AsyncClient(transport=jwks_transport()),
+        apple_client_ids=(APPLE_ID,),
+        google_client_ids=(GOOGLE_ID,),
+        require_google_nonce=True,
+    )
+    with_nonce = token("https://accounts.google.com", GOOGLE_ID, sub="1098", nonce="g-1")
+
+    with pytest.raises(AppError):
+        await strict.verify("google", token("https://accounts.google.com", GOOGLE_ID, sub="1098"))
+    with pytest.raises(AppError):
+        await strict.verify("google", with_nonce, nonce="other")
+    assert await strict.verify("google", with_nonce, nonce="g-1") == "1098"

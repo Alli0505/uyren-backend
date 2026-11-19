@@ -6,6 +6,7 @@ from fastapi import Depends, Request
 
 from app.core.deps import ClockDep, RedisDep, SessionDep, SettingsDep
 from app.core.errors import AppError
+from app.core.ratelimit import MINUTE_S, enforce
 from app.modules.identity import repository as repo
 from app.modules.identity.models import User
 from app.modules.identity.otp import OtpService
@@ -32,7 +33,32 @@ async def current_user(request: Request, session: SessionDep, settings: Settings
     user = await repo.get_user(session, AccessTokens(settings, clock).decode(token))
     if user is None:
         raise AppError("token_invalid", "Sign in again.", 401)
+    # Authenticated reads, per learner (not per address: carriers share addresses). Polled endpoints have
+    # their own bucket (`polling`).
+    if request.method == "GET" and not getattr(request.state, "polling", False):
+        limit = settings.reads_per_user_per_minute
+        await enforce(request.app.state.redis, f"rl:reads:user:{user.id}", limit, MINUTE_S, fail_open=True)
     return user
+
+
+def user_limit(name: str, setting: str, window_s: int):
+    """A dependency: at most `settings.<setting>` requests per signed-in learner per window (open if Redis is
+    down)."""
+
+    async def limited(request: Request, user: Annotated[User, Depends(current_user)]) -> None:
+        limit = getattr(request.app.state.settings, setting)
+        key = f"rl:{name}:user:{user.id}"
+        await enforce(request.app.state.redis, key, limit, window_s, fail_open=True)
+
+    return limited
+
+
+def _mark_polling(request: Request) -> None:
+    request.state.polling = True
+
+
+# For endpoints the app polls (a report every 2 s): their own bucket instead of the general read limit.
+POLLING = [Depends(_mark_polling), Depends(user_limit("polls", "polls_per_user_per_minute", MINUTE_S))]
 
 
 AuthDep = Annotated[AuthService, Depends(get_auth_service)]

@@ -38,9 +38,12 @@ from app.modules.mission import runs as _mission_runs  # noqa: F401  (register t
 from app.modules.mission import ws as mission_ws
 from app.modules.mission.catalog import DbCatalog, DbRecorder
 from app.modules.mission.coach import ScriptedDana
+from app.modules.mission.guards import SLOT_GRACE_S, RedisMissionGuards, RedisSessionSlots, RunLimits
 from app.modules.mission.runs import MissionRun
 from app.modules.mission.script import PLACEMENT_TASK_ID
-from app.modules.mission.session import ActiveSessions
+from app.modules.ops import api as ops_api
+from app.modules.ops.metrics import Metrics, MissionMetrics
+from app.modules.ops.middleware import HttpMetricsMiddleware
 from app.modules.placement import api as placement_api
 from app.modules.placement import models as _placement_models  # noqa: F401  (register tables)
 from app.modules.placement.service import finish_placement
@@ -67,6 +70,11 @@ def create_app(
     sender = sender or LogOtpSender()
     if settings.env == "prod" and isinstance(sender, LogOtpSender):
         raise RuntimeError("A real OTP sender must be configured in prod")
+    if settings.env == "prod" and settings.revenuecat_accept_sandbox:
+        logging.getLogger("uyren.billing").warning(
+            "UYREN_REVENUECAT_ACCEPT_SANDBOX is true: TestFlight/App Review purchases grant real Plus. "
+            "Turn it off once App Review has passed."
+        )
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
@@ -87,8 +95,12 @@ def create_app(
         redoc_url=None,
         openapi_url="/openapi.json" if show_docs else None,
     )
-    engine = make_engine(settings.database_url)
+    engine = make_engine(
+        settings.database_url, pool_size=settings.db_pool_size, max_overflow=settings.db_max_overflow
+    )
     app.state.settings = settings
+    app.state.metrics = Metrics()
+    app.state.mission_observer = MissionMetrics(app.state.metrics)
     app.state.engine = engine
     app.state.sessionmaker = make_sessionmaker(engine)
     app.state.redis = redis or Redis.from_url(settings.redis_url, decode_responses=True)
@@ -98,7 +110,14 @@ def create_app(
     app.state.tts = build_tts(settings)
     app.state.reply_model = ScriptedDana()
     app.state.mission_authorizer = mission_ws.make_authorizer(app.state)
-    app.state.mission_limiter = ActiveSessions(per_user=2)
+    # Slots expire on their own a little after the longest possible run, so a dead process never leaks one.
+    slot_hold_s = RunLimits().max_wall_s + SLOT_GRACE_S
+    app.state.mission_limiter = RedisSessionSlots(
+        app.state.redis, settings.mission_sockets_per_user, app.state.clock, slot_hold_s
+    )
+    app.state.mission_guards = RedisMissionGuards(
+        app.state.redis, lambda: app.state.settings, app.state.clock, slot_hold_s
+    )
     app.state.mission_quota = DbQuotaGate(
         app.state.sessionmaker, app.state.clock, daily_limit=settings.free_missions_per_day
     )
@@ -112,7 +131,11 @@ def create_app(
     app.state.grading_queue = grading_queue or ArqGradingQueue(settings.redis_url)
     app.state.purge_queue = purge_queue or app.state.grading_queue
     app.state.social_verifier = SocialVerifier(
-        httpx.AsyncClient(), settings.apple_client_ids, settings.google_client_ids, clock=app.state.clock
+        httpx.AsyncClient(),
+        settings.apple_client_ids,
+        settings.google_client_ids,
+        clock=app.state.clock,
+        require_google_nonce=settings.google_require_nonce,
     )
 
     async def after_mission_finish(run_id: uuid.UUID) -> None:
@@ -135,6 +158,8 @@ def create_app(
     )
 
     install_error_handlers(app)
+    app.add_middleware(HttpMetricsMiddleware, metrics=app.state.metrics)
+    app.include_router(ops_api.router)
     app.include_router(identity_api.router)
     app.include_router(consent_api.router)
     app.include_router(me.router)

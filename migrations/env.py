@@ -5,7 +5,7 @@ import asyncio
 from alembic import context
 from sqlalchemy.engine import Connection
 
-from app.core.config import get_settings
+from app.core.config import DatabaseOnlySettings
 from app.core.db import Base, make_engine
 from app.modules.assessment import models as _assessment  # noqa: F401
 from app.modules.billing import models as _billing  # noqa: F401
@@ -28,7 +28,7 @@ def _run(connection: Connection) -> None:
 
 
 async def _run_async() -> None:
-    engine = make_engine(get_settings().database_url)
+    engine = make_engine(DatabaseOnlySettings().database_url)
     async with engine.connect() as connection:
         await connection.run_sync(_run)
     await engine.dispose()

@@ -1,0 +1,133 @@
+# Prometheus alerting rules for the Uyren API (docs/hardening-v1.md, "Alerts").
+# Load with `rule_files: [alerts.yml]`; the API is scraped as job "uyren-api" (docs/deploy.md, "Monitoring").
+# tests/ops/test_alerts.py checks that every metric used here is exported by the API.
+groups:
+  - name: uyren-api
+    rules:
+      - alert: UyrenApiDown
+        expr: up{job="uyren-api"} == 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "The Uyren API is not answering Prometheus scrapes"
+          description: "Target {{ $labels.instance }} has been down for 2 minutes."
+
+      - alert: UyrenApi5xxRate
+        expr: |
+          (
+            sum(rate(uyren_http_requests_total{status=~"5.."}[5m]))
+              / sum(rate(uyren_http_requests_total[5m]))
+          ) > 0.05
+          and sum(increase(uyren_http_requests_total{status=~"5.."}[5m])) >= 5
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "More than 5% of API requests fail with 5xx"
+          description: "{{ $value | humanizePercentage }} of requests returned 5xx over 5 minutes."
+
+      - alert: UyrenApiSlow
+        expr: |
+          histogram_quantile(0.95,
+            sum by (le) (rate(uyren_http_request_duration_seconds_bucket{route!="/metrics"}[5m]))
+          ) > 1
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "p95 HTTP latency is above 1 s"
+          description: "p95 over 5 minutes is {{ $value | humanizeDuration }}."
+
+  - name: uyren-missions
+    rules:
+      - alert: UyrenMissionTurnSlow
+        expr: |
+          histogram_quantile(0.95,
+            sum by (le) (rate(uyren_mission_turn_seconds_bucket{stage="reply"}[5m]))
+          ) > 2.5
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "p95 mission turn latency (turn_end to Dana's reply) is above 2.5 s"
+          description: "p95 over 5 minutes is {{ $value | humanizeDuration }}; check the speech vendor and DB."
+
+      - alert: UyrenSocketRefusalSpike
+        expr: |
+          sum(increase(uyren_mission_socket_refusals_total{code!~"quota_exceeded|placement_used|idle_timeout"}[10m])) > 20
+        labels:
+          severity: warning
+        annotations:
+          summary: "Many mission sockets are being refused"
+          description: "{{ $value }} refusals in 10 minutes (quota and idle closes not counted)."
+
+      - alert: UyrenSocketInternalErrors
+        expr: sum(increase(uyren_mission_socket_refusals_total{code="internal_error"}[10m])) > 3
+        labels:
+          severity: critical
+        annotations:
+          summary: "Mission sockets are failing with internal_error"
+          description: "{{ $value }} missions ended with internal_error in 10 minutes; see the API log."
+
+      - alert: UyrenSignInCodesFailing
+        expr: sum(increase(uyren_http_requests_total{route="/v1/auth/otp/request",status="503"}[10m])) > 0
+        labels:
+          severity: critical
+        annotations:
+          summary: "Sign-in codes are not being sent (SMS budget breaker or SMS gateway)"
+          description: "{{ $value }} code requests failed with 503 in 10 minutes: sms_unavailable (the hourly SMS budget is spent: likely SMS pumping) or otp_send_failed (gateway down). New learners cannot sign in."
+
+      - alert: UyrenAuthFailureSpike
+        expr: sum(increase(uyren_auth_failures_total[10m])) > 100
+        labels:
+          severity: warning
+        annotations:
+          summary: "Unusually many authentication failures"
+          description: "{{ $value }} failed sign-ins or refused credentials in 10 minutes."
+
+  - name: uyren-background
+    rules:
+      - alert: UyrenGradingBacklog
+        expr: uyren_assessments_oldest_open_age_seconds > 600
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Grading is behind: an assessment has waited more than 10 minutes"
+          description: "The oldest open assessment is {{ $value | humanizeDuration }} old; is the worker running?"
+
+      - alert: UyrenRemindersNotRunning
+        expr: |
+          (
+            time() - uyren_reminders_last_run_timestamp_seconds > 7200
+            and uyren_reminders_last_run_timestamp_seconds > 0
+          )
+          or
+          (
+            uyren_reminders_last_run_timestamp_seconds == 0
+            and on() (time() - max(uyren_api_start_time_seconds)) > 7200
+          )
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "The hourly reminder job has not finished a run for more than 2 hours"
+          description: "Check that the worker is running and its log for the reminder job."
+
+      - alert: UyrenRemindersErrors
+        expr: uyren_reminders_last_run_learners{outcome="errors"} > 0
+        labels:
+          severity: warning
+        annotations:
+          summary: "The last reminder run had errors"
+          description: "{{ $value }} learners failed with an error; see the worker log (uyren.reminders)."
+
+      - alert: UyrenMetricsSourceDown
+        expr: uyren_metrics_source_up == 0
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "The API cannot read {{ $labels.source }} for its metrics"
+          description: "Scrape-time gauges from {{ $labels.source }} are stale; the API likely cannot reach it either."
