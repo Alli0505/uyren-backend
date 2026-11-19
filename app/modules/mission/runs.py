@@ -24,6 +24,7 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.db import Base
 from app.modules.identity.models import User
+from app.modules.mission.script import PLACEMENT_TASK_ID
 
 
 class AccountClosed(Exception):
@@ -143,7 +144,11 @@ async def finished_task_ids(session: AsyncSession, user_id: uuid.UUID) -> set[st
     """Tasks the learner has finished. Keyed by tilmate task, so progress survives new curriculum versions."""
     rows = await session.scalars(
         select(MissionRun.tilmate_task_id)
-        .where(MissionRun.user_id == user_id, MissionRun.finished_at.is_not(None))
+        .where(
+            MissionRun.user_id == user_id,
+            MissionRun.finished_at.is_not(None),
+            MissionRun.tilmate_task_id != PLACEMENT_TASK_ID,
+        )
         .distinct()
     )
     return set(rows)

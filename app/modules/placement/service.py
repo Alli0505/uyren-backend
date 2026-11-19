@@ -1,0 +1,106 @@
+"""Reading and setting the learner's level, and scoring a finished placement call."""
+
+import logging
+import uuid
+from dataclasses import asdict
+from datetime import datetime
+from typing import Any
+
+from sqlalchemy import select
+from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.errors import AppError
+from app.modules.billing.quota import placement_allowed
+from app.modules.mission.runs import (
+    AccountClosed,
+    MissionRun,
+    MissionTurn,
+    lock_live_learner,
+    lock_live_run_owner,
+)
+from app.modules.placement.models import PLACEMENT, LearnerLevel
+from app.modules.placement.score import Answer, Placement, placed_level
+from app.modules.placement.script import PLACEMENT_TASK_ID
+
+logger = logging.getLogger("uyren.placement")
+ENGLISH_SHARE = 0.5
+
+
+async def level_view(session: AsyncSession, user_id: uuid.UUID, now: datetime) -> dict[str, Any]:
+    row = await session.get(LearnerLevel, user_id)
+    return {
+        "level": row.level if row else None,
+        "source": row.source if row else None,
+        "updated_at": row.updated_at.isoformat() if row else None,
+        "placement_available": await placement_allowed(session, user_id, now),
+    }
+
+
+async def set_level(
+    session: AsyncSession,
+    user_id: uuid.UUID,
+    level: str,
+    source: str,
+    now: datetime,
+    run_id: uuid.UUID | None = None,
+) -> None:
+    """Raises AccountClosed, writing nothing, once the learner has deleted their account."""
+    await lock_live_learner(session, user_id)
+    values = {"level": level, "source": source, "placement_run_id": run_id, "updated_at": now}
+    await session.execute(
+        insert(LearnerLevel)
+        .values(user_id=user_id, **values)
+        .on_conflict_do_update(index_elements=[LearnerLevel.user_id], set_=values)
+    )
+    await session.commit()
+
+
+async def _placement_of(session: AsyncSession, run_id: uuid.UUID) -> Placement:
+    turns = (
+        await session.scalars(
+            select(MissionTurn).where(MissionTurn.run_id == run_id).order_by(MissionTurn.index)
+        )
+    ).all()
+    answers = [
+        Answer(t.point_id, t.text, (t.languages or {}).get("en", 0.0) >= ENGLISH_SHARE, t.rescue)
+        for t in turns
+    ]
+    return placed_level(answers)
+
+
+async def finish_placement(session: AsyncSession, run_id: uuid.UUID, now: datetime) -> None:
+    """Sets the level from a finished placement run. Nothing is written for a deleted learner."""
+    try:
+        await lock_live_run_owner(session, run_id)
+    except AccountClosed:
+        await session.rollback()
+        return
+    run = await session.get(MissionRun, run_id)
+    if run is None or run.finished_at is None or run.tilmate_task_id != PLACEMENT_TASK_ID:
+        await session.rollback()
+        return
+    current = await session.get(LearnerLevel, run.user_id)
+    if current is not None and (current.placement_run_id == run_id or current.updated_at > run.finished_at):
+        await session.rollback()  # already set by this call, or a newer level was chosen since
+        return
+    placement = await _placement_of(session, run_id)
+    await set_level(session, run.user_id, placement.level, PLACEMENT, now, run_id)
+    logger.info("Placement run %s placed the learner at %s", run_id, placement.level)
+
+
+async def placement_result(session: AsyncSession, user_id: uuid.UUID, run_id: uuid.UUID) -> dict[str, Any]:
+    run = await session.get(MissionRun, run_id)
+    if (
+        run is None
+        or run.user_id != user_id
+        or run.tilmate_task_id != PLACEMENT_TASK_ID
+        or run.finished_at is None
+    ):
+        raise AppError("not_found", "No such placement", 404)
+    placement = await _placement_of(session, run_id)
+    return {
+        "level": placement.level,
+        "provisional": placement.provisional,
+        "steps": [asdict(step) for step in placement.steps],
+    }

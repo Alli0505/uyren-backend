@@ -8,6 +8,9 @@ from typing import Any
 from app.modules.speech.ports import Transcript
 
 MIN_WORDS = {"A1": 3, "A2": 4, "B1": 5, "B2": 6, "C1": 7}
+# The level-check call (docs/placement-v1.md): what the app sends in `start`, and what its runs record.
+PLACEMENT_REF = "placement"
+PLACEMENT_TASK_ID = "placement"
 # tilmate's instruction says "one recording, nobody answers"; in a mission Dana answers, so we use our own.
 DIALOGUE_INSTRUCTION_KK = "Дананың сұрақтарына карточкаға қарап, ағылшынша жауап беріңіз."
 DIALOGUE_INSTRUCTION_RU = "Отвечайте Дане по-английски, глядя на карточку."
@@ -45,6 +48,8 @@ class MissionScript:
     card: Card
     points: tuple[Point, ...]
     min_words: int
+    # Placement: any answer moves on to the next point, whatever its length or language.
+    answer_advances: bool = False
 
 
 def _sentence(text: str) -> str:

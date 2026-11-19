@@ -18,7 +18,7 @@ from app.modules.mission.runs import (
     record_start,
     record_turn,
 )
-from app.modules.mission.script import MissionScript, script_from_task
+from app.modules.mission.script import PLACEMENT_REF, MissionScript, script_from_task
 from app.modules.speech.audio_store import AudioStore
 
 _TASK_ID = re.compile(r"^S-(A1|A2|B1|B2|C1)-[A-Z]{2}-\d{2,3}$")
@@ -41,6 +41,10 @@ async def load_script(
 
     Draft tilmate tasks are startable only when `allow_draft_tasks` (development builds).
     """
+    if ref == PLACEMENT_REF:
+        from app.modules.placement.script import placement_script  # placement builds on mission scripts
+
+        return placement_script()
     mission_id: uuid.UUID | None = None
     task_id = ref
     if not _TASK_ID.match(ref):

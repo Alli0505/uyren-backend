@@ -14,11 +14,14 @@ from app.modules.content.models import TilmateTask
 from app.modules.curriculum.builder import LEVELS
 from app.modules.curriculum.service import path_for
 from app.modules.mission.runs import MissionRun, MissionTurn
+from app.modules.mission.script import PLACEMENT_TASK_ID
 from app.modules.progress.days import local_day, streaks, week
 
 TREND_SIZE = 10
 AREAS = ("task", "fluency", "language", "pronunciation")
 
+# A level check is not a mission: it never counts towards streaks, totals or clips.
+_MISSION = MissionRun.tilmate_task_id != PLACEMENT_TASK_ID
 _ENGLISH_TURN = and_(
     MissionTurn.rescue.is_(False),
     MissionTurn.text != "",
@@ -77,7 +80,7 @@ async def progress(session: AsyncSession, user_id: uuid.UUID, level: str, now: d
     finished = (
         await session.scalars(
             select(MissionRun.finished_at).where(
-                MissionRun.user_id == user_id, MissionRun.finished_at.is_not(None)
+                MissionRun.user_id == user_id, MissionRun.finished_at.is_not(None), _MISSION
             )
         )
     ).all()
@@ -87,7 +90,7 @@ async def progress(session: AsyncSession, user_id: uuid.UUID, level: str, now: d
     spoken_ms = await session.scalar(
         select(func.coalesce(func.sum(MissionTurn.duration_ms), 0))
         .join(MissionRun, MissionRun.id == MissionTurn.run_id)
-        .where(MissionRun.user_id == user_id)
+        .where(MissionRun.user_id == user_id, _MISSION)
     )
     trend, areas = await _trend_and_areas(session, user_id)
     return {
@@ -148,7 +151,7 @@ async def _clips(session: AsyncSession, user_id: uuid.UUID, level: str) -> dict[
     base = (
         select(MissionTurn.run_id, MissionTurn.index, MissionRun.finished_at)
         .join(MissionRun, MissionRun.id == MissionTurn.run_id)
-        .where(MissionRun.user_id == user_id, MissionRun.finished_at.is_not(None), _ENGLISH_TURN)
+        .where(MissionRun.user_id == user_id, MissionRun.finished_at.is_not(None), _ENGLISH_TURN, _MISSION)
     )
     first = (
         await session.execute(

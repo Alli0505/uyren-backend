@@ -9,6 +9,7 @@ from pathlib import Path
 import httpx
 from fastapi import FastAPI
 from redis.asyncio import Redis
+from sqlalchemy import select
 
 from app.api import me
 from app.core.clock import Clock, system_clock
@@ -36,7 +37,12 @@ from app.modules.mission import runs as _mission_runs  # noqa: F401  (register t
 from app.modules.mission import ws as mission_ws
 from app.modules.mission.catalog import DbCatalog, DbRecorder
 from app.modules.mission.coach import ScriptedDana
+from app.modules.mission.runs import MissionRun
+from app.modules.mission.script import PLACEMENT_TASK_ID
 from app.modules.mission.session import ActiveSessions
+from app.modules.placement import api as placement_api
+from app.modules.placement import models as _placement_models  # noqa: F401  (register tables)
+from app.modules.placement.service import finish_placement
 from app.modules.progress import api as progress_api
 from app.modules.review import api as review_api
 from app.modules.review import models as _review_models  # noqa: F401  (register tables)
@@ -107,6 +113,10 @@ def create_app(
 
     async def after_mission_finish(run_id: uuid.UUID) -> None:
         async with app.state.sessionmaker() as session:
+            task_id = await session.scalar(select(MissionRun.tilmate_task_id).where(MissionRun.id == run_id))
+            if task_id == PLACEMENT_TASK_ID:  # a level check sets the level; it is never graded
+                await finish_placement(session, run_id, now=app.state.clock())
+                return
             await queue_assessment(session, run_id, now=app.state.clock())
         try:
             await app.state.grading_queue.enqueue(run_id)
@@ -131,6 +141,7 @@ def create_app(
     app.include_router(account_api.router)
     app.include_router(billing_api.router)
     app.include_router(review_api.router)
+    app.include_router(placement_api.router)
     if settings.checkout_provider == "dev":
         app.include_router(dev_checkout.router)
 
