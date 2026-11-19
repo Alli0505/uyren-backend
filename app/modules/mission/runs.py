@@ -41,6 +41,8 @@ class MissionRun(Base):
     tilmate_task_id: Mapped[str] = mapped_column(String(24))
     started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # When the learner's first turn claimed a daily mission slot (docs/billing-v1.md); None = never spoken.
+    counted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     turns: Mapped[int] = mapped_column(SmallInteger, default=0)
     points_covered: Mapped[list[str]] = mapped_column(JSONB, default=list)
     points_total: Mapped[int] = mapped_column(SmallInteger, default=0)

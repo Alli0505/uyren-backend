@@ -35,6 +35,15 @@ class Transport(Protocol):
     async def close(self, code: int) -> None: ...
 
 
+class QuotaGate(Protocol):
+    """The free tier's daily mission limit (docs/billing-v1.md): a read-only check at start, and an atomic
+    claim of the day's slot at the learner's first turn."""
+
+    async def allows(self, user_id: uuid.UUID, task_id: str) -> bool: ...
+
+    async def claim(self, user_id: uuid.UUID, task_id: str, run_id: uuid.UUID | None) -> bool: ...
+
+
 class SessionRefused(Exception):
     def __init__(self, code: str, close_code: int, message: str = "") -> None:
         super().__init__(message or code)
@@ -46,6 +55,10 @@ class SessionRefused(Exception):
 def _signed_out() -> SessionRefused:
     """The learner deleted their account while connected: same answer as a revoked token at connect."""
     return SessionRefused("token_invalid", 4401, "Sign in again")
+
+
+def _quota_used() -> SessionRefused:
+    return SessionRefused("quota_exceeded", 4402, "Today's free mission is used")
 
 
 class ActiveSessions:
@@ -78,6 +91,7 @@ class MissionDeps:
     tts: Tts
     authorize: Callable[[str], Awaitable[uuid.UUID]]
     limiter: ActiveSessions
+    quota: QuotaGate | None = None
     auth_timeout_s: float = 5.0
     idle_timeout_s: float = 120.0
     tts_timeout_s: float = 10.0
@@ -107,6 +121,7 @@ class MissionSession:
         self._latest_partial: str | None = None
         self._partial_ready = asyncio.Event()
         self._partial_pump: asyncio.Task[None] | None = None
+        self._quota_claimed = False
 
     async def run(self) -> None:
         try:
@@ -164,6 +179,8 @@ class MissionSession:
             raise SessionRefused("mission_not_found", 4404, "Unknown mission")
         self._mission = mission
         assert self._user is not None
+        if not await self._quota_allows():
+            raise _quota_used()
         try:
             self._run_id = await self._deps.recorder.start(self._user, mission)
         except AccountClosed:
@@ -218,9 +235,36 @@ class MissionSession:
             else:
                 raise SessionRefused("bad_message", 4400, f"Unknown message type {kind!r}")
 
+    async def _quota_allows(self) -> bool:
+        """The check at start; if it fails the mission goes on, since the first turn's claim is binding."""
+        if self._deps.quota is None:
+            return True
+        assert self._user is not None and self._mission is not None
+        try:
+            return await self._deps.quota.allows(self._user, self._mission.task_id)
+        except Exception:
+            logger.exception("Quota check failed at start; the first turn will decide")
+            return True
+
+    async def _claim_quota(self) -> None:
+        """Counts this mission against today at the first turn. A failing claim ends the mission."""
+        if self._deps.quota is None:
+            return
+        assert self._user is not None and self._mission is not None
+        try:
+            allowed = await self._deps.quota.claim(self._user, self._mission.task_id, self._run_id)
+        except Exception:
+            logger.exception("Quota claim failed")
+            raise SessionRefused("internal_error", 4500, "Something went wrong") from None
+        if not allowed:
+            raise _quota_used()
+
     async def _on_turn_start(self) -> None:
         if self._listening:
             return
+        if not self._quota_claimed:
+            self._quota_claimed = True
+            await self._claim_quota()
         self._server_ended_turn = False
         if self._stream is None:
             try:

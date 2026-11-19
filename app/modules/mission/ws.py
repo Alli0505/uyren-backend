@@ -70,6 +70,7 @@ async def mission_socket(ws: WebSocket) -> None:
         tts=state.tts,
         authorize=state.mission_authorizer,
         limiter=state.mission_limiter,
+        quota=state.mission_quota,
         catalog=state.mission_catalog,
         recorder=state.mission_recorder,
     )

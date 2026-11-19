@@ -55,6 +55,7 @@ app                                   server
 | `idle_timeout` | 4408 | No message for 120 s |
 | `turn_not_started` | 4409 | `turn_end` with no open turn |
 | `too_many_sessions` | 4429 | The user already has 2 mission sockets open |
+| `quota_exceeded` | 4402 | Free learner already spoke today's mission (checked at `start` and at the first `turn_start`); see `docs/billing-v1.md` |
 | `internal_error` | 4500 | Unexpected server failure |
 | `stt_unavailable` | — (stays open) | The speech service failed; the turn is dropped, start a new one |
 

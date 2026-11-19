@@ -3,7 +3,7 @@
 from functools import lru_cache
 from typing import Literal
 
-from pydantic import Field, SecretStr, model_validator
+from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 _INSECURE_SECRETS = {"", "change-me", "dev-only-secret"}
@@ -53,10 +53,37 @@ class Settings(BaseSettings):
     # Learners' turn recordings (local folder in development; object storage in production).
     audio_dir: str = "var/audio"
 
+    # Billing (docs/billing-v1.md). Free learners get this many spoken missions per Kazakhstan day.
+    free_missions_per_day: int = Field(default=1, ge=0)
+    # Kaspi web checkout: "none" until the merchant contract; "dev" is a local fake page (refused in prod).
+    checkout_provider: Literal["none", "dev"] = "none"
+    # Where the API is reached from outside, for links we hand out (the dev checkout page).
+    public_base_url: str = "http://localhost:8100"
+    # The bearer token set as the webhook's Authorization in RevenueCat. Unset or empty = route answers 404.
+    revenuecat_webhook_secret: SecretStr | None = None
+    # Sandbox purchases (TestFlight, App Review, Play testers) grant Plus while true. App Review needs it.
+    revenuecat_accept_sandbox: bool = True
+
+    @field_validator("revenuecat_webhook_secret", mode="after")
+    @classmethod
+    def _empty_secret_is_unset(cls, value: SecretStr | None) -> SecretStr | None:
+        if value is None or not value.get_secret_value().strip():
+            return None
+        return value
+
     @model_validator(mode="after")
     def _require_real_secrets_in_prod(self) -> "Settings":
         if self.env != "prod":
             return self
+        webhook = self.revenuecat_webhook_secret
+        if webhook is not None and len(webhook.get_secret_value()) < _MIN_SECRET_LENGTH:
+            raise ValueError(
+                f"UYREN_REVENUECAT_WEBHOOK_SECRET must be at least {_MIN_SECRET_LENGTH} characters"
+            )
+        if self.checkout_provider == "dev":
+            raise ValueError(
+                "The dev checkout provider (UYREN_CHECKOUT_PROVIDER=dev) is a fake and is refused in prod"
+            )
         secrets = (self.jwt_secret, self.otp_pepper)
         weak = any(s in _INSECURE_SECRETS or len(s) < _MIN_SECRET_LENGTH for s in secrets)
         if weak or self.jwt_secret == self.otp_pepper:
