@@ -1,6 +1,6 @@
 """Erases a deleted learner's data: runs (turns, reports, mistakes), audio files, consents, tokens,
-the Apple/Google link, Plus entitlements and store webhook events, and the phone. Kaspi orders stay as
-accounting records (no personal data).
+the Apple/Google link, Plus entitlements and store webhook events, push devices and reminders, and the
+phone. Kaspi orders stay as accounting records (no personal data).
 
 Safe to run more than once. The user row stays, without personal data, so ids in logs stay meaningful.
 """
@@ -18,6 +18,7 @@ from app.modules.consent.models import Consent
 from app.modules.identity.models import AuthIdentity, RefreshToken, User
 from app.modules.mission.runs import MissionRun
 from app.modules.placement.models import LearnerLevel
+from app.modules.reminders.models import PushDevice, ReminderSent, ReminderSetting
 from app.modules.review.models import Detour
 from app.modules.speech.audio_store import AudioStore
 
@@ -44,6 +45,9 @@ async def purge_user(session: AsyncSession, user_id: uuid.UUID, audio: AudioStor
     await session.execute(delete(AuthIdentity).where(AuthIdentity.user_id == user_id))
     await session.execute(delete(Entitlement).where(Entitlement.user_id == user_id))
     await session.execute(delete(BillingEvent).where(BillingEvent.user_id == user_id))
+    await session.execute(delete(PushDevice).where(PushDevice.user_id == user_id))
+    await session.execute(delete(ReminderSetting).where(ReminderSetting.user_id == user_id))
+    await session.execute(delete(ReminderSent).where(ReminderSent.user_id == user_id))
     user.phone = None
     user.purged_at = user.purged_at or now
     await session.commit()

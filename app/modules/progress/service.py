@@ -1,8 +1,9 @@
 """History, streaks, trends and level completion for one learner."""
 
 import uuid
-from collections import Counter
-from datetime import datetime
+from collections import Counter, defaultdict
+from collections.abc import Sequence
+from datetime import date, datetime
 from typing import Any
 
 from sqlalchemy import Float, and_, cast, func, select, tuple_
@@ -15,7 +16,7 @@ from app.modules.curriculum.builder import LEVELS
 from app.modules.curriculum.service import path_for
 from app.modules.mission.runs import MissionRun, MissionTurn
 from app.modules.mission.script import PLACEMENT_TASK_ID
-from app.modules.progress.days import local_day, streaks, week
+from app.modules.progress.days import Streak, local_day, streaks, week
 
 TREND_SIZE = 10
 AREAS = ("task", "fluency", "language", "pronunciation")
@@ -76,7 +77,8 @@ async def turn_audio_key(
     )
 
 
-async def progress(session: AsyncSession, user_id: uuid.UUID, level: str, now: datetime) -> dict[str, Any]:
+async def finished_days(session: AsyncSession, user_id: uuid.UUID) -> Counter[date]:
+    """Finished missions per Kazakhstan day (level checks excluded): what streaks are made of."""
     finished = (
         await session.scalars(
             select(MissionRun.finished_at).where(
@@ -84,7 +86,30 @@ async def progress(session: AsyncSession, user_id: uuid.UUID, level: str, now: d
             )
         )
     ).all()
-    counts = Counter(local_day(moment) for moment in finished)
+    return Counter(local_day(moment) for moment in finished if moment is not None)
+
+
+async def recent_finished_days(
+    session: AsyncSession, user_ids: Sequence[uuid.UUID], since: datetime
+) -> dict[uuid.UUID, set[date]]:
+    """Kazakhstan days with a finished mission since `since`, for many learners in one query."""
+    rows = await session.execute(
+        select(MissionRun.user_id, MissionRun.finished_at).where(
+            MissionRun.user_id.in_(user_ids), MissionRun.finished_at >= since, _MISSION
+        )
+    )
+    days: dict[uuid.UUID, set[date]] = defaultdict(set)
+    for user_id, finished_at in rows:
+        days[user_id].add(local_day(finished_at))
+    return days
+
+
+async def streak_of(session: AsyncSession, user_id: uuid.UUID, now: datetime) -> Streak:
+    return streaks(set(await finished_days(session, user_id)), local_day(now))
+
+
+async def progress(session: AsyncSession, user_id: uuid.UUID, level: str, now: datetime) -> dict[str, Any]:
+    counts = await finished_days(session, user_id)
     today = local_day(now)
     streak = streaks(set(counts), today)
     spoken_ms = await session.scalar(
@@ -96,7 +121,7 @@ async def progress(session: AsyncSession, user_id: uuid.UUID, level: str, now: d
     return {
         "streak": {"days": streak.days, "today_done": streak.today_done, "best": streak.best},
         "week": [{"date": d.date.isoformat(), "missions": d.missions} for d in week(counts, today)],
-        "totals": {"missions": len(finished), "minutes_spoken": int(spoken_ms) // 60_000},
+        "totals": {"missions": counts.total(), "minutes_spoken": int(spoken_ms) // 60_000},
         "trend": trend,
         "areas": areas,
         "level": await _level(session, user_id, level),

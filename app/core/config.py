@@ -64,12 +64,27 @@ class Settings(BaseSettings):
     # Sandbox purchases (TestFlight, App Review, Play testers) grant Plus while true. App Review needs it.
     revenuecat_accept_sandbox: bool = True
 
-    @field_validator("revenuecat_webhook_secret", mode="after")
+    # Push reminders (docs/reminders-v1.md). A platform without credentials logs reminders instead.
+    # APNs token auth: key id, team id, the .p8 private key and the app's bundle id (the push topic).
+    apns_key_id: str | None = None
+    apns_team_id: str | None = None
+    apns_key: SecretStr | None = None
+    apns_topic: str | None = None
+    apns_sandbox: bool = False  # true for development builds
+    # FCM HTTP v1: the service-account JSON (one line or as stored by the secret manager).
+    fcm_service_account: SecretStr | None = None
+
+    @field_validator("revenuecat_webhook_secret", "apns_key", "fcm_service_account", mode="after")
     @classmethod
     def _empty_secret_is_unset(cls, value: SecretStr | None) -> SecretStr | None:
         if value is None or not value.get_secret_value().strip():
             return None
         return value
+
+    @field_validator("apns_key_id", "apns_team_id", "apns_topic", mode="after")
+    @classmethod
+    def _empty_is_unset(cls, value: str | None) -> str | None:
+        return value.strip() or None if value is not None else None
 
     @model_validator(mode="after")
     def _require_real_secrets_in_prod(self) -> "Settings":

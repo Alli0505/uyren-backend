@@ -1,4 +1,5 @@
-"""Background worker: grades finished missions. Run with `uv run arq app.worker.WorkerSettings`."""
+"""Background worker: grades finished missions, purges deleted accounts and sends push reminders.
+Run with `uv run arq app.worker.WorkerSettings`."""
 
 import logging
 import uuid
@@ -6,6 +7,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
 
+import httpx
 from arq import cron
 from arq.connections import RedisSettings
 from arq.worker import Retry
@@ -14,6 +16,7 @@ from sqlalchemy import exists, or_, select
 from app.core.clock import system_clock
 from app.core.config import RedisOnlySettings, get_settings
 from app.core.db import make_engine, make_sessionmaker
+from app.core.logs import quiet_http_logs
 from app.modules.account.purge import purge_user
 from app.modules.assessment import models as _assessment_models  # noqa: F401  (register tables)
 from app.modules.assessment.models import QUEUED, RUNNING, Assessment
@@ -28,9 +31,14 @@ from app.modules.mission.runs import AccountClosed, MissionRun
 from app.modules.mission.script import PLACEMENT_TASK_ID
 from app.modules.placement.models import LearnerLevel
 from app.modules.placement.service import finish_placement
+from app.modules.reminders import models as _reminders_models  # noqa: F401
+from app.modules.reminders.factory import build_push_senders
+from app.modules.reminders.job import JOB_TIMEOUT_S as REMINDERS_TIMEOUT_S
+from app.modules.reminders.job import send_reminders
 from app.modules.speech.audio_store import LocalAudioStore
 
 logger = logging.getLogger("uyren.worker")
+quiet_http_logs()  # at import: arq configures logging before startup runs
 MAX_TRIES = 4
 BACKOFF_S = (5, 30, 120)
 JOB_TIMEOUT_S = 120
@@ -190,7 +198,9 @@ async def _requeue_purges(ctx: dict[str, Any], session: Any, now: datetime) -> i
 
 async def startup(ctx: dict[str, Any]) -> None:
     settings = get_settings()
+    quiet_http_logs()
     engine = make_engine(settings.database_url)
+    push_client = httpx.AsyncClient(http2=True)  # APNs requires HTTP/2
     ctx.update(
         engine=engine,
         sessionmaker=make_sessionmaker(engine),
@@ -199,17 +209,23 @@ async def startup(ctx: dict[str, Any]) -> None:
         audio=LocalAudioStore(Path(settings.audio_dir)),
         clock=system_clock,
         queue=ArqGradingQueue(settings.redis_url),
+        push_client=push_client,
+        push_senders=build_push_senders(settings, push_client),
     )
 
 
 async def shutdown(ctx: dict[str, Any]) -> None:
     await ctx["engine"].dispose()
     await ctx["queue"].aclose()
+    await ctx["push_client"].aclose()
 
 
 class WorkerSettings:
     functions = [grade_run, purge_user_job]
-    cron_jobs = [cron(sweep_stuck, second=0)]  # every minute
+    cron_jobs = [
+        cron(sweep_stuck, second=0),  # every minute
+        cron(send_reminders, minute=0, second=0, timeout=REMINDERS_TIMEOUT_S),  # the top of every hour
+    ]
     on_startup = startup
     on_shutdown = shutdown
     max_tries = MAX_TRIES

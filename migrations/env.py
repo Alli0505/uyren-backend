@@ -15,6 +15,7 @@ from app.modules.curriculum import models as _curriculum  # noqa: F401
 from app.modules.identity import models as _identity  # noqa: F401
 from app.modules.mission import runs as _runs  # noqa: F401
 from app.modules.placement import models as _placement  # noqa: F401
+from app.modules.reminders import models as _reminders  # noqa: F401
 from app.modules.review import models as _review  # noqa: F401
 
 target_metadata = Base.metadata
