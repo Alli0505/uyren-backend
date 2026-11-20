@@ -142,6 +142,9 @@ Open a past report with `GET /v1/runs/{id}/report`. All three answer `not_found`
 
 - Apple needs `nonce`: the app makes a random nonce, gives Apple its sha256, and sends the raw nonce here.
 - A provider with no configured app id answers `provider_disabled` (404); a bad token `social_token_invalid` (401).
+- Local testing: with `UYREN_DEV_SOCIAL_SIGN_IN=true` (refused in prod) an `id_token` of `dev:<account>`
+  (8–64 of `A-Z a-z 0-9 _ -`) signs in as that made-up account with no provider involved; the same account
+  is the same learner each time. Dev builds of the app use it to sign in automatically.
 - The ID token must be issued at most 5 minutes before sign-in (`UYREN_SOCIAL_SIGN_IN_MAX_AGE_S`), so a token
   copied from an old session cannot be replayed. Apple must send `nonce`; Google must too once
   `UYREN_GOOGLE_REQUIRE_NONCE=true` (off until the app passes a nonce to Google sign-in).

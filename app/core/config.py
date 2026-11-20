@@ -98,6 +98,8 @@ class Settings(BaseSettings):
     # Apple / Google sign-in: the app ids that may appear as the token audience. Empty = provider disabled.
     apple_client_ids: tuple[str, ...] = ()
     google_client_ids: tuple[str, ...] = ()
+    # Local testing: `dev:<account>` is accepted as an Apple/Google token, no provider. Refused in prod.
+    dev_social_sign_in: bool = False
 
     # Learners' turn recordings (local folder in development; object storage in production).
     audio_dir: str = "var/audio"
@@ -153,6 +155,10 @@ class Settings(BaseSettings):
         if self.checkout_provider == "dev":
             raise ValueError(
                 "The dev checkout provider (UYREN_CHECKOUT_PROVIDER=dev) is a fake and is refused in prod"
+            )
+        if self.dev_social_sign_in:
+            raise ValueError(
+                "Dev sign-in (UYREN_DEV_SOCIAL_SIGN_IN=true) skips the providers and is refused in prod"
             )
         if self.speech_provider == "fake":
             raise ValueError("The fake speech vendors (UYREN_SPEECH_PROVIDER=fake) are refused in prod")
