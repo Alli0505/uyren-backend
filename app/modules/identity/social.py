@@ -3,6 +3,7 @@
 import hashlib
 import json
 import logging
+import re
 import time
 from dataclasses import dataclass
 from typing import Any
@@ -18,6 +19,8 @@ logger = logging.getLogger("uyren.social")
 KEYS_TTL_S = 3600
 MIN_REFETCH_S = 60  # an unknown key id, or a failed fetch, allows at most one refetch a minute
 LEEWAY_S = 30  # clock skew allowed on exp / iat
+DEV_TOKEN_PREFIX = "dev:"  # noqa: S105 (a marker, not a secret)
+_DEV_ACCOUNT = re.compile(r"[A-Za-z0-9_-]{8,64}")
 
 
 @dataclass(frozen=True)
@@ -50,8 +53,10 @@ class SocialVerifier:
         google_client_ids: tuple[str, ...],
         clock: Clock = system_clock,
         require_google_nonce: bool = False,
+        accept_dev_tokens: bool = False,
     ) -> None:
         self._http = http
+        self.accepts_dev_tokens = accept_dev_tokens
         self._require_google_nonce = require_google_nonce
         self._audiences = {"apple": apple_client_ids, "google": google_client_ids}
         self._clock = clock
@@ -69,6 +74,8 @@ class SocialVerifier:
         """Returns the provider's stable user id (`sub`) for a valid token.
 
         `max_age_s` also requires the token to be issued at most that long ago (a fresh sign-in)."""
+        if self.accepts_dev_tokens and id_token.startswith(DEV_TOKEN_PREFIX):
+            return self._dev_subject(provider_name, id_token)
         provider = PROVIDERS.get(provider_name)
         audiences = self._audiences.get(provider_name, ())
         if provider is None or not audiences:
@@ -91,6 +98,15 @@ class SocialVerifier:
         if max_age_s is not None and self._clock().timestamp() - float(claims["iat"]) > max_age_s:
             raise _invalid()
         return str(claims["sub"])
+
+    @staticmethod
+    def _dev_subject(provider_name: str, id_token: str) -> str:
+        """Local development only (refused in prod): `dev:<account>` signs in as that made-up account.
+        The subject keeps the prefix, so it can never match a real provider's `sub`."""
+        account = id_token.removeprefix(DEV_TOKEN_PREFIX)
+        if provider_name not in PROVIDERS or not _DEV_ACCOUNT.fullmatch(account):
+            raise _invalid()
+        return f"{DEV_TOKEN_PREFIX}{account}"
 
     def _check_nonce(self, provider: Provider, claims: dict[str, Any], nonce: str | None) -> None:
         # Apple must carry a nonce, so a captured token cannot be replayed; Google once the app sends one.

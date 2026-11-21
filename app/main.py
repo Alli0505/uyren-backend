@@ -141,6 +141,7 @@ def create_app(
         settings.google_client_ids,
         clock=app.state.clock,
         require_google_nonce=settings.google_require_nonce,
+        accept_dev_tokens=settings.dev_social_sign_in,
     )
 
     async def after_mission_finish(run_id: uuid.UUID) -> None:
