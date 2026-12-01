@@ -52,6 +52,7 @@ from app.modules.ops.middleware import HttpMetricsMiddleware
 from app.modules.placement import api as placement_api
 from app.modules.placement import models as _placement_models  # noqa: F401  (register tables)
 from app.modules.placement.service import finish_placement
+from app.modules.practice import api as practice_api
 from app.modules.practice import models as _practice_models  # noqa: F401  (register tables)
 from app.modules.profile import api as profile_api
 from app.modules.profile import models as _profile_models  # noqa: F401  (register tables)
@@ -182,6 +183,7 @@ def create_app(
     app.include_router(account_api.router)
     app.include_router(billing_api.router)
     app.include_router(review_api.router)
+    app.include_router(practice_api.router)
     app.include_router(placement_api.router)
     app.include_router(reminders_api.router)
     app.include_router(beta_api.router)
