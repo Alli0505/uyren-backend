@@ -16,6 +16,7 @@ from app.modules.curriculum.builder import LEVELS
 from app.modules.curriculum.service import path_for
 from app.modules.mission.runs import MissionRun, MissionTurn
 from app.modules.mission.script import PLACEMENT_TASK_ID
+from app.modules.practice.skills import skills
 from app.modules.progress.days import Streak, local_day, streaks, week
 
 TREND_SIZE = 10
@@ -125,6 +126,7 @@ async def progress(session: AsyncSession, user_id: uuid.UUID, level: str, now: d
         "trend": trend,
         "areas": areas,
         "level": await _level(session, user_id, level),
+        "skills": await skills(session, user_id, level),  # grammar and vocabulary (docs/practice-v1.md)
     }
 
 

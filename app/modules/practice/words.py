@@ -65,7 +65,13 @@ async def _matches(session: AsyncSession, words: list[str]) -> dict[str, list[Li
     return found
 
 
-async def collect_from_report(session: AsyncSession, run: MissionRun, report: Report, now: datetime) -> None:
+async def collect_from_report(
+    session: AsyncSession,
+    run: MissionRun,
+    report: Report,
+    now: datetime,
+    first_review: datetime | None = None,
+) -> None:
     """Words to practise and words Azure flagged join the list; one tilmate word each, never twice."""
     words = _report_words(report)
     if not words:
@@ -79,7 +85,7 @@ async def collect_from_report(session: AsyncSession, run: MissionRun, report: Re
         if not candidates:
             continue  # not in tilmate's word list: skipped in v1
         best = min(candidates, key=lambda i: _rank(i, theme, level))
-        await add_word(session, run.user_id, best.id, "report", now, now + FIRST_WORD_REVIEW)
+        await add_word(session, run.user_id, best.id, "report", now, first_review or now + FIRST_WORD_REVIEW)
 
 
 async def add_word(

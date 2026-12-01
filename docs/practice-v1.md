@@ -1,6 +1,6 @@
 # Practice v1: the fix loop (grammar and words after a report)
 
-Status: design, 1 Dec 2026. Project 1 of 4 in "the other skills around speaking" (next: Get ready, listening and
+Status: built, 1 Dec 2026 (backend; app in uyren-mobile `lib/features/practice/`). Project 1 of 4 in "the other skills around speaking" (next: Get ready, listening and
 reading missions, writing missions).
 
 ## Why
@@ -187,6 +187,24 @@ New table `learner_words`: user, `word_id` (tilmate vocab id), `source` (`report
 At launch, `learner_words` is filled from each learner's past reports (practise and flagged words), with first
 reviews spread over the next 7 days so nobody opens a wall of due words. `topic_progress` starts empty: mastery
 needs practice attempts, which did not exist before.
+
+## As built (endpoints)
+
+| Endpoint | What |
+|---|---|
+| `GET /v1/practice/grammar/{topic_id}` | 5 exercises on a topic (topic ≤ learner level + 1): `{set_id, topic, items}` |
+| `POST /v1/practice/grammar/{set_id}/results` | `{answers: [{item_id, lang, answer}]}` → `{correct, total, topic: {id, state}}`; once per set |
+| `GET /v1/practice/grammar/topics` | topics of the learner's level and below with `state` (new · practising · mastered) |
+| `POST /v1/words/{id}/review` | `{result: right|again}` for a due word |
+| `GET /v1/warmup` | adds `words[]` and `grammar` (today's mini-set or null); `due` counts all three |
+| `GET /v1/progress` | adds `skills.grammar` and `skills.vocabulary` |
+
+Each exercise has `mode`: `choice` (pick an option), `tap` (tap the word with the mistake; `tap: {index, start,
+end}`) or `type` (write the form). `ru` and `kk` variants carry `title`, `prompt`, `instruction`, `options`
+(`text`, `correct`, `explanation`, `rule`), `accepted`, `explanation`, `rule`; `kk` is null unless the item is
+`kk_ready`. Reminders keep counting fixes only: their text says «{n} түзету».
+
+Launch: `uv run python -m scripts.practice backfill-words` once (safe to repeat).
 
 ## Constraints
 

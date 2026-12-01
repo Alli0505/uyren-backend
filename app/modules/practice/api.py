@@ -9,7 +9,7 @@ from app.core.deps import ClockDep, SessionDep
 from app.core.errors import envelope
 from app.core.ratelimit import HOUR_S
 from app.modules.identity.deps import CurrentUser, user_limit
-from app.modules.practice import sets, words
+from app.modules.practice import sets, skills, words
 from app.modules.practice.results import Answer, post_results
 from app.modules.review.spacing import Result
 
@@ -24,6 +24,12 @@ class WordReviewBody(BaseModel):
 
 class ResultsBody(BaseModel):
     answers: list[Answer] = Field(max_length=MAX_ANSWERS)
+
+
+@router.get("/practice/grammar/topics")  # before the {topic_id} route, which would take "topics"
+async def grammar_topics(user: CurrentUser, session: SessionDep) -> dict:
+    level = await sets.learner_level(session, user.id)
+    return envelope(await skills.topic_list(session, user.id, level))
 
 
 @router.get("/practice/grammar/{topic_id}")
