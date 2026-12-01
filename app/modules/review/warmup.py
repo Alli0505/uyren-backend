@@ -2,22 +2,17 @@
 
 import uuid
 from collections.abc import Sequence
-from datetime import datetime, timedelta
-from typing import Any, Literal
+from datetime import datetime
+from typing import Any
 
 from sqlalchemy import ColumnElement, and_, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import AppError
 from app.modules.assessment.models import Mistake
+from app.modules.review.spacing import AGAIN_WAIT, LAST_STEP, RIGHT_WAITS, Result
 
 WARMUP_SIZE = 3
-# Wait after «right» at step 0, 1, 2; «right» at the last step masters the fix.
-RIGHT_WAITS = (timedelta(days=3), timedelta(days=7), timedelta(days=21))
-LAST_STEP = len(RIGHT_WAITS)
-AGAIN_WAIT = timedelta(days=1)
-
-Result = Literal["right", "again"]
 
 
 def mistake_view(m: Mistake) -> dict[str, Any]:

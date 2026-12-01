@@ -36,6 +36,7 @@ from app.modules.library.repository import grammar_topics_upto
 from app.modules.mission.runs import MissionRun, MissionTurn, lock_live_run_owner
 from app.modules.mission.script import PLACEMENT_TASK_ID, MissionScript, script_from_task
 from app.modules.practice.mastery import knock_back
+from app.modules.practice.words import collect_from_report, mark_used
 from app.modules.review.detours import after_report
 from app.modules.speech.audio_store import AudioStore
 from app.modules.speech.ports import Transcriber, TranscriptionFailed
@@ -323,6 +324,9 @@ async def _assess(
     )
     # A topic said wrong again is not mastered any more (docs/practice-v1.md).
     await knock_back(session, run.user_id, {c.topic_id for c in graded.corrections if c.topic_id}, now)
+    # The report's words join the learner's list; words of the list heard in this answer count as used.
+    await collect_from_report(session, run, report, now)
+    await mark_used(session, run.user_id, " ".join(t.text for t in turns), now)
     await _store(session, run_id, report, now)
     return report
 

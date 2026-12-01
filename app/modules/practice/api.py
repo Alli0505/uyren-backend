@@ -9,12 +9,17 @@ from app.core.deps import ClockDep, SessionDep
 from app.core.errors import envelope
 from app.core.ratelimit import HOUR_S
 from app.modules.identity.deps import CurrentUser, user_limit
-from app.modules.practice import sets
+from app.modules.practice import sets, words
 from app.modules.practice.results import Answer, post_results
+from app.modules.review.spacing import Result
 
 router = APIRouter(prefix="/v1", tags=["practice"])
 _writes = [Depends(user_limit("practice", "practice_writes_per_user_per_hour", HOUR_S))]
 MAX_ANSWERS = 20
+
+
+class WordReviewBody(BaseModel):
+    result: Result
 
 
 class ResultsBody(BaseModel):
@@ -37,3 +42,10 @@ async def set_results(
     set_id: uuid.UUID, body: ResultsBody, user: CurrentUser, session: SessionDep, clock: ClockDep
 ) -> dict:
     return envelope(await post_results(session, user.id, set_id, body.answers, clock()))
+
+
+@router.post("/words/{word_id}/review", dependencies=_writes)
+async def word_review(
+    word_id: uuid.UUID, body: WordReviewBody, user: CurrentUser, session: SessionDep, clock: ClockDep
+) -> dict:
+    return envelope({"item": await words.review_word(session, user.id, word_id, body.result, clock())})

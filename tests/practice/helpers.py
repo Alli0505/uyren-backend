@@ -89,3 +89,40 @@ async def learner_at(app, client, sender, level: str = "A2", phone: str = "+7701
         await set_level(session, uuid.UUID(str(user_id)), level, "chosen", app.state.clock())
         await session.commit()
     return uuid.UUID(str(user_id)), headers
+
+
+def word_row(
+    word_id: str, english: str, theme: str = "Food & drink", level: str = "A2", **extra: Any
+) -> dict:
+    return {
+        "id": word_id,
+        "english": english,
+        "russian": f"ru:{english}",
+        "russian_plain": f"ru:{english}",
+        "kazakh": f"kk:{english}",
+        "level": level,
+        "topic": "FD",
+        "topic_name": theme,
+        "quizzable": True,
+        "ru_to_en_wrong": ["churn", "lock", "shove"],
+        "kk_to_en_wrong": None,
+        **extra,
+    }
+
+
+async def seed_words(app, rows: list[dict]) -> None:
+    now = app.state.clock()
+    async with app.state.sessionmaker() as session:
+        for row in rows:
+            await session.merge(
+                LibraryItem(
+                    source="vocab_words",
+                    id=row["id"],
+                    level=row["level"],
+                    topic=row["topic"],
+                    payload=row,
+                    payload_hash="h",
+                    synced_at=now,
+                )
+            )
+        await session.commit()
