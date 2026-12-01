@@ -8,6 +8,9 @@ from typing import Any
 from app.modules.speech.ports import Transcript
 
 MIN_WORDS = {"A1": 3, "A2": 4, "B1": 5, "B2": 6, "C1": 7}
+# Fallbacks when a task has no timing of its own: tilmate's level ranges (speak min/max), 60 s to prepare.
+LEVEL_SPEAK_S = {"A1": (30, 60), "A2": (45, 75), "B1": (60, 90), "B2": (75, 120), "C1": (100, 150)}
+DEFAULT_PREP_S = 60
 # The level-check call (docs/placement-v1.md): what the app sends in `start`, and what its runs record.
 PLACEMENT_REF = "placement"
 PLACEMENT_TASK_ID = "placement"
@@ -50,6 +53,10 @@ class MissionScript:
     min_words: int
     # Placement: any answer moves on to the next point, whatever its length or language.
     answer_advances: bool = False
+    # The task's own timing (tilmate `prep_s`, `speak_min_s`, `speak_max_s`), seconds.
+    prep_s: int = DEFAULT_PREP_S
+    speak_min_s: int = 30
+    speak_max_s: int = 60
 
 
 def _sentence(text: str) -> str:
@@ -60,6 +67,11 @@ def _sentence(text: str) -> str:
 def _ask(goal: str) -> str:
     goal = goal.strip()
     return _sentence(goal) if goal.endswith("?") else f"Please {goal.rstrip('.')}."
+
+
+def _seconds(payload: dict[str, Any], key: str, fallback: int) -> int:
+    value = payload.get(key)
+    return value if isinstance(value, int) and 0 < value <= 600 else fallback
 
 
 def script_from_task(
@@ -73,6 +85,7 @@ def script_from_task(
     title = payload["title_en"].strip()
     situation = payload["situation_en"].strip()
     first_ask = points[0].ask if points else ""
+    prep_s, speak_min_s, speak_max_s = _timing(payload)
     return MissionScript(
         ref=ref or payload["id"],
         task_id=payload["id"],
@@ -90,7 +103,18 @@ def script_from_task(
         ),
         points=points,
         min_words=MIN_WORDS.get(payload["level"], 3),
+        prep_s=prep_s,
+        speak_min_s=speak_min_s,
+        speak_max_s=speak_max_s,
     )
+
+
+def _timing(payload: dict[str, Any]) -> tuple[int, int, int]:
+    """(prep_s, speak_min_s, speak_max_s): the task's own values, else tilmate's range for the level."""
+    low, high = LEVEL_SPEAK_S.get(payload["level"], (30, 60))
+    speak_min = _seconds(payload, "speak_min_s", low)
+    speak_max = max(_seconds(payload, "speak_max_s", high), speak_min)
+    return _seconds(payload, "prep_s", DEFAULT_PREP_S), speak_min, speak_max
 
 
 def english_words(transcript: Transcript) -> int:

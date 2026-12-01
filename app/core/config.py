@@ -58,6 +58,7 @@ class Settings(BaseSettings):
     review_writes_per_user_per_hour: int = 120
     kaspi_orders_per_user_per_hour: int = 20  # coarse; the exact cap (10/h, 3 pending) is in the database
     turn_audio_per_user_per_minute: int = 60
+    answers_per_user_per_hour: int = 20  # sent recordings (docs/answers-v1.md)
     reads_per_user_per_minute: int = 120  # authenticated GETs
     polls_per_user_per_minute: int = 120  # report and Kaspi order status, polled every 2 s; own bucket
     topics_per_user_per_minute: int = 120  # free talk shuffles (`/v1/topics/random`); own bucket
@@ -84,6 +85,13 @@ class Settings(BaseSettings):
     # Speech vendors. With no Soniox key the mission socket answers with `stt_unavailable`.
     soniox_api_key: SecretStr | None = None
     soniox_url: str = "wss://stt-rt.soniox.com/transcribe-websocket"
+    soniox_async_url: str = "https://api.soniox.com"  # sent answers (docs/answers-v1.md)
+    # Grading (docs/answers-v1.md). Without a key the stub grader is used.
+    anthropic_api_key: SecretStr | None = None
+    grader_model: str = "claude-sonnet-5-5"
+    # Pronunciation (Azure AI Speech). Without both, the area is `not_scored`.
+    azure_speech_key: SecretStr | None = None
+    azure_speech_region: str | None = None
     tts_provider: Literal["say", "silent"] = "silent"
     tts_voice: str = "Samantha"
     # "fake": a deterministic STT and silent TTS for load tests and local runs (docs/hardening-v1.md).
@@ -129,7 +137,14 @@ class Settings(BaseSettings):
     metrics_token: SecretStr | None = None
 
     @field_validator(
-        "revenuecat_webhook_secret", "apns_key", "fcm_service_account", "metrics_token", mode="after"
+        "revenuecat_webhook_secret",
+        "apns_key",
+        "fcm_service_account",
+        "metrics_token",
+        "soniox_api_key",
+        "anthropic_api_key",
+        "azure_speech_key",
+        mode="after",
     )
     @classmethod
     def _empty_secret_is_unset(cls, value: SecretStr | None) -> SecretStr | None:
@@ -137,7 +152,7 @@ class Settings(BaseSettings):
             return None
         return value
 
-    @field_validator("apns_key_id", "apns_team_id", "apns_topic", mode="after")
+    @field_validator("apns_key_id", "apns_team_id", "apns_topic", "azure_speech_region", mode="after")
     @classmethod
     def _empty_is_unset(cls, value: str | None) -> str | None:
         return value.strip() or None if value is not None else None

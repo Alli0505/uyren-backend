@@ -38,3 +38,14 @@ class Stt(Protocol):
 
 class Tts(Protocol):
     async def synthesize(self, text: str) -> bytes: ...
+
+
+class TranscriptionFailed(Exception):
+    """A recorded answer could not be transcribed now; the grading job is retried."""
+
+
+class Transcriber(Protocol):
+    """Whole-recording speech-to-text for sent answers (docs/answers-v1.md). `context` is the task's own
+    wording, which helps the vendor spell names and place words."""
+
+    async def transcribe(self, wav: bytes, context: str = "") -> Transcript: ...

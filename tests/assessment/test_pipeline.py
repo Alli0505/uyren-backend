@@ -71,8 +71,8 @@ async def test_corrections_go_to_the_mistake_bank(app, client, sender):
     class CorrectingGrader:
         name = "test"
 
-        def grade(self, data):
-            base = StubGrader().grade(data)
+        async def grade(self, data):
+            base = await StubGrader().grade(data)
             return GradeOutput(
                 grader="test",
                 areas=base.areas,

@@ -1,5 +1,7 @@
 # Uyren API and worker (same image, different command).
 FROM python:3.13-slim-bookworm AS base
+# ffmpeg converts the app's .m4a answers to WAV for the speech services (docs/answers-v1.md).
+RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg && rm -rf /var/lib/apt/lists/*
 COPY --from=ghcr.io/astral-sh/uv:0.12.5 /uv /usr/local/bin/uv
 ENV UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy UV_PYTHON_DOWNLOADS=never PYTHONUNBUFFERED=1
 WORKDIR /app

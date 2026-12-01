@@ -18,6 +18,8 @@ from app.core.db import make_engine, make_sessionmaker
 from app.core.errors import envelope, install_error_handlers
 from app.core.logs import quiet_http_logs
 from app.modules.account import api as account_api
+from app.modules.answers import api as answers_api
+from app.modules.answers.audio import Transcoder
 from app.modules.assessment import api as assessment_api
 from app.modules.assessment import models as _assessment_models  # noqa: F401  (register tables)
 from app.modules.assessment.pipeline import queue_assessment
@@ -36,6 +38,7 @@ from app.modules.curriculum import models as _curriculum_models  # noqa: F401  (
 from app.modules.identity import api as identity_api
 from app.modules.identity.sender import LogOtpSender, OtpSender
 from app.modules.identity.social import SocialVerifier
+from app.modules.library import models as _library_models  # noqa: F401  (register tables)
 from app.modules.mission import runs as _mission_runs  # noqa: F401  (register tables)
 from app.modules.mission import ws as mission_ws
 from app.modules.mission.catalog import DbCatalog, DbRecorder
@@ -133,6 +136,7 @@ def create_app(
         app.state.sessionmaker, allow_draft_tasks=not settings.tilmate_published_only
     )
     app.state.audio_store = LocalAudioStore(Path(settings.audio_dir))
+    app.state.transcoder = Transcoder()
     app.state.grading_queue = grading_queue or ArqGradingQueue(settings.redis_url)
     app.state.purge_queue = purge_queue or app.state.grading_queue
     app.state.social_verifier = SocialVerifier(
@@ -172,6 +176,7 @@ def create_app(
     app.include_router(mission_ws.router)
     app.include_router(curriculum_api.router)
     app.include_router(assessment_api.router)
+    app.include_router(answers_api.router)
     app.include_router(progress_api.router)
     app.include_router(account_api.router)
     app.include_router(billing_api.router)

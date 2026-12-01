@@ -29,6 +29,7 @@ def mistake_view(m: Mistake) -> dict[str, Any]:
         "better": m.better,
         "why_kk": m.why_kk,
         "why_ru": m.why_ru,
+        "topic_id": m.topic_id,
         "next_review_at": m.next_review_at.isoformat(),
         "step": m.review_step,
         "mastered": m.mastered_at is not None,
