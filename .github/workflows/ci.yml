@@ -27,4 +27,6 @@ jobs:
         env:
           UYREN_ENV: test
           UYREN_DATABASE_URL: postgresql+asyncpg://uyren:uyren@localhost:5441/uyren_test
+      - name: ffmpeg for .m4a answers (as in the Docker image)
+        run: sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends ffmpeg
       - run: uv run pytest --cov
