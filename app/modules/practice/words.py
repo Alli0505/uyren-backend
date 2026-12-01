@@ -36,7 +36,7 @@ def _stem(token: str) -> str:
     return token
 
 
-def _stems(text: str) -> list[str]:
+def stems(text: str) -> list[str]:
     return [_stem(t) for t in _TOKEN.findall(normalise(text).replace("-", " "))]
 
 
@@ -127,17 +127,17 @@ async def _with_payloads(
 
 async def mark_used(session: AsyncSession, user_id: uuid.UUID, transcript: str, now: datetime) -> None:
     """Words of the list heard in an answer are «used» (once). Simple forms count: -s, -es, -ed, -ing."""
-    stems = _stems(transcript)
-    if not stems:
+    heard = stems(transcript)
+    if not heard:
         return
-    spoken = " " + " ".join(stems) + " "
+    spoken = " " + " ".join(heard) + " "
     unused = (
         await session.scalars(
             select(LearnerWord).where(LearnerWord.user_id == user_id, LearnerWord.used_at.is_(None))
         )
     ).all()
     for word, payload in await _with_payloads(session, list(unused)):
-        phrase = " ".join(_stems(str(payload.get("english") or "")))
+        phrase = " ".join(stems(str(payload.get("english") or "")))
         if phrase and f" {phrase} " in spoken:
             word.used_at = now
 
