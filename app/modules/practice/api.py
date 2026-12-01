@@ -1,13 +1,24 @@
 """Practice endpoints (docs/practice-v1.md). Never counted against the daily mission; no Plus needed."""
 
-from fastapi import APIRouter
+import uuid
+
+from fastapi import APIRouter, Depends
+from pydantic import BaseModel, Field
 
 from app.core.deps import ClockDep, SessionDep
 from app.core.errors import envelope
-from app.modules.identity.deps import CurrentUser
+from app.core.ratelimit import HOUR_S
+from app.modules.identity.deps import CurrentUser, user_limit
 from app.modules.practice import sets
+from app.modules.practice.results import Answer, post_results
 
 router = APIRouter(prefix="/v1", tags=["practice"])
+_writes = [Depends(user_limit("practice", "practice_writes_per_user_per_hour", HOUR_S))]
+MAX_ANSWERS = 20
+
+
+class ResultsBody(BaseModel):
+    answers: list[Answer] = Field(max_length=MAX_ANSWERS)
 
 
 @router.get("/practice/grammar/{topic_id}")
@@ -19,3 +30,10 @@ async def topic_set(topic_id: str, user: CurrentUser, session: SessionDep, clock
     )
     await session.commit()
     return envelope(sets.set_view(practice_set, topic, items))
+
+
+@router.post("/practice/grammar/{set_id}/results", dependencies=_writes)
+async def set_results(
+    set_id: uuid.UUID, body: ResultsBody, user: CurrentUser, session: SessionDep, clock: ClockDep
+) -> dict:
+    return envelope(await post_results(session, user.id, set_id, body.answers, clock()))
