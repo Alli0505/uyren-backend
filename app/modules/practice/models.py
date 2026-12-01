@@ -45,6 +45,8 @@ class PracticeSet(Base):
     kind: Mapped[str] = mapped_column(String(12))  # topic | warmup
     topic_id: Mapped[str] = mapped_column(String(24))
     item_ids: Mapped[list[str]] = mapped_column(ARRAY(String(48)))
+    # Each item's payload hash when served: an item changed by the sync before the post is not marked.
+    item_hashes: Mapped[list[str] | None] = mapped_column(ARRAY(String(32)))
     day: Mapped[date | None] = mapped_column(Date)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     posted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

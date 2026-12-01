@@ -11,7 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.errors import AppError
 from app.modules.library.models import LibraryItem
 from app.modules.practice.exercises import Lang, is_correct
-from app.modules.practice.mastery import apply_results
+from app.modules.practice.mastery import NEW, apply_results
 from app.modules.practice.models import PracticeAttempt, PracticeSet, TopicProgress
 from app.modules.progress.days import local_day
 
@@ -46,13 +46,14 @@ async def post_results(
         await session.commit()
         return practice_set.summary
     in_set = set(practice_set.item_ids)
+    served = dict(zip(practice_set.item_ids, practice_set.item_hashes or [], strict=False))
     given = {a.item_id: a for a in answers if a.item_id in in_set}
     items = await _items(session, list(given))
     results: list[bool] = []
     for item_id, answer in given.items():
         item = items.get(item_id)
-        if item is None:  # retired or changed since the set was served
-            continue
+        if item is None or served.get(item_id, item.payload_hash) != item.payload_hash:
+            continue  # retired, or changed by the sync since the set was served: not this learner's slip
         correct = is_correct(item.payload, answer.lang, answer.answer)
         results.append(correct)
         session.add(
@@ -66,12 +67,13 @@ async def post_results(
             )
         )
     row = await session.get(TopicProgress, (user_id, practice_set.topic_id), with_for_update=True)
-    row = apply_results(row, user_id, practice_set.topic_id, results, local_day(now), now)
-    session.add(row)
+    if results:  # nothing markable leaves the topic as it was (no fake "practising" row)
+        row = apply_results(row, user_id, practice_set.topic_id, results, local_day(now), now)
+        session.add(row)
     summary = {
         "correct": sum(results),
         "total": len(results),
-        "topic": {"id": practice_set.topic_id, "state": row.state},
+        "topic": {"id": practice_set.topic_id, "state": row.state if row else NEW},
     }
     practice_set.posted_at = now
     practice_set.summary = summary

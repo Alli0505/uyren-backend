@@ -116,3 +116,29 @@ async def test_kk_answers_are_marked_in_kazakh(app, client, sender):
     assert summary["correct"] == 5
     async with app.state.sessionmaker() as session:
         assert await session.scalar(select(func.count()).select_from(PracticeAttempt)) == 5
+
+
+async def test_item_changed_since_served_is_skipped_not_counted(app, client, sender):
+    from app.modules.library.models import LibraryItem
+
+    user_id, headers, data = await _set(app, client, sender)
+    changed = data["items"][0]["id"]
+    async with app.state.sessionmaker() as session:
+        item = await session.get(LibraryItem, ("grammar_items", changed))
+        item.payload_hash = "changed-by-the-nightly-sync"
+        await session.commit()
+
+    summary = (await _post(client, headers, data["set_id"], _answers(data))).json()["data"]
+
+    assert summary["total"] == 4
+    assert changed not in {a.item_id for a in await _attempts(app, user_id)}
+
+
+async def test_nothing_markable_leaves_the_topic_untouched(app, client, sender):
+    user_id, headers, data = await _set(app, client, sender)
+
+    summary = (await _post(client, headers, data["set_id"], [])).json()["data"]
+
+    assert summary == {"correct": 0, "total": 0, "topic": {"id": TOPIC, "state": "new"}}
+    async with app.state.sessionmaker() as session:
+        assert await session.get(TopicProgress, (user_id, TOPIC)) is None

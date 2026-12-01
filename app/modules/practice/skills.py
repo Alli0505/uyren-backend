@@ -11,10 +11,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.library.models import LibraryItem
 from app.modules.library.repository import LEVEL_ORDER
-from app.modules.practice.mastery import MASTERED, PRACTISING
+from app.modules.practice.mastery import MASTERED, NEW, PRACTISING
 from app.modules.practice.models import LearnerWord, TopicProgress
-
-NEW = "new"
 
 
 async def _topics(session: AsyncSession, levels: list[str]) -> list[LibraryItem]:

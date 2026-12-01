@@ -12,6 +12,7 @@ from app.modules.practice.models import TopicProgress
 MASTERY_WINDOW = 10
 MASTERY_RIGHT = 8
 MASTERY_DAYS = 2
+NEW = "new"
 PRACTISING = "practising"
 MASTERED = "mastered"
 

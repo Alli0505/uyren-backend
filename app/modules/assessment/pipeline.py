@@ -20,7 +20,7 @@ from app.modules.assessment.models import (
     Assessment,
     Mistake,
 )
-from app.modules.assessment.ports import GradeInput, Grader, PronunciationScorer, TurnInput
+from app.modules.assessment.ports import GradeInput, GradeOutput, Grader, PronunciationScorer, TurnInput
 from app.modules.assessment.report import (
     AREA_MAX,
     Area,
@@ -322,13 +322,32 @@ async def _assess(
         )
         for c in graded.corrections
     )
-    # A topic said wrong again is not mastered any more (docs/practice-v1.md).
-    await knock_back(session, run.user_id, {c.topic_id for c in graded.corrections if c.topic_id}, now)
-    # The report's words join the learner's list; words of the list heard in this answer count as used.
-    await collect_from_report(session, run, report, now)
-    await mark_used(session, run.user_id, " ".join(t.text for t in turns), now)
+    await _update_practice(session, run, report, graded, " ".join(t.text for t in turns), now)
     await _store(session, run_id, report, now)
     return report
+
+
+async def _update_practice(
+    session: AsyncSession,
+    run: MissionRun,
+    report: Report,
+    graded: GradeOutput,
+    transcript: str,
+    now: datetime,
+) -> None:
+    """Practice follows the report (docs/practice-v1.md); trouble here never costs the learner a report."""
+    try:
+        async with session.begin_nested():
+            # A topic said wrong again is not mastered any more.
+            await knock_back(
+                session, run.user_id, {c.topic_id for c in graded.corrections if c.topic_id}, now
+            )
+            # Words already in the list and heard now count as used; then this report's words join the list
+            # (so a word is never «used» by the very answer that added it).
+            await mark_used(session, run.user_id, transcript, now)
+            await collect_from_report(session, run, report, now)
+    except Exception:
+        logger.exception("Practice update failed for run %s; the report is kept", run.id)
 
 
 async def mark_partial(session: AsyncSession, run_id: uuid.UUID, now: datetime) -> Report | None:

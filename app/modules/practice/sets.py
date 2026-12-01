@@ -114,7 +114,13 @@ async def new_set(
 ) -> tuple[PracticeSet, list[LibraryItem]]:
     items = await choose_items(session, user_id, topic_id, size, now)
     practice_set = PracticeSet(
-        user_id=user_id, kind=kind, topic_id=topic_id, item_ids=[i.id for i in items], day=day, created_at=now
+        user_id=user_id,
+        kind=kind,
+        topic_id=topic_id,
+        item_ids=[i.id for i in items],
+        item_hashes=[i.payload_hash for i in items],
+        day=day,
+        created_at=now,
     )
     session.add(practice_set)
     await session.flush()
