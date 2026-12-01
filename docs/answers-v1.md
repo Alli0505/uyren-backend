@@ -46,13 +46,25 @@ a 30 s time limit and at most 4 conversions at once per process.
  "points": [{"id": "p1", "goal": "say hello"}],
  "timing": {"prep_s": 60, "speak_min_s": 45, "speak_max_s": 60},
  "answer": {"min_s": 3, "warn_below_s": 22, "max_s": 90, "formats": ["audio/mp4", "audio/wav"],
-            "sample_rate": 16000, "channels": 1, "bits": 16}}
+            "sample_rate": 16000, "channels": 1, "bits": 16},
+ "get_ready": {"starters": [{"en": "Hello! Can I have …, please?", "kk": "…", "ru": "…"}],
+               "words": [{"id": "1158-1", "english": "tea", "meaning_kk": "шай", "meaning_ru": "чай"}]}}
 ```
+
+`get_ready` (`docs/get-ready-v1.md`): sentence starters for the task's type and level, and up to six theme words
+for this learner (words they know are skipped). `null` when the task has neither.
 
 `instruction_kk`/`instruction_ru` are the task's own tilmate instruction («answer in one recording»), not the
 socket's "answer Dana" line; tasks without one get a one-recording fallback.
 
 `404 mission_not_found` for unknown refs and for `placement`.
+
+## `POST /v1/missions/{ref}/get-ready`
+
+Body `{"word_ids": ["1158-1", …]}` (at most 12, else `422`): the learner tapped "I'm ready". Each id that is one of
+this task's Get ready words joins the word list (`source = get_ready`, first review a day later); words already on
+the list are left as they are, other ids are ignored. Answer `{"added": 2}`. Same refs and `404` as `GET`; shares
+the practice write limit; never counts a mission.
 
 ## `PUT /v1/answers/{answer_id}?mission={ref}`
 

@@ -5,9 +5,9 @@ import random
 import re
 import uuid
 from datetime import datetime, timedelta
-from typing import Any
+from typing import Any, cast
 
-from sqlalchemy import func, select
+from sqlalchemy import CursorResult, func, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -25,18 +25,28 @@ FIRST_WORD_REVIEW = timedelta(days=1)
 WARMUP_WORDS = 5
 CHOICES = 4
 _TOKEN = re.compile(r"[a-z']+")
-_SUFFIXES = ("ing", "ed", "es", "s")
+_SIBILANT_ES = ("ses", "xes", "zes", "ches", "shes")  # boxes, dishes: -es; places, plates: only -s
 MIN_STEM = 3
 
 
-def _stem(token: str) -> str:
-    for suffix in _SUFFIXES:
+def _strip_suffix(token: str) -> str:
+    for suffix in ("ing", "ed"):
         if token.endswith(suffix) and len(token) - len(suffix) >= MIN_STEM:
             return token[: -len(suffix)]
+    if token.endswith(_SIBILANT_ES) and len(token) - 2 >= MIN_STEM:
+        return token[:-2]
+    if token.endswith("s") and not token.endswith("ss") and len(token) - 1 >= MIN_STEM:
+        return token[:-1]
     return token
 
 
-def _stems(text: str) -> list[str]:
+def _stem(token: str) -> str:
+    """A word and its -s/-es/-ed/-ing forms share one stem: places, placing → plac; glasses → glass."""
+    stem = _strip_suffix(token)
+    return stem[:-1] if stem.endswith("e") and len(stem) - 1 >= MIN_STEM else stem
+
+
+def stems(text: str) -> list[str]:
     return [_stem(t) for t in _TOKEN.findall(normalise(text).replace("-", " "))]
 
 
@@ -95,8 +105,9 @@ async def add_word(
     source: str,
     now: datetime,
     first_review: datetime,
-) -> None:
-    await session.execute(
+) -> bool:
+    """Adds the word to the learner's list; False when it was already there (the row is left as it is)."""
+    result = await session.execute(
         insert(LearnerWord)
         .values(
             id=uuid.uuid4(),
@@ -109,6 +120,7 @@ async def add_word(
         )
         .on_conflict_do_nothing(index_elements=["user_id", "word_id"])
     )
+    return cast(CursorResult[Any], result).rowcount == 1
 
 
 async def _with_payloads(
@@ -127,17 +139,17 @@ async def _with_payloads(
 
 async def mark_used(session: AsyncSession, user_id: uuid.UUID, transcript: str, now: datetime) -> None:
     """Words of the list heard in an answer are «used» (once). Simple forms count: -s, -es, -ed, -ing."""
-    stems = _stems(transcript)
-    if not stems:
+    heard = stems(transcript)
+    if not heard:
         return
-    spoken = " " + " ".join(stems) + " "
+    spoken = " " + " ".join(heard) + " "
     unused = (
         await session.scalars(
             select(LearnerWord).where(LearnerWord.user_id == user_id, LearnerWord.used_at.is_(None))
         )
     ).all()
     for word, payload in await _with_payloads(session, list(unused)):
-        phrase = " ".join(_stems(str(payload.get("english") or "")))
+        phrase = " ".join(stems(str(payload.get("english") or "")))
         if phrase and f" {phrase} " in spoken:
             word.used_at = now
 
