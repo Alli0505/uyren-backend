@@ -7,14 +7,18 @@ from datetime import date, datetime, timedelta
 from typing import Any
 
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import AppError
+from app.modules.assessment.models import Mistake
 from app.modules.library.models import LibraryItem
 from app.modules.library.repository import LEVEL_ORDER
 from app.modules.placement.service import stored_level
 from app.modules.practice.exercises import exercise_view
-from app.modules.practice.models import PracticeAttempt, PracticeSet
+from app.modules.practice.mastery import PRACTISING
+from app.modules.practice.models import PracticeAttempt, PracticeSet, TopicProgress
+from app.modules.progress.days import local_day
 
 TOPIC_SET_SIZE = 5
 WARMUP_SET_SIZE = 3
@@ -129,3 +133,98 @@ def set_view(practice_set: PracticeSet, topic: LibraryItem, items: list[LibraryI
         },
         "items": [exercise_view(i.id, i.payload) for i in items],
     }
+
+
+def _share_right(row: TopicProgress) -> float:
+    recent = row.recent or []
+    return sum(1 for r in recent if r.get("ok")) / len(recent) if recent else 0.0
+
+
+def _allowed_levels(level: str) -> list[str]:
+    return list(LEVEL_ORDER[: LEVEL_ORDER.index(level) + 1]) if level in LEVEL_ORDER else [DEFAULT_LEVEL]
+
+
+async def weakest_topic(session: AsyncSession, user_id: uuid.UUID, level: str) -> str | None:
+    """The weakest `practising` topic at or below the level; else the newest fix's topic."""
+    levels = _allowed_levels(level)
+    rows = (
+        await session.execute(
+            select(TopicProgress)
+            .join(
+                LibraryItem,
+                (LibraryItem.source == "grammar_topics") & (LibraryItem.id == TopicProgress.topic_id),
+            )
+            .where(
+                TopicProgress.user_id == user_id,
+                TopicProgress.state == PRACTISING,
+                LibraryItem.retired_at.is_(None),
+                LibraryItem.level.in_(levels),
+            )
+        )
+    ).scalars()
+    practising = sorted(rows.all(), key=lambda r: (_share_right(r), r.updated_at))
+    if practising:
+        return practising[0].topic_id
+    return await session.scalar(
+        select(Mistake.topic_id)
+        .join(LibraryItem, (LibraryItem.source == "grammar_topics") & (LibraryItem.id == Mistake.topic_id))
+        .where(
+            Mistake.user_id == user_id,
+            Mistake.topic_id.is_not(None),
+            LibraryItem.retired_at.is_(None),
+            LibraryItem.level.in_(_allowed_levels(_one_up(level))),
+        )
+        .order_by(Mistake.created_at.desc(), Mistake.id)
+        .limit(1)
+    )
+
+
+def _one_up(level: str) -> str:
+    if level not in LEVEL_ORDER:
+        return DEFAULT_LEVEL
+    return LEVEL_ORDER[min(LEVEL_ORDER.index(level) + 1, len(LEVEL_ORDER) - 1)]
+
+
+async def _items_by_id(session: AsyncSession, ids: list[str]) -> list[LibraryItem]:
+    rows = await session.scalars(
+        select(LibraryItem).where(
+            LibraryItem.source == "grammar_items", LibraryItem.id.in_(ids), LibraryItem.retired_at.is_(None)
+        )
+    )
+    found = {item.id: item for item in rows.all()}
+    return [found[i] for i in ids if i in found]
+
+
+async def todays_warmup_set(
+    session: AsyncSession, user_id: uuid.UUID, now: datetime
+) -> dict[str, Any] | None:
+    """Today's mini-set (Almaty day): the same one until its results are posted, then none until tomorrow."""
+    today = local_day(now)
+    existing = await session.scalar(
+        select(PracticeSet).where(
+            PracticeSet.user_id == user_id, PracticeSet.kind == "warmup", PracticeSet.day == today
+        )
+    )
+    if existing is not None:
+        if existing.posted_at is not None:
+            return None
+        topic = await session.get(LibraryItem, ("grammar_topics", existing.topic_id))
+        items = await _items_by_id(session, existing.item_ids)
+        return set_view(existing, topic, items) if topic is not None and items else None
+    level = await learner_level(session, user_id)
+    topic_id = await weakest_topic(session, user_id, level)
+    if topic_id is None:
+        return None
+    topic = await session.get(LibraryItem, ("grammar_topics", topic_id))
+    if topic is None:
+        return None
+    try:
+        async with session.begin_nested():  # two warm-ups at once: the unique day index keeps one
+            practice_set, items = await new_set(
+                session, user_id, topic_id, WARMUP_SET_SIZE, "warmup", now, today
+            )
+    except AppError:
+        return None  # the topic has no exercises
+    except IntegrityError:
+        return await todays_warmup_set(session, user_id, now)
+    return set_view(practice_set, topic, items)

@@ -10,6 +10,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import AppError
 from app.modules.assessment.models import Mistake
+from app.modules.practice.sets import todays_warmup_set
+from app.modules.practice.words import due_word_count, due_words
 from app.modules.review.spacing import AGAIN_WAIT, LAST_STEP, RIGHT_WAITS, Result
 
 WARMUP_SIZE = 3
@@ -48,7 +50,16 @@ async def warmup(session: AsyncSession, user_id: uuid.UUID, now: datetime) -> di
             .limit(WARMUP_SIZE)
         )
     ).all()
-    return {"items": [mistake_view(m) for m in items], "due": await due_count(session, user_id, now)}
+    words = await due_words(session, user_id, now)
+    grammar = await todays_warmup_set(session, user_id, now)
+    await session.commit()  # a new mini-set is kept, so the same one comes back until it is done
+    due = await due_count(session, user_id, now) + await due_word_count(session, user_id, now)
+    return {
+        "items": [mistake_view(m) for m in items],
+        "due": due + (1 if grammar else 0),
+        "words": words,
+        "grammar": grammar,
+    }
 
 
 async def due_count(session: AsyncSession, user_id: uuid.UUID, now: datetime) -> int:

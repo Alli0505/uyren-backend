@@ -32,7 +32,7 @@ async def test_warmup_is_empty_without_due_fixes_and_never_shows_another_learner
 
     data = (await client.get("/v1/warmup", headers=stranger)).json()["data"]
 
-    assert data == {"items": [], "due": 0}
+    assert data == {"items": [], "due": 0, "words": [], "grammar": None}
 
 
 async def test_right_moves_a_fix_one_step_and_a_double_tap_is_refused(app, client, sender):

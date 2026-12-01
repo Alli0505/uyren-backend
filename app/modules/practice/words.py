@@ -168,6 +168,17 @@ async def due_words(
     return [word_card(w, p) for w, p in await _with_payloads(session, list(words))]
 
 
+async def due_word_count(session: AsyncSession, user_id: uuid.UUID, now: datetime) -> int:
+    count = await session.scalar(
+        select(func.count())
+        .select_from(LearnerWord)
+        .where(
+            LearnerWord.user_id == user_id, LearnerWord.known_at.is_(None), LearnerWord.next_review_at <= now
+        )
+    )
+    return count or 0
+
+
 async def review_word(
     session: AsyncSession, user_id: uuid.UUID, word_id: uuid.UUID, result: Result, now: datetime
 ) -> dict[str, Any]:
