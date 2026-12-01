@@ -201,7 +201,8 @@ Topic = { "id": "S-A2-PL-07", "level", "theme", "theme_kk", "theme_ru", "title_e
 ## Recorded answers
 
 Missions are one recorded answer since 30 Nov 2026: `GET /v1/missions/{ref}`, `PUT /v1/answers/{answer_id}?mission={ref}`.
-See `docs/answers-v1.md`.
+See `docs/answers-v1.md`. Get ready before a mission (`get_ready` in the mission, `POST /v1/missions/{ref}/get-ready`):
+`docs/get-ready-v1.md`.
 
 ## Library
 

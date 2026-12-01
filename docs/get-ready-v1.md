@@ -1,6 +1,6 @@
 # Get ready v1: how to start and which words, before a speaking mission
 
-Status: design, 1 Dec 2026. Project 2 of 4 in "the other skills around speaking" (after the fix loop,
+Status: built, 1 Dec 2026 (backend `app/modules/getready/`; app in uyren-mobile `lib/features/answer/`). Project 2 of 4 in "the other skills around speaking" (after the fix loop,
 `docs/practice-v1.md`; next: listening and reading missions, then writing missions).
 
 ## Why

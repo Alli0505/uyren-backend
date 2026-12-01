@@ -4,10 +4,12 @@ See docs/answers-v1.md."""
 import asyncio
 import logging
 import uuid
+from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query, Request, status
+from pydantic import BaseModel, Field
 
-from app.core.deps import SessionDep
+from app.core.deps import ClockDep, SessionDep
 from app.core.errors import AppError, envelope
 from app.core.ratelimit import HOUR_S
 from app.modules.answers.audio import (
@@ -33,6 +35,7 @@ from app.modules.answers.wav import (
 )
 from app.modules.consent.models import GRANTED
 from app.modules.consent.service import consent_status
+from app.modules.getready.service import MAX_KEEP_IDS, get_ready_view, keep_words
 from app.modules.identity.deps import CurrentUser, user_limit
 from app.modules.mission.catalog import load_script
 from app.modules.mission.runs import AccountClosed, MissionRun
@@ -42,6 +45,7 @@ router = APIRouter(prefix="/v1", tags=["answers"])
 UPLOAD_DEADLINE_S = 120  # a slow phone link still gets the longest answer through; a trickle does not hold on
 logger = logging.getLogger("uyren.answers")
 _SENDS = [Depends(user_limit("answers", "answers_per_user_per_hour", HOUR_S))]
+_PRACTICE_WRITES = [Depends(user_limit("practice", "practice_writes_per_user_per_hour", HOUR_S))]
 MAX_REF_LENGTH = 64
 
 
@@ -90,7 +94,25 @@ def mission_view(script: MissionScript) -> dict:
 
 @router.get("/missions/{ref}")
 async def get_mission(ref: str, request: Request, user: CurrentUser, session: SessionDep) -> dict:
-    return envelope(mission_view(await _script(session, request, ref[:MAX_REF_LENGTH])))
+    script = await _script(session, request, ref[:MAX_REF_LENGTH])
+    view = mission_view(script)
+    view["get_ready"] = await get_ready_view(session, script, user.id)
+    return envelope(view)
+
+
+class GetReadyBody(BaseModel):
+    word_ids: list[Annotated[str, Field(max_length=48)]] = Field(max_length=MAX_KEEP_IDS)
+
+
+@router.post("/missions/{ref}/get-ready", dependencies=_PRACTICE_WRITES)
+async def get_ready_done(
+    ref: str, body: GetReadyBody, request: Request, user: CurrentUser, session: SessionDep, clock: ClockDep
+) -> dict:
+    """The learner tapped "I'm ready": this task's Get ready words join their list. Never counts a mission."""
+    script = await _script(session, request, ref[:MAX_REF_LENGTH])
+    added = await keep_words(session, script, user.id, body.word_ids, clock())
+    await session.commit()
+    return envelope({"added": added})
 
 
 async def _read_body(request: Request, limit: int) -> bytes:

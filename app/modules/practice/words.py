@@ -5,9 +5,9 @@ import random
 import re
 import uuid
 from datetime import datetime, timedelta
-from typing import Any
+from typing import Any, cast
 
-from sqlalchemy import func, select
+from sqlalchemy import CursorResult, func, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -95,8 +95,9 @@ async def add_word(
     source: str,
     now: datetime,
     first_review: datetime,
-) -> None:
-    await session.execute(
+) -> bool:
+    """Adds the word to the learner's list; False when it was already there (the row is left as it is)."""
+    result = await session.execute(
         insert(LearnerWord)
         .values(
             id=uuid.uuid4(),
@@ -109,6 +110,7 @@ async def add_word(
         )
         .on_conflict_do_nothing(index_elements=["user_id", "word_id"])
     )
+    return cast(CursorResult[Any], result).rowcount == 1
 
 
 async def _with_payloads(
