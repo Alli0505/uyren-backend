@@ -52,6 +52,7 @@ from app.modules.ops.middleware import HttpMetricsMiddleware
 from app.modules.placement import api as placement_api
 from app.modules.placement import models as _placement_models  # noqa: F401  (register tables)
 from app.modules.placement.service import finish_placement
+from app.modules.practice import models as _practice_models  # noqa: F401  (register tables)
 from app.modules.profile import api as profile_api
 from app.modules.profile import models as _profile_models  # noqa: F401  (register tables)
 from app.modules.progress import api as progress_api

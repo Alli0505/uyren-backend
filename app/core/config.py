@@ -56,6 +56,9 @@ class Settings(BaseSettings):
     deletion_requests_per_user_per_hour: int = 5
     profile_writes_per_user_per_hour: int = 30  # devices, reminders, level, profile
     review_writes_per_user_per_hour: int = 120
+    practice_writes_per_user_per_hour: int = (
+        120  # posted exercise sets and word reviews (docs/practice-v1.md)
+    )
     kaspi_orders_per_user_per_hour: int = 20  # coarse; the exact cap (10/h, 3 pending) is in the database
     turn_audio_per_user_per_minute: int = 60
     answers_per_user_per_hour: int = 20  # sent recordings (docs/answers-v1.md)
