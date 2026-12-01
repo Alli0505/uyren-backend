@@ -58,3 +58,13 @@ def test_a_point_is_covered_by_enough_english_words():
     assert not covers(script, english("Hello there"))
     assert not covers(script, Transcript("", {}))
     assert not covers(script, Transcript("сәлем қалыңыз қалай жақсы", {"kk": 1.0}))
+
+
+def test_a_recorded_answer_uses_the_task_instruction_or_a_one_recording_fallback():
+    from app.modules.mission.script import ANSWER_INSTRUCTION_RU
+
+    with_own = script_from_task(task("S-A1-PL-01"))
+    assert with_own.answer_instruction_kk == task("S-A1-PL-01")["instruction_kk"]
+
+    without = script_from_task({**task("S-A1-PL-01"), "instruction_kk": "", "instruction_ru": None})
+    assert without.answer_instruction_ru == ANSWER_INSTRUCTION_RU

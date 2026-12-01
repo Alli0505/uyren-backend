@@ -17,6 +17,9 @@ PLACEMENT_TASK_ID = "placement"
 # tilmate's instruction says "one recording, nobody answers"; in a mission Dana answers, so we use our own.
 DIALOGUE_INSTRUCTION_KK = "Дананың сұрақтарына карточкаға қарап, ағылшынша жауап беріңіз."
 DIALOGUE_INSTRUCTION_RU = "Отвечайте Дане по-английски, глядя на карточку."
+# A recorded answer uses the task's own tilmate instruction; these cover tasks without one.
+ANSWER_INSTRUCTION_KK = "Карточкадағы сұрақтарға бір жазбада жауап беріңіз."
+ANSWER_INSTRUCTION_RU = "Ответьте на вопросы карточки в одной записи."
 _WORD = re.compile(r"[A-Za-z']+")
 
 
@@ -57,6 +60,9 @@ class MissionScript:
     prep_s: int = DEFAULT_PREP_S
     speak_min_s: int = 30
     speak_max_s: int = 60
+    # The instruction for one recorded answer (the dialogue one above is for the socket).
+    answer_instruction_kk: str = ANSWER_INSTRUCTION_KK
+    answer_instruction_ru: str = ANSWER_INSTRUCTION_RU
 
 
 def _sentence(text: str) -> str:
@@ -103,6 +109,8 @@ def script_from_task(
         ),
         points=points,
         min_words=MIN_WORDS.get(payload["level"], 3),
+        answer_instruction_kk=(payload.get("instruction_kk") or "").strip() or ANSWER_INSTRUCTION_KK,
+        answer_instruction_ru=(payload.get("instruction_ru") or "").strip() or ANSWER_INSTRUCTION_RU,
         prep_s=prep_s,
         speak_min_s=speak_min_s,
         speak_max_s=speak_max_s,

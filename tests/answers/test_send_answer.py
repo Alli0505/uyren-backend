@@ -23,6 +23,8 @@ async def test_mission_view_has_card_points_and_answer_limits(app, client, sende
 
     assert data["task_id"] == TASK and data["level"] == "A1"
     assert [p["id"] for p in data["points"]] == ["p1", "p2", "p3"]
+    # One recording: tilmate's own instruction, never the socket's "answer Dana" line.
+    assert data["instruction_kk"].startswith("Карточканы оқып") and "Дана" not in data["instruction_ru"]
     assert data["timing"] == {"prep_s": 60, "speak_min_s": 45, "speak_max_s": 60}  # the task's own
     assert data["answer"] == {
         "min_s": 3,

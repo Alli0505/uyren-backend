@@ -49,6 +49,9 @@ a 30 s time limit and at most 4 conversions at once per process.
             "sample_rate": 16000, "channels": 1, "bits": 16}}
 ```
 
+`instruction_kk`/`instruction_ru` are the task's own tilmate instruction («answer in one recording»), not the
+socket's "answer Dana" line; tasks without one get a one-recording fallback.
+
 `404 mission_not_found` for unknown refs and for `placement`.
 
 ## `PUT /v1/answers/{answer_id}?mission={ref}`

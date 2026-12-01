@@ -62,8 +62,8 @@ def mission_view(script: MissionScript) -> dict:
         "level": script.level,
         "type_name_kk": script.type_name_kk,
         "type_name_ru": script.type_name_ru,
-        "instruction_kk": script.instruction_kk,
-        "instruction_ru": script.instruction_ru,
+        "instruction_kk": script.answer_instruction_kk,
+        "instruction_ru": script.answer_instruction_ru,
         "card": {
             "title": card.title,
             "situation": card.situation,
