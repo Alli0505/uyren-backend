@@ -20,6 +20,7 @@ from app.modules.consent.models import Consent
 from app.modules.identity.models import AuthIdentity, RefreshToken, User
 from app.modules.mission.runs import MissionRun
 from app.modules.placement.models import LearnerLevel
+from app.modules.practice.models import LearnerWord, PracticeSet, TopicProgress
 from app.modules.profile.models import LearnerProfile
 from app.modules.reminders.models import PushDevice, ReminderSent, ReminderSetting
 from app.modules.review.models import Detour
@@ -38,6 +39,10 @@ async def purge_user(session: AsyncSession, user_id: uuid.UUID, audio: AudioStor
     for run_id in run_ids:
         await audio.delete_run(run_id)
     await session.execute(delete(Mistake).where(Mistake.user_id == user_id))
+    # Practice (docs/practice-v1.md): attempts go with their sets.
+    await session.execute(delete(PracticeSet).where(PracticeSet.user_id == user_id))
+    await session.execute(delete(TopicProgress).where(TopicProgress.user_id == user_id))
+    await session.execute(delete(LearnerWord).where(LearnerWord.user_id == user_id))
     await session.execute(delete(Feedback).where(Feedback.user_id == user_id))
     await session.execute(delete(InviteUse).where(InviteUse.user_id == user_id))
     await session.execute(delete(Detour).where(Detour.user_id == user_id))

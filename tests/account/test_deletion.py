@@ -165,3 +165,53 @@ async def test_sweeper_requeues_deleted_accounts_that_were_never_purged(app, cli
     summary = await sweep_stuck({"sessionmaker": app.state.sessionmaker, "clock": clock, "queue": Queue()})
 
     assert purges == [uuid.UUID(tokens["user"]["id"])] and summary["purges"] == 1
+
+
+async def test_purge_erases_practice_rows(app, client, sender):
+    import uuid
+    from datetime import date
+
+    from app.modules.practice.models import LearnerWord, PracticeAttempt, PracticeSet, TopicProgress
+
+    tokens = await sign_in(client, sender)
+    user_id = uuid.UUID(tokens["user"]["id"])
+    now = app.state.clock()
+    async with app.state.sessionmaker() as session:
+        practice_set = PracticeSet(
+            user_id=user_id,
+            kind="warmup",
+            topic_id="G-A1-01",
+            item_ids=["x"],
+            day=date(2026, 12, 1),
+            created_at=now,
+        )
+        session.add(practice_set)
+        await session.flush()
+        session.add_all(
+            [
+                PracticeAttempt(
+                    set_id=practice_set.id,
+                    user_id=user_id,
+                    item_id="x",
+                    topic_id="G-A1-01",
+                    correct=True,
+                    at=now,
+                ),
+                TopicProgress(
+                    user_id=user_id, topic_id="G-A1-01", state="practising", recent=[], updated_at=now
+                ),
+                LearnerWord(user_id=user_id, word_id="w1", source="report", seen_at=now, next_review_at=now),
+            ]
+        )
+        await session.commit()
+    await delete_account(client, sender, tokens)
+
+    async with app.state.sessionmaker() as session:
+        await purge_user(session, user_id, app.state.audio_store, now=app.state.clock())
+
+    async with app.state.sessionmaker() as session:
+        for model in (PracticeSet, PracticeAttempt, TopicProgress, LearnerWord):
+            left = await session.scalar(
+                select(func.count()).select_from(model).where(model.user_id == user_id)
+            )
+            assert left == 0, model.__tablename__

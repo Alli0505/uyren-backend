@@ -206,3 +206,8 @@ See `docs/answers-v1.md`.
 ## Library
 
 Our copy of tilmate grammar, vocabulary, listening and reading: `docs/library-v1.md`.
+
+## Practice (grammar, words, warm-up)
+
+See `docs/practice-v1.md`: exercise sets by grammar topic, results, the topic list, word reviews, and the
+`words`/`grammar` parts of `GET /v1/warmup` and `skills` in `GET /v1/progress`.

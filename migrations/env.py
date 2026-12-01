@@ -17,6 +17,7 @@ from app.modules.identity import models as _identity  # noqa: F401
 from app.modules.library import models as _library  # noqa: F401
 from app.modules.mission import runs as _runs  # noqa: F401
 from app.modules.placement import models as _placement  # noqa: F401
+from app.modules.practice import models as _practice  # noqa: F401
 from app.modules.profile import models as _profile  # noqa: F401
 from app.modules.reminders import models as _reminders  # noqa: F401
 from app.modules.review import models as _review  # noqa: F401

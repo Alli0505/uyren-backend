@@ -41,3 +41,9 @@ The learner's own recording of one turn (`audio/wav`). Owner only; `not_found` o
 
 Push reminders are built in docs/reminders-v1.md. Detours and the warm-up are built in docs/detours-v1.md;
 the placement call and the server-side level in docs/placement-v1.md.
+
+## Skills (added 1 Dec 2026)
+
+`skills.grammar` = `{level, mastered, total, earlier_mastered}` (the current level only; topics below it count
+in `earlier_mastered` once mastered through practice) and `skills.vocabulary` = `{seen, used, known}`. See
+`docs/practice-v1.md`.
