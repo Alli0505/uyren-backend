@@ -7,7 +7,7 @@ from sqlalchemy import select
 
 from app.core.deps import SessionDep
 from app.core.errors import AppError, envelope
-from app.modules.assessment.models import QUEUED, Assessment, Mistake
+from app.modules.assessment.models import DONE, QUEUED, Assessment, Mistake
 from app.modules.identity.deps import POLLING, CurrentUser
 from app.modules.mission.runs import MissionRun
 from app.modules.mission.script import PLACEMENT_TASK_ID
@@ -15,6 +15,7 @@ from app.modules.review.warmup import mistake_view
 
 router = APIRouter(prefix="/v1", tags=["assessment"])
 MISTAKES_PAGE = 100
+HISTORY_LIMIT = 20
 
 
 @router.get("/runs/{run_id}/report", dependencies=POLLING)
@@ -27,7 +28,28 @@ async def get_report(run_id: uuid.UUID, user: CurrentUser, session: SessionDep) 
     assessment = await session.scalar(select(Assessment).where(Assessment.run_id == run_id))
     if assessment is None:
         return envelope({"status": QUEUED, "report": None})
-    return envelope({"status": assessment.status, "report": assessment.report})
+    report = assessment.report
+    if assessment.status == DONE and isinstance(report, dict):
+        report = {**report, "history": await _history(session, run)}
+    return envelope({"status": assessment.status, "report": report})
+
+
+async def _history(session: SessionDep, run: MissionRun) -> list[float]:
+    """Totals of the learner's earlier graded answers to the same task, oldest first (tilmate's `history`)."""
+    rows = await session.scalars(
+        select(Assessment.report["total"].as_float())
+        .join(MissionRun, MissionRun.id == Assessment.run_id)
+        .where(
+            MissionRun.user_id == run.user_id,
+            MissionRun.tilmate_task_id == run.tilmate_task_id,
+            MissionRun.id != run.id,
+            MissionRun.finished_at < run.finished_at,
+            Assessment.status == DONE,
+        )
+        .order_by(MissionRun.finished_at.desc())
+        .limit(HISTORY_LIMIT)
+    )
+    return [total for total in reversed(rows.all()) if total is not None]
 
 
 @router.get("/mistakes")

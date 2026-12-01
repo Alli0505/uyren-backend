@@ -22,6 +22,30 @@ class Correction(BaseModel):
     better: str
     why_kk: str = ""
     why_ru: str = ""
+    # Where `original` is in that turn's text (UTF-16), as in tilmate's Writing report; None if not located.
+    start: int | None = None
+    end: int | None = None
+    kind: str = "grammar"  # grammar | vocabulary | other
+    topic_id: str | None = None  # a tilmate grammar topic to practise (GET /v1/grammar_items?topic_id=…)
+    topic_name_ru: str = ""
+    topic_name_kk: str = ""
+
+
+class Praise(BaseModel):
+    turn: int
+    start: int
+    end: int
+    original: str
+    comment_kk: str = ""
+    comment_ru: str = ""
+
+
+class Priority(BaseModel):
+    text_kk: str
+    text_ru: str
+    topic_id: str | None = None
+    topic_name_ru: str = ""
+    topic_name_kk: str = ""
 
 
 class PointResult(BaseModel):
@@ -53,6 +77,13 @@ class Report(BaseModel):
     praise_kk: str = ""
     praise_ru: str = ""
     practise_words: list[str] = Field(default_factory=list)
+    # Words the pronunciation scorer flagged: {"word", "accuracy" (0–100), "error"}.
+    pronunciation_words: list[dict] = Field(default_factory=list)
+    praise: list[Praise] = Field(default_factory=list)  # phrases that went well, located like corrections
+    priorities: list[Priority] = Field(default_factory=list)  # "next step": up to 3, with grammar topics
+    word_count: int | None = None
+    # Added when the report is read: totals of the learner's earlier graded answers to the same task.
+    history: list[float] = Field(default_factory=list)
 
 
 def total_for(areas: list[Area]) -> float | None:

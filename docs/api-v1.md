@@ -197,3 +197,12 @@ Topic = { "id": "S-A2-PL-07", "level", "theme", "theme_kk", "theme_ru", "title_e
 `reauth_required` (409) · `checkout_unavailable` (503) · `too_many_orders` (429) · `too_many_pending_orders` (429) ·
 `sms_unavailable` (503) · `invite_required` (403) · `invite_invalid` (403) · `signup_unavailable` (503) ·
 `unauthorized` (401, webhook) · `bad_request` (400, webhook) · `not_found` (404) · `http_error` (other 4xx) · `internal_error` (500)
+
+## Recorded answers
+
+Missions are one recorded answer since 30 Nov 2026: `GET /v1/missions/{ref}`, `PUT /v1/answers/{answer_id}?mission={ref}`.
+See `docs/answers-v1.md`.
+
+## Library
+
+Our copy of tilmate grammar, vocabulary, listening and reading: `docs/library-v1.md`.

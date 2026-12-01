@@ -1,3 +1,5 @@
+import asyncio
+
 from app.modules.assessment.ports import GradeInput, TurnInput
 from app.modules.assessment.stub import StubGrader
 from app.modules.mission.script import script_from_task
@@ -13,7 +15,7 @@ def turns(*specs):
 
 def grade(level, *specs):
     script = script_from_task(task("S-X", level=level))
-    return StubGrader().grade(GradeInput(script=script, turns=turns(*specs), pronunciation=None))
+    return asyncio.run(StubGrader().grade(GradeInput(script=script, turns=turns(*specs), pronunciation=None)))
 
 
 def scores(result):
@@ -72,8 +74,20 @@ def test_the_task_note_says_all_done_only_when_every_point_is_covered():
         for i in range(1, 6)
     ]
 
-    result = StubGrader().grade(GradeInput(script=script, turns=four_of_five, pronunciation=None))
+    result = asyncio.run(
+        StubGrader().grade(GradeInput(script=script, turns=four_of_five, pronunciation=None))
+    )
 
     task_area = next(a for a in result.areas if a.id == "task")
     assert task_area.score == 1.2
     assert not task_area.note_kk.startswith("Барлық") and not task_area.note_ru.startswith("Вы выполнили всё")
+
+
+def test_one_recorded_answer_estimates_points_from_its_english_length():
+    script = script_from_task(task("S-X", level="A1"))  # 3 points, 3 words each at A1
+    answer = [TurnInput(1, None, "Hello nice to meet you I would like tea", {"en": 1.0}, False, False, 9000)]
+
+    result = asyncio.run(StubGrader().grade(GradeInput(script=script, turns=answer, pronunciation=None)))
+
+    assert result.points_covered == ("p1", "p2", "p3")
+    assert next(a for a in result.areas if a.id == "task").score == 1.5

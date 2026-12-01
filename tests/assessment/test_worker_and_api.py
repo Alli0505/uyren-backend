@@ -25,7 +25,7 @@ def ctx_for(app, job_try=1, grader=None):
 class BrokenGrader:
     name = "broken"
 
-    def grade(self, data):
+    async def grade(self, data):
         raise RuntimeError("model down")
 
 
@@ -123,8 +123,8 @@ async def test_mistake_bank_lists_the_learners_own_mistakes(app, client, sender)
     class Correcting:
         name = "t"
 
-        def grade(self, data):
-            base = StubGrader().grade(data)
+        async def grade(self, data):
+            base = await StubGrader().grade(data)
             fix = Correction(turn=1, original="I want", better="I'd like", why_kk="к", why_ru="р")
             return GradeOutput("t", base.areas, [fix], "", "", [])
 

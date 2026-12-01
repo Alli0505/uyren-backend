@@ -27,7 +27,7 @@ class ScriptedGrader:
         self.scores = {**STRONG, **(scores or {})}
         self.corrections = corrections
 
-    def grade(self, data) -> GradeOutput:
+    async def grade(self, data) -> GradeOutput:
         areas = [Area(id=k, score=v) for k, v in self.scores.items()]
         areas.append(Area(id="pronunciation", score=None, not_scored=True))
         fixes = [

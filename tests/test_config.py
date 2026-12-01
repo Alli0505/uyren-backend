@@ -72,13 +72,17 @@ def test_prod_warns_at_startup_when_sandbox_purchases_grant_plus(caplog):
     from app.main import create_app
     from tests.conftest import FakeSender
 
+    def billing_warnings() -> list[logging.LogRecord]:
+        # Other startup warnings (e.g. no ffmpeg on the machine) are not this test's business.
+        return [r for r in caplog.records if r.name == "uyren.billing"]
+
     with caplog.at_level(logging.WARNING, logger="uyren.billing"):
         create_app(Settings(**PROD, revenuecat_accept_sandbox=True), sender=FakeSender())
-        quiet = len(caplog.records)
+        quiet = billing_warnings()
         create_app(Settings(**PROD), sender=FakeSender())
 
-    assert quiet == 1 and "UYREN_REVENUECAT_ACCEPT_SANDBOX" in caplog.records[0].getMessage()
-    assert len(caplog.records) == 1
+    assert len(quiet) == 1 and "UYREN_REVENUECAT_ACCEPT_SANDBOX" in quiet[0].getMessage()
+    assert len(billing_warnings()) == 1
 
 
 def test_the_deploy_files_carry_the_hardening_flags():

@@ -1,5 +1,8 @@
 # Mission WebSocket v1 — voice turn spike
 
+> Since 30 Nov 2026 missions are one recorded answer (`docs/answers-v1.md`). This socket stays only for the
+> level check (`placement`) until that moves to recordings too.
+
 `GET ws://localhost:8100/v1/missions/ws` (dev). One socket per mission run. Text frames are JSON;
 binary frames are audio. The access token is sent in the first message, never in the URL.
 

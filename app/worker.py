@@ -19,6 +19,7 @@ from app.core.db import make_engine, make_sessionmaker
 from app.core.logs import quiet_http_logs
 from app.modules.account.purge import purge_user
 from app.modules.assessment import models as _assessment_models  # noqa: F401  (register tables)
+from app.modules.assessment.claude import build_grader
 from app.modules.assessment.models import QUEUED, RUNNING, Assessment
 from app.modules.assessment.pipeline import (
     assess_run,
@@ -30,8 +31,11 @@ from app.modules.assessment.queue import ArqGradingQueue
 from app.modules.assessment.stub import StubGrader
 from app.modules.consent import models as _consent_models  # noqa: F401
 from app.modules.content import models as _content_models  # noqa: F401
+from app.modules.content.client import TilmateClient
 from app.modules.curriculum import models as _curriculum_models  # noqa: F401
 from app.modules.identity.models import User
+from app.modules.library import models as _library_models  # noqa: F401  (register tables)
+from app.modules.library.sync import sync_library
 from app.modules.mission.runs import AccountClosed, MissionRun
 from app.modules.mission.script import PLACEMENT_TASK_ID
 from app.modules.placement.models import LearnerLevel
@@ -41,18 +45,20 @@ from app.modules.reminders.factory import build_push_senders
 from app.modules.reminders.job import JOB_TIMEOUT_S as REMINDERS_TIMEOUT_S
 from app.modules.reminders.job import send_reminders
 from app.modules.speech.audio_store import LocalAudioStore
+from app.modules.speech.factory import build_scorer, build_transcriber
 
 logger = logging.getLogger("uyren.worker")
 quiet_http_logs()  # at import: arq configures logging before startup runs
 MAX_TRIES = 4
 BACKOFF_S = (5, 30, 120)
-JOB_TIMEOUT_S = 120
+JOB_TIMEOUT_S = 600  # a sent answer is transcribed and graded by vendors inside the job (docs/answers-v1.md)
 # The sweeper re-queues rows that are stuck: never enqueued (Redis was down) or a job that timed out / died.
 STUCK_QUEUED_AFTER = timedelta(minutes=2)
 PLACEMENT_RESCORE_WITHIN = timedelta(days=1)
 STUCK_RUNNING_AFTER = timedelta(seconds=JOB_TIMEOUT_S + 60)
 SWEEP_BATCH = 100
 PURGE_RETRY_BUCKET_S = 600
+LIBRARY_SYNC_TIMEOUT_S = 1800
 
 
 async def grade_run(ctx: dict[str, Any], run_id: str) -> str:
@@ -68,7 +74,13 @@ async def _grade(ctx: dict[str, Any], run_id: str) -> str:
     try:
         async with sessionmaker() as session:
             report = await assess_run(
-                session, uuid.UUID(run_id), ctx["grader"], ctx["scorer"], ctx["audio"], clock()
+                session,
+                uuid.UUID(run_id),
+                ctx["grader"],
+                ctx["scorer"],
+                ctx["audio"],
+                clock(),
+                transcriber=ctx.get("transcriber"),
             )
         return report.status if report is not None else "skipped"
     except AccountClosed:
@@ -206,6 +218,24 @@ async def _requeue_purges(ctx: dict[str, Any], session: Any, now: datetime) -> i
     return queued
 
 
+def _grader(settings: Any) -> Any:
+    grader = build_grader(settings)
+    if settings.env == "prod" and isinstance(grader, StubGrader):
+        logger.warning("UYREN_ANTHROPIC_API_KEY is not set: reports come from the stub grader (provisional)")
+    return grader
+
+
+async def sync_library_job(ctx: dict[str, Any]) -> list[str]:
+    """Nightly: copy tilmate's practice content if it changed (grammar and vocabulary weekly)."""
+    client = TilmateClient.create(get_settings().tilmate_url, timeout_s=60)
+    try:
+        async with ctx["sessionmaker"]() as session:
+            results = await sync_library(session, client, ctx["clock"]())
+    finally:
+        await client.aclose()
+    return [f"{r.source}:{r.version}:{r.written}w/{r.retired}r" for r in results if r.changed]
+
+
 async def startup(ctx: dict[str, Any]) -> None:
     settings = get_settings()
     quiet_http_logs()
@@ -213,11 +243,14 @@ async def startup(ctx: dict[str, Any]) -> None:
         settings.database_url, pool_size=settings.db_pool_size, max_overflow=settings.db_max_overflow
     )
     push_client = httpx.AsyncClient(http2=True)  # APNs requires HTTP/2
+    vendor_client = httpx.AsyncClient(timeout=httpx.Timeout(30.0, connect=10.0))
     ctx.update(
+        vendor_client=vendor_client,
+        transcriber=build_transcriber(settings, vendor_client),
         engine=engine,
         sessionmaker=make_sessionmaker(engine),
-        grader=StubGrader(),
-        scorer=None,
+        grader=_grader(settings),
+        scorer=build_scorer(settings, vendor_client),
         audio=LocalAudioStore(Path(settings.audio_dir)),
         clock=system_clock,
         queue=ArqGradingQueue(settings.redis_url),
@@ -230,6 +263,7 @@ async def shutdown(ctx: dict[str, Any]) -> None:
     await ctx["engine"].dispose()
     await ctx["queue"].aclose()
     await ctx["push_client"].aclose()
+    await ctx["vendor_client"].aclose()
 
 
 class WorkerSettings:
@@ -237,6 +271,8 @@ class WorkerSettings:
     cron_jobs = [
         cron(sweep_stuck, second=0),  # every minute
         cron(send_reminders, minute=0, second=0, timeout=REMINDERS_TIMEOUT_S),  # the top of every hour
+        # 21:30 UTC = 02:30 in Almaty, when nobody is learning; grammar alone is ~60 pages of 500 rows.
+        cron(sync_library_job, hour=21, minute=30, second=0, timeout=LIBRARY_SYNC_TIMEOUT_S),
     ]
     on_startup = startup
     on_shutdown = shutdown

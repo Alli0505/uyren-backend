@@ -55,13 +55,21 @@ def _area(area_id: str, ratio: float, tier: int | None = None) -> Area:
     return Area(id=area_id, score=score, note_kk=note_kk, note_ru=note_ru)
 
 
+def _estimated_points(data: GradeInput) -> int:
+    """One recorded answer has no turn per point: without a model, a level-length stretch of English per point
+    is the honest guess."""
+    words = sum(len(_words(t.text)) for t in data.turns if t.english)
+    return min(len(data.script.points), words // max(data.script.min_words, 1))
+
+
 class StubGrader:
     name = "stub-v1"
 
-    def grade(self, data: GradeInput) -> GradeOutput:
+    async def grade(self, data: GradeInput) -> GradeOutput:
         level = data.script.level
         points = len(data.script.points) or 1
-        covered = len({t.point_id for t in data.turns if t.covered})
+        recorded = all(t.point_id is None for t in data.turns)
+        covered = _estimated_points(data) if recorded else len({t.point_id for t in data.turns if t.covered})
         english = [t for t in data.turns if t.english]
         words = [w for t in english for w in _words(t.text)]
         seconds = sum(t.duration_ms for t in english) / 1000
@@ -84,4 +92,5 @@ class StubGrader:
             praise_kk="Жарайсыз! Миссияны аяқтадыңыз.",
             praise_ru="Отлично! Вы прошли миссию.",
             practise_words=[],
+            points_covered=tuple(p.id for p in data.script.points[:covered]) if recorded else None,
         )

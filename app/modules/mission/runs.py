@@ -62,6 +62,8 @@ class MissionTurn(Base):
     rescue: Mapped[bool] = mapped_column(Boolean)
     covered: Mapped[bool] = mapped_column(Boolean)
     audio_key: Mapped[str | None] = mapped_column(String(200))
+    # A recorded answer (docs/answers-v1.md) is stored before it is transcribed; the grading job fills `text`.
+    needs_transcript: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
     duration_ms: Mapped[int] = mapped_column(Integer)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 

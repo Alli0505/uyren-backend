@@ -1,6 +1,7 @@
 """Read-only client for the tilmate speaking API (PostgREST at api.tilmate.kz/v1)."""
 
 import logging
+from collections.abc import AsyncIterator
 from typing import Any
 
 import httpx
@@ -60,6 +61,28 @@ class TilmateClient:
         if len(valid) != len(rows):
             logger.warning("Skipped %d malformed speaking tasks", len(rows) - len(valid))
         return valid
+
+    async def content_version(self) -> str:
+        """tilmate's Listening/Reading version (`/version`)."""
+        rows = await self._get("/version", {})
+        try:
+            return str(rows[0]["content_version"])
+        except (IndexError, KeyError, TypeError) as exc:
+            raise ContentUnavailable("version answer has no content_version") from exc
+
+    async def pages(
+        self, path: str, order: str, page_size: int = PAGE_SIZE
+    ) -> AsyncIterator[list[dict[str, Any]]]:
+        """Every row of a view, one page at a time (tilmate returns at most 1000 rows per request)."""
+        offset = 0
+        while True:
+            params = {"order": order, "limit": str(page_size), "offset": str(offset)}
+            page = [row for row in await self._get(path, params) if isinstance(row, dict)]
+            if page:
+                yield page
+            if len(page) < page_size:
+                return
+            offset += page_size
 
     async def _get(self, path: str, params: dict[str, str]) -> list[Any]:
         try:

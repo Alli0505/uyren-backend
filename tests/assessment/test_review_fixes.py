@@ -14,8 +14,8 @@ from tests.assessment.helpers import GOOD, finished_run, signed_in
 class Correcting:
     name = "t"
 
-    def grade(self, data):
-        base = StubGrader().grade(data)
+    async def grade(self, data):
+        base = await StubGrader().grade(data)
         return GradeOutput("t", base.areas, [Correction(turn=1, original="a", better="b")], "", "", [])
 
 

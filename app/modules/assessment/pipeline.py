@@ -1,6 +1,7 @@
 """Grades one finished run: collect turns, safety stop, pronunciation, grade, store report and mistakes."""
 
 import logging
+import re
 import uuid
 from collections import defaultdict
 from datetime import datetime, timedelta
@@ -31,13 +32,66 @@ from app.modules.assessment.report import (
 )
 from app.modules.assessment.safety import contains_profanity
 from app.modules.content.models import TilmateTask
+from app.modules.library.repository import grammar_topics_upto
 from app.modules.mission.runs import MissionRun, MissionTurn, lock_live_run_owner
 from app.modules.mission.script import PLACEMENT_TASK_ID, MissionScript, script_from_task
 from app.modules.review.detours import after_report
 from app.modules.speech.audio_store import AudioStore
+from app.modules.speech.ports import Transcriber, TranscriptionFailed
 
 logger = logging.getLogger("uyren.assessment")
+_WORD = re.compile(r"[^\W\d_]+(?:['’][^\W\d_]+)*")
 FIRST_REVIEW_AFTER = timedelta(days=1)
+RESCUE_BELOW_ENGLISH_SHARE = 0.5
+MAX_PRONUNCIATION_WORDS = 10
+# Kazakh and Russian notes are drafts for native-speaker review (same tone rules as the other areas).
+PRONUNCIATION_NOTES = (
+    (1.2, "Айтылымыңыз анық, тыңдауға жеңіл.", "Произношение чёткое, вас легко понимать."),
+    (0.7, "Жақсы. Белгіленген сөздерді тағы айтып көріңіз.", "Хорошо. Повторите отмеченные слова ещё раз."),
+    (
+        0.0,
+        "Белгіленген сөздерді баяу, анық айтып көріңіз.",
+        "Попробуйте медленно и чётко сказать отмеченные слова.",
+    ),
+)
+
+
+def pronunciation_area(score: float) -> Area:
+    score = round(min(max(score, 0.0), AREA_MAX), 1)
+    _, note_kk, note_ru = next(n for n in PRONUNCIATION_NOTES if score >= n[0])
+    return Area(id="pronunciation", score=score, max=AREA_MAX, note_kk=note_kk, note_ru=note_ru)
+
+
+def task_context(script: MissionScript) -> str:
+    """The task's own wording, so the transcriber spells its names and words as the card does."""
+    parts = [script.title, script.card.situation, *script.card.lines, *(p.goal for p in script.points)]
+    return "\n".join(part for part in parts if part)
+
+
+async def _transcribe_pending(
+    session: AsyncSession,
+    run_id: uuid.UUID,
+    turns: list[MissionTurn],
+    script: MissionScript,
+    transcriber: Transcriber | None,
+    audio: AudioStore,
+) -> None:
+    """Sent answers are stored untranscribed (docs/answers-v1.md); a failure raises and the job is retried."""
+    pending = [t for t in turns if t.needs_transcript]
+    if not pending:
+        return
+    if transcriber is None:
+        raise TranscriptionFailed("no transcriber configured")
+    for turn in pending:
+        if not turn.audio_key:
+            raise TranscriptionFailed(f"turn {turn.index} of run {run_id} has no recording")
+        heard = await transcriber.transcribe(await audio.read(turn.audio_key), task_context(script))
+        await lock_live_run_owner(session, run_id)  # a deleted learner gets nothing written
+        turn.text = heard.text
+        turn.languages = heard.languages
+        turn.rescue = bool(heard.text) and heard.english_share < RESCUE_BELOW_ENGLISH_SHARE
+        turn.needs_transcript = False
+        await session.commit()
 
 
 async def _is_placement(session: AsyncSession, run_id: uuid.UUID) -> bool:
@@ -114,6 +168,11 @@ def _base_report(status: str, grader: str, script: MissionScript, turns: list[Mi
     )
 
 
+def _with_points(report: Report, script: MissionScript, covered: tuple[str, ...]) -> Report:
+    points = [PointResult(id=p.id, goal=p.goal, covered=p.id in covered) for p in script.points]
+    return report.model_copy(update={"points": points})
+
+
 async def _store(session: AsyncSession, run_id: uuid.UUID, report: Report, now: datetime) -> None:
     """Every result is written here, under the learner's row lock: a deleted learner's run gets nothing."""
     await lock_live_run_owner(session, run_id)
@@ -159,13 +218,14 @@ async def assess_run(
     scorer: PronunciationScorer | None,
     audio: AudioStore,
     now: datetime,
+    transcriber: Transcriber | None = None,
 ) -> Report | None:
     """Grades the run once, then updates the learner's detours (also when the report already existed,
     in case the worker stopped between the two). A level check is never graded: None."""
     if await _is_placement(session, run_id):
         await _drop_assessment(session, run_id)
         return None
-    report = await _assess(session, run_id, grader, scorer, audio, now)
+    report = await _assess(session, run_id, grader, scorer, audio, now, transcriber)
     await after_report(session, run_id, report, now)
     return report
 
@@ -177,6 +237,7 @@ async def _assess(
     scorer: PronunciationScorer | None,
     audio: AudioStore,
     now: datetime,
+    transcriber: Transcriber | None = None,
 ) -> Report:
     finished = await _finished_report(session, run_id)
     if finished is not None:
@@ -184,6 +245,7 @@ async def _assess(
     await _refuse_closed_account(session, run_id)
     await _begin(session, run_id, now)
     run, turns, script = await _load(session, run_id)
+    await _transcribe_pending(session, run_id, turns, script, transcriber, audio)
     if not turns:  # every turn write failed: never score a learner on nothing
         logger.warning("Run %s has no stored turns; giving a partial report", run_id)
         report = _base_report(PARTIAL, "none", script, turns)
@@ -209,15 +271,22 @@ async def _assess(
         ]
         pronunciation = await scorer.score(clips, script.level) if clips else None
 
-    graded = grader.grade(GradeInput(script=script, turns=inputs, pronunciation=pronunciation))
+    topics = await grammar_topics_upto(session, script.level)
+    graded = await grader.grade(
+        GradeInput(script=script, turns=inputs, pronunciation=pronunciation, grammar_topics=topics)
+    )
     areas = [
-        Area(id="pronunciation", score=round(min(max(pronunciation.score, 0.0), AREA_MAX), 1), max=AREA_MAX)
+        pronunciation_area(pronunciation.score)
         if a.id == "pronunciation" and pronunciation is not None
         else a
         for a in graded.areas
     ]
     total = total_for(areas)
-    report = _base_report(DONE, graded.grader, script, turns).model_copy(
+    base = _base_report(DONE, graded.grader, script, turns)
+    if graded.points_covered is not None:
+        base = _with_points(base, script, graded.points_covered)
+        run.points_covered = [p.id for p in script.points if p.id in graded.points_covered]
+    report = base.model_copy(
         update={
             "provisional": graded.provisional,
             "areas": areas,
@@ -227,6 +296,10 @@ async def _assess(
             "praise_kk": graded.praise_kk,
             "praise_ru": graded.praise_ru,
             "practise_words": graded.practise_words,
+            "praise": graded.praise,
+            "priorities": graded.priorities,
+            "word_count": sum(len(_WORD.findall(t.text)) for t in turns),
+            "pronunciation_words": pronunciation.words[:MAX_PRONUNCIATION_WORDS] if pronunciation else [],
         }
     )
     await session.execute(
@@ -241,6 +314,7 @@ async def _assess(
             better=c.better,
             why_kk=c.why_kk,
             why_ru=c.why_ru,
+            topic_id=c.topic_id,
             created_at=now,
             next_review_at=now + FIRST_REVIEW_AFTER,
         )

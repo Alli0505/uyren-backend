@@ -4,6 +4,7 @@ uv run python -m scripts.content sync                  # mirror tilmate tasks if
 uv run python -m scripts.content draft "A1-C1 v1"      # build a draft curriculum from the mirror
 uv run python -m scripts.content publish <version id>  # make a draft the live curriculum
 uv run python -m scripts.content show                  # list versions and unit counts per level
+uv run python -m scripts.content library [source|--force] # copy grammar/vocab/listening/reading if changed
 """
 
 import asyncio
@@ -19,6 +20,8 @@ from app.modules.content.client import ContentUnavailable, TilmateClient
 from app.modules.content.sync import SyncRefused, sync_speaking
 from app.modules.curriculum.models import CurriculumVersion, Mission, Unit
 from app.modules.curriculum.service import create_draft_from_mirror, publish
+from app.modules.library.sources import SOURCES
+from app.modules.library.sync import LibrarySyncRefused, sync_library, sync_source
 from app.modules.mission import runs as _runs  # noqa: F401  (register tables)
 
 
@@ -41,6 +44,16 @@ async def main(command: str, arg: str | None) -> None:
                 finally:
                     await client.aclose()
                 print(result)
+            elif command == "library":
+                client = TilmateClient.create(settings.tilmate_url, timeout_s=60)
+                try:
+                    if arg in SOURCES:
+                        print(await sync_source(session, client, arg, now=system_clock(), force=True))
+                    else:
+                        for result in await sync_library(session, client, system_clock(), arg == "--force"):
+                            print(result)
+                finally:
+                    await client.aclose()
             elif command == "draft":
                 version = await create_draft_from_mirror(session, label=arg or "draft", now=system_clock())
                 print(f"draft version {version.id} ({version.label})")
@@ -73,5 +86,5 @@ if __name__ == "__main__":
         asyncio.run(
             main(sys.argv[1] if len(sys.argv) > 1 else "", sys.argv[2] if len(sys.argv) > 2 else None)
         )
-    except (AppError, SyncRefused, ContentUnavailable) as exc:
+    except (AppError, SyncRefused, LibrarySyncRefused, ContentUnavailable) as exc:
         sys.exit(f"refused: {getattr(exc, 'message', exc)}")

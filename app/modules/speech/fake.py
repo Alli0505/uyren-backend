@@ -41,3 +41,15 @@ class FakeStt:
 
     async def open(self, on_partial: Callable[[str], None]) -> SttStream:
         return FakeSttStream(self.latency_s, on_partial)
+
+
+class FakeTranscriber:
+    """Hears every sent answer as the same English sentence (load tests, local runs, tests)."""
+
+    def __init__(self, text: str = FAKE_ANSWER) -> None:
+        self.text = text
+        self.calls: list[str] = []
+
+    async def transcribe(self, wav: bytes, context: str = "") -> Transcript:
+        self.calls.append(context)
+        return Transcript(self.text, {"en": 1.0}) if self.text else Transcript("", {})

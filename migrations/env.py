@@ -14,6 +14,7 @@ from app.modules.consent import models as _consent  # noqa: F401
 from app.modules.content import models as _content  # noqa: F401
 from app.modules.curriculum import models as _curriculum  # noqa: F401
 from app.modules.identity import models as _identity  # noqa: F401
+from app.modules.library import models as _library  # noqa: F401
 from app.modules.mission import runs as _runs  # noqa: F401
 from app.modules.placement import models as _placement  # noqa: F401
 from app.modules.profile import models as _profile  # noqa: F401

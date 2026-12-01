@@ -3,7 +3,8 @@
 from dataclasses import dataclass, field
 from typing import Protocol
 
-from app.modules.assessment.report import Area, Correction
+from app.modules.assessment.report import Area, Correction, Praise, Priority
+from app.modules.library.repository import GrammarTopic
 from app.modules.mission.script import MissionScript
 
 
@@ -33,6 +34,8 @@ class GradeInput:
     script: MissionScript
     turns: list[TurnInput]
     pronunciation: PronunciationResult | None
+    # Grammar topics at or below the task's level that corrections may point to (from the library copy).
+    grammar_topics: list[GrammarTopic] = field(default_factory=list)
 
 
 @dataclass(frozen=True)
@@ -44,10 +47,14 @@ class GradeOutput:
     praise_ru: str
     practise_words: list[str]
     provisional: bool = True
+    # Point ids the answer covered, when the grader judges it (one recorded answer); None = from the turns.
+    points_covered: tuple[str, ...] | None = None
+    praise: list[Praise] = field(default_factory=list)
+    priorities: list[Priority] = field(default_factory=list)
 
 
 class Grader(Protocol):
-    def grade(self, data: GradeInput) -> GradeOutput: ...
+    async def grade(self, data: GradeInput) -> GradeOutput: ...
 
 
 class PronunciationScorer(Protocol):

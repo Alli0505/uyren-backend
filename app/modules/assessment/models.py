@@ -49,6 +49,8 @@ class Mistake(Base):
     better: Mapped[str] = mapped_column(Text)
     why_kk: Mapped[str] = mapped_column(Text, default="")
     why_ru: Mapped[str] = mapped_column(Text, default="")
+    # The tilmate grammar topic to practise for this fix (docs/answers-v1.md), when the grader named one.
+    topic_id: Mapped[str | None] = mapped_column(String(24))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     next_review_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     # Warm-up review: 0 = new … 3 = last step; mastered fixes are never due again.
