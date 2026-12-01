@@ -96,7 +96,11 @@ def mission_view(script: MissionScript) -> dict:
 async def get_mission(ref: str, request: Request, user: CurrentUser, session: SessionDep) -> dict:
     script = await _script(session, request, ref[:MAX_REF_LENGTH])
     view = mission_view(script)
-    view["get_ready"] = await get_ready_view(session, script, user.id)
+    try:
+        view["get_ready"] = await get_ready_view(session, script, user.id)
+    except Exception:  # noqa: BLE001  Get ready is never a gate: the card still opens without it.
+        logger.exception("get_ready failed for %s", script.task_id)
+        view["get_ready"] = None
     return envelope(view)
 
 

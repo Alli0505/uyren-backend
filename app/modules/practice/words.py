@@ -25,15 +25,25 @@ FIRST_WORD_REVIEW = timedelta(days=1)
 WARMUP_WORDS = 5
 CHOICES = 4
 _TOKEN = re.compile(r"[a-z']+")
-_SUFFIXES = ("ing", "ed", "es", "s")
+_SIBILANT_ES = ("ses", "xes", "zes", "ches", "shes")  # boxes, dishes: -es; places, plates: only -s
 MIN_STEM = 3
 
 
-def _stem(token: str) -> str:
-    for suffix in _SUFFIXES:
+def _strip_suffix(token: str) -> str:
+    for suffix in ("ing", "ed"):
         if token.endswith(suffix) and len(token) - len(suffix) >= MIN_STEM:
             return token[: -len(suffix)]
+    if token.endswith(_SIBILANT_ES) and len(token) - 2 >= MIN_STEM:
+        return token[:-2]
+    if token.endswith("s") and not token.endswith("ss") and len(token) - 1 >= MIN_STEM:
+        return token[:-1]
     return token
+
+
+def _stem(token: str) -> str:
+    """A word and its -s/-es/-ed/-ing forms share one stem: places, placing → plac; glasses → glass."""
+    stem = _strip_suffix(token)
+    return stem[:-1] if stem.endswith("e") and len(stem) - 1 >= MIN_STEM else stem
 
 
 def stems(text: str) -> list[str]:

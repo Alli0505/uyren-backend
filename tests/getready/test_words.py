@@ -161,3 +161,30 @@ async def test_one_word_shows_once_whatever_its_form_or_sense(app, client, sende
     )
     picked = [w.english.lower() for w in await _pick(app, user_id)]
     assert sorted(picked) == ["alpha", "friend", "light"] or sorted(picked) == ["alpha", "friends", "light"]
+
+
+def test_word_forms_share_a_stem():
+    from app.modules.practice.words import stems
+
+    pairs = [
+        ("PLACES,", "place"),
+        ("plates", "plate"),
+        ("timetables", "timetable"),
+        ("dancing", "dance"),
+        ("glasses", "glass"),
+        ("boxes", "box"),
+        ("buses", "bus"),
+        ("dishes", "dish"),
+        ("drinks", "drink"),
+        ("ordering", "order"),
+    ]
+    for card, word in pairs:
+        assert stems(card) == stems(word), (card, word)
+    assert stems("glass") == ["glass"] and stems("bus") == ["bus"]
+
+
+async def test_card_plural_of_an_e_word_comes_first(app, client, sender):
+    user_id, _ = await learner_at(app, client, sender)
+    await seed_words(app, [core("c1", "alpha"), word_row("pl", "place")])
+    t = _task(points_en=["name two places"])
+    assert [w.id for w in await _pick(app, user_id, t)][0] == "pl"

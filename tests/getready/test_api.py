@@ -124,3 +124,16 @@ async def test_view_words_match_the_picker(app, client, sender):
     async with app.state.sessionmaker() as session:
         expected = await pick_words(session, await session.get(TilmateTask, TASK), user_id)
     assert [w["id"] for w in data["get_ready"]["words"]] == [w.id for w in expected]
+
+
+async def test_a_broken_get_ready_never_blocks_the_mission(app, client, sender, monkeypatch):
+    _, headers = await learner(app, client, sender)
+
+    async def broken(*_args, **_kwargs):
+        raise ValueError("bad payload")
+
+    monkeypatch.setattr("app.modules.getready.service.pick_words", broken)
+    response = await client.get(f"/v1/missions/{TASK}", headers=headers)
+    assert response.status_code == 200
+    data = response.json()["data"]
+    assert data["get_ready"] is None and data["points"]
