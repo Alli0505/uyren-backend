@@ -145,3 +145,19 @@ async def test_another_learners_known_words_do_not_count(app, client, sender):
     other = uuid.uuid4()
     assert [w.id for w in await _pick(app, other)] == ["c1"]
     assert [w.id for w in await _pick(app, user_id)] == ["c1"]
+
+
+async def test_one_word_shows_once_whatever_its_form_or_sense(app, client, sender):
+    user_id, _ = await learner_at(app, client, sender)
+    await seed_words(
+        app,
+        [
+            core("f1", "friends"),
+            core("f2", "friend"),
+            core("l1", "light", sense_note="not heavy"),
+            core("l2", "Light", sense_note="lamp"),
+            core("c1", "alpha"),
+        ],
+    )
+    picked = [w.english.lower() for w in await _pick(app, user_id)]
+    assert sorted(picked) == ["alpha", "friend", "light"] or sorted(picked) == ["alpha", "friends", "light"]

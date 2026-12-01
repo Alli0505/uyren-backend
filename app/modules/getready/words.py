@@ -98,11 +98,15 @@ async def pick_words(session: AsyncSession, task: TilmateTask, user_id: uuid.UUI
     index = LEVELS.index(task.level)
     picked: list[ReadyWord] = []
     seen: set[str] = set()
+    # One English word once: "friend"/"friends", or a word with several senses ("light" has seven).
+    shown: set[str] = set()
     for level in LEVELS[max(index - 1, 0) : index + 1][::-1]:
         for item in _ordered(await _theme_words(session, task.theme, level), card, task.id):
-            if item.id in known or item.id in seen:
+            form = " ".join(stems(str(item.payload.get("english") or "")))
+            if item.id in known or item.id in seen or form in shown:
                 continue
             seen.add(item.id)
+            shown.add(form)
             picked.append(_ready_word(item))
             if len(picked) == MAX_WORDS:
                 return picked
