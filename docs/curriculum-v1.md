@@ -17,14 +17,19 @@ tilmate owns the speaking tasks; Uyren owns how they are grouped, ordered and vo
 
 - `curriculum_versions` (draft → published). Runs record the version they started on.
 - `units`: level, order, theme, title kk/ru, can-do kk/ru.
-- `missions`: unit, order, kind (`task` | `checkpoint` | `listening` | `reading`), and either `tilmate_task_id`
-  (speaking) or `library_source` + `library_id` (a tilmate clip or text, `docs/listening-reading-v1.md`); a check
-  constraint keeps the two apart.
+- `missions`: unit, order, kind (`task` | `checkpoint` | `listening` | `reading` | `writing`), and exactly one
+  of `tilmate_task_id` (speaking), `library_source` + `library_id` (a tilmate clip or text,
+  `docs/listening-reading-v1.md`) or `writing_task_id` (a tilmate writing task, `docs/writing-v1.md`); a check
+  constraint keeps them apart.
 - Draft builder (deterministic, re-runnable): per level, every theme with ≥ 5 tasks becomes a unit,
   smaller themes merge into "Аралас тақырыптар / Разные темы"; inside a unit, missions follow the
   tilmate type order (easier types first), at most 8; the last one is the unit's checkpoint. Then every unit gets
   one listening mission (3rd) and one reading mission (6th, or just before the checkpoint): the unused clip and
-  text of that level whose words best match the unit's theme words.
+  text of that level whose words best match the unit's theme words. Last, every unit gets one writing mission just
+  before its checkpoint, chosen the same way among the level's writing tasks.
+- Writing tasks are mirrored like speaking tasks (`writing_tasks`, `writing_reference`; `scripts.content writing`),
+  synced when `writing_version` changes. Until tilmate's server is reachable, dev loads a fixture
+  (`scripts.content writing --fixture`), which is refused when `UYREN_TILMATE_PUBLISHED_ONLY=true`.
   The admin web (later) edits a draft before publishing.
 
 ## Mission from a task

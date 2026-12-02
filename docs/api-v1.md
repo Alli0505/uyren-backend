@@ -108,6 +108,10 @@ Path = {
 - `next` is null when nothing can be started next (everything is done, or the rest is locked).
 - Start a mission by sending its `id` as `start.mission` on the mission socket (`docs/mission-ws-v1.md`).
 - Rules (unlocking, progress across versions): `docs/curriculum-v1.md`. Real example: `docs/examples-path-a1.json`.
+- Header `X-Uyren-Kinds: writing` (a comma-separated list): the app can open writing missions. Without it they are
+  left out of the path entirely, so an older build never meets them. A writing mission carries
+  `"kind": "writing"`, `"task_id": null`, `writing_task_id`, `title_en`, `type_name_kk/ru` («Жазу»/«Письмо»),
+  `text_type_kk/ru`, `words_min`, `words_max` and `best_total` (null until graded); see `docs/writing-v1.md`.
 
 ## Reports and mistakes (assessment module)
 
@@ -211,6 +215,28 @@ questions, right answers and Russian explanations; `404 item_not_found` for unkn
 `POST /v1/comprehension/{source}/{item_id}/results` (`{"answers": [{"q_no", "answer"}], "mission_id"?}` →
 `{"correct", "total"}`; every question answered or `422 answers_incomplete`; shares the practice write limit; never
 counts a mission).
+
+## Writing
+
+`docs/writing-v1.md`.
+
+| Method | Path | Body | Success `data` |
+|---|---|---|---|
+| GET | `/v1/writing/{task_id}` | — | `{task, model \| null, attempts, last_text}` |
+| POST | `/v1/writing/{task_id}/attempts` | `{attempt_id, text, lang, pasted_chars?, mission_id?}` | `{attempt_id, status, word_count?}` |
+| GET | `/v1/writing/attempts/{attempt_id}` | — | `{attempt_id, task_id, status, report \| null}` |
+
+- `task`: tilmate's card fields (`prompt_en`, `points_en`, `reader`, `register`, `conventions_en`, `words_min`,
+  `words_max`, `summary_kk/ru`, `phrases`, `type_kk/ru`); `model` (`text_en`, `notes_kk/ru`) only after the learner's
+  first graded text on the task; `attempts` newest first (≤ 20).
+- POST: `attempt_id` is made by the phone (a resend returns the stored attempt and never counts twice); `text` ≤
+  4 000 characters and ≤ 3 × `words_max` words (`422 text_too_long`); `lang` `kk` | `ru` is the report language.
+  `200` with `too_short` | `not_english` | `copied` | `unsafe` when the checks before grading stop it (never
+  counted); else `202 queued`, counted as the day's mission (`402 quota_exceeded`) or one of Plus's 10 daily texts
+  (`429 writing_limit`). `409 attempt_conflict` for an id used on another task or by another learner.
+- Report: tilmate's format (guide §4.4) plus `grader`, `provisional`, and `history` (earlier graded totals on the
+  task, oldest first). Statuses: `queued`, `grading`, `graded`, `off_topic`, `unsafe`, `failed` (the grader gave up;
+  the day's mission is given back).
 
 ## Library
 

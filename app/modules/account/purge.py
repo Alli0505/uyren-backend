@@ -26,6 +26,7 @@ from app.modules.profile.models import LearnerProfile
 from app.modules.reminders.models import PushDevice, ReminderSent, ReminderSetting
 from app.modules.review.models import Detour
 from app.modules.speech.audio_store import AudioStore
+from app.modules.writing.models import WritingAttempt
 
 logger = logging.getLogger("uyren.account")
 
@@ -45,6 +46,7 @@ async def purge_user(session: AsyncSession, user_id: uuid.UUID, audio: AudioStor
     await session.execute(delete(TopicProgress).where(TopicProgress.user_id == user_id))
     await session.execute(delete(LearnerWord).where(LearnerWord.user_id == user_id))
     await session.execute(delete(ComprehensionRun).where(ComprehensionRun.user_id == user_id))
+    await session.execute(delete(WritingAttempt).where(WritingAttempt.user_id == user_id))
     await session.execute(delete(Feedback).where(Feedback.user_id == user_id))
     await session.execute(delete(InviteUse).where(InviteUse.user_id == user_id))
     await session.execute(delete(Detour).where(Detour.user_id == user_id))

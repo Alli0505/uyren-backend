@@ -19,6 +19,7 @@ from app.modules.mission.runs import MissionRun, MissionTurn
 from app.modules.mission.script import PLACEMENT_TASK_ID
 from app.modules.practice.skills import skills
 from app.modules.progress.days import Streak, local_day, streaks, week
+from app.modules.writing.models import GRADED, WritingAttempt
 
 TREND_SIZE = 10
 AREAS = ("task", "fluency", "language", "pronunciation")
@@ -80,8 +81,8 @@ async def turn_audio_key(
 
 
 async def finished_days(session: AsyncSession, user_id: uuid.UUID) -> Counter[date]:
-    """Finished missions per Kazakhstan day (level checks excluded), listening and reading included: what
-    streaks are made of (docs/listening-reading-v1.md)."""
+    """Finished missions per Kazakhstan day (level checks excluded), listening, reading and graded texts
+    included: what streaks are made of (docs/listening-reading-v1.md, docs/writing-v1.md)."""
     finished = (
         await session.scalars(
             select(MissionRun.finished_at).where(
@@ -92,7 +93,15 @@ async def finished_days(session: AsyncSession, user_id: uuid.UUID) -> Counter[da
     answered = (
         await session.scalars(select(ComprehensionRun.finished_at).where(ComprehensionRun.user_id == user_id))
     ).all()
-    return Counter(local_day(moment) for moment in [*finished, *answered] if moment is not None)
+    written = (
+        await session.scalars(
+            select(WritingAttempt.graded_at).where(
+                WritingAttempt.user_id == user_id, WritingAttempt.status == GRADED
+            )
+        )
+    ).all()
+    moments = [*finished, *answered, *written]
+    return Counter(local_day(moment) for moment in moments if moment is not None)
 
 
 async def recent_finished_days(
@@ -109,8 +118,15 @@ async def recent_finished_days(
             ComprehensionRun.user_id.in_(user_ids), ComprehensionRun.finished_at >= since
         )
     )
+    written = await session.execute(
+        select(WritingAttempt.user_id, WritingAttempt.graded_at).where(
+            WritingAttempt.user_id.in_(user_ids),
+            WritingAttempt.status == GRADED,
+            WritingAttempt.graded_at >= since,
+        )
+    )
     days: dict[uuid.UUID, set[date]] = defaultdict(set)
-    for user_id, finished_at in [*rows, *answered]:
+    for user_id, finished_at in [*rows, *answered, *written]:
         days[user_id].add(local_day(finished_at))
     return days
 

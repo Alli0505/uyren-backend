@@ -1,6 +1,7 @@
 # Writing missions v1
 
-Status: design, 2 Dec 2026. Project 4 of 4 in "the other skills around speaking" (after the fix loop,
+Status: built, 2 Dec 2026 (backend `app/modules/writing/`, mirror in `app/modules/content/`; app in uyren-mobile
+`lib/features/writing/`). Project 4 of 4 in "the other skills around speaking" (after the fix loop,
 `docs/practice-v1.md`; Get ready, `docs/get-ready-v1.md`; listening and reading, `docs/listening-reading-v1.md`).
 
 ## Why

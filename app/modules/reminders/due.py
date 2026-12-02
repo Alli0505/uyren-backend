@@ -6,7 +6,7 @@ from datetime import datetime, timedelta
 from itertools import groupby
 from typing import Any
 
-from sqlalchemy import Exists, exists, func, select, true
+from sqlalchemy import ColumnElement, exists, func, or_, select, true
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.billing.quota import day_bounds
@@ -23,6 +23,7 @@ from app.modules.reminders.models import (
 )
 from app.modules.reminders.push import PushMessage
 from app.modules.review.warmup import due_counts
+from app.modules.writing.models import WritingAttempt
 
 WARMUP, STREAK, DAILY = "warmup", "streak", "daily"
 MIN_STREAK = 2
@@ -67,10 +68,13 @@ def message_for(kind: str, count: int, lang: str) -> PushMessage:
     )
 
 
-def spoke_today(user_id: Any, now: datetime) -> Exists:
-    """Any run counted since the start of today (Almaty): a mission or a level check."""
+def spoke_today(user_id: Any, now: datetime) -> ColumnElement[bool]:
+    """Any run counted since the start of today (Almaty): a mission or a level check, or a text sent today
+    (it took the day's mission, docs/writing-v1.md)."""
     start_of_day, _ = day_bounds(now)
-    return exists().where(MissionRun.user_id == user_id, MissionRun.counted_at >= start_of_day)
+    spoke = exists().where(MissionRun.user_id == user_id, MissionRun.counted_at >= start_of_day)
+    wrote = exists().where(WritingAttempt.user_id == user_id, WritingAttempt.counted_at >= start_of_day)
+    return or_(spoke, wrote)
 
 
 async def _streaks(

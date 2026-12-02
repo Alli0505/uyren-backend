@@ -58,3 +58,29 @@ def new_attempt(user_id, task_id: str = "W-A1-01", text: str = "Hi Dias, sorry I
         **over,
     }
     return WritingAttempt(**fields)
+
+
+async def graded_attempt(
+    app, user_id, task_id: str = "W-A1-01", total: float = 4.0, days_ago: int = 0, **over
+):
+    """A counted, graded text written `days_ago` days before the app clock."""
+    from datetime import timedelta
+
+    from app.modules.writing.models import GRADED
+
+    when = app.state.clock() - timedelta(days=days_ago)
+    fields: dict[str, Any] = {
+        "status": GRADED,
+        "total": total,
+        "band": "almost",
+        "counted_at": when,
+        "created_at": when,
+        "updated_at": when,
+        "graded_at": when,
+        **over,
+    }
+    attempt = new_attempt(user_id, task_id=task_id, **fields)
+    async with app.state.sessionmaker() as session:
+        session.add(attempt)
+        await session.commit()
+    return attempt.id
