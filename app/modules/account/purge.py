@@ -16,6 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.modules.assessment.models import Mistake
 from app.modules.beta.models import Feedback, InviteUse
 from app.modules.billing.models import BillingEvent, Entitlement
+from app.modules.comprehension.models import ComprehensionRun
 from app.modules.consent.models import Consent
 from app.modules.identity.models import AuthIdentity, RefreshToken, User
 from app.modules.mission.runs import MissionRun
@@ -43,6 +44,7 @@ async def purge_user(session: AsyncSession, user_id: uuid.UUID, audio: AudioStor
     await session.execute(delete(PracticeSet).where(PracticeSet.user_id == user_id))
     await session.execute(delete(TopicProgress).where(TopicProgress.user_id == user_id))
     await session.execute(delete(LearnerWord).where(LearnerWord.user_id == user_id))
+    await session.execute(delete(ComprehensionRun).where(ComprehensionRun.user_id == user_id))
     await session.execute(delete(Feedback).where(Feedback.user_id == user_id))
     await session.execute(delete(InviteUse).where(InviteUse.user_id == user_id))
     await session.execute(delete(Detour).where(Detour.user_id == user_id))

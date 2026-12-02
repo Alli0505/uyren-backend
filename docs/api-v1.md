@@ -204,6 +204,14 @@ Missions are one recorded answer since 30 Nov 2026: `GET /v1/missions/{ref}`, `P
 See `docs/answers-v1.md`. Get ready before a mission (`get_ready` in the mission, `POST /v1/missions/{ref}/get-ready`):
 `docs/get-ready-v1.md`.
 
+## Listening and reading
+
+`docs/listening-reading-v1.md`. `GET /v1/comprehension/{listening|reading}/{item_id}` (the clip or text with its
+questions, right answers and Russian explanations; `404 item_not_found` for unknown or retired items) and
+`POST /v1/comprehension/{source}/{item_id}/results` (`{"answers": [{"q_no", "answer"}], "mission_id"?}` →
+`{"correct", "total"}`; every question answered or `422 answers_incomplete`; shares the practice write limit; never
+counts a mission).
+
 ## Library
 
 Our copy of tilmate grammar, vocabulary, listening and reading: `docs/library-v1.md`.

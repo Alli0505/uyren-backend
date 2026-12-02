@@ -215,3 +215,35 @@ async def test_purge_erases_practice_rows(app, client, sender):
                 select(func.count()).select_from(model).where(model.user_id == user_id)
             )
             assert left == 0, model.__tablename__
+
+
+async def test_purge_erases_comprehension_runs(app, client, sender):
+    import uuid
+
+    from app.modules.comprehension.models import ComprehensionRun
+
+    tokens = await sign_in(client, sender)
+    user_id = uuid.UUID(tokens["user"]["id"])
+    now = app.state.clock()
+    async with app.state.sessionmaker() as session:
+        session.add(
+            ComprehensionRun(
+                user_id=user_id,
+                source="reading",
+                item_id="R-A1-01",
+                answers={},
+                correct=0,
+                total=1,
+                item_hash="h",
+                finished_at=now,
+            )
+        )
+        await session.commit()
+    await delete_account(client, sender, tokens)
+    async with app.state.sessionmaker() as session:
+        await purge_user(session, user_id, app.state.audio_store, now=app.state.clock())
+    async with app.state.sessionmaker() as session:
+        left = await session.scalar(
+            select(func.count()).select_from(ComprehensionRun).where(ComprehensionRun.user_id == user_id)
+        )
+    assert left == 0

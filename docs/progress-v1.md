@@ -30,6 +30,8 @@ The learner's own recording of one turn (`audio/wav`). Owner only; `not_found` o
 
 - **Streak:** consecutive local days with at least one mission done, ending today, or yesterday if
   today has none yet (a streak is not lost until the day is over). `best` is the longest run of days ever.
+  Listening and reading missions count, in the streak, the week and `totals.missions` (since 2 Dec 2026,
+  `docs/listening-reading-v1.md`); reminders still check whether the learner spoke today.
 - **Minutes spoken:** the sum of the learner's turn durations, rounded down.
 - **Areas:** the mean of each area over the last 10 `done` reports, ignoring areas that were not scored.
 - **Level:** a unit is passed by the same rule as the path (checkpoint done, or the last mission when the
@@ -46,4 +48,6 @@ the placement call and the server-side level in docs/placement-v1.md.
 
 `skills.grammar` = `{level, mastered, total, earlier_mastered}` (the current level only; topics below it count
 in `earlier_mastered` once mastered through practice) and `skills.vocabulary` = `{seen, used, known}`. See
-`docs/practice-v1.md`.
+`docs/practice-v1.md`. `skills.listening` and `skills.reading` = `{done, recent_score}`: distinct clips/texts
+finished, and the share of right answers over the last five runs (null before any); see
+`docs/listening-reading-v1.md`.
