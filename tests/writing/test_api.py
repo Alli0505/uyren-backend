@@ -187,3 +187,23 @@ async def test_same_attempt_id_sent_twice_at_once_counts_once_and_never_402(app,
     )
     assert sorted([first.status_code, second.status_code]) == [202, 202]
     assert await used_today(client, headers) == 1
+
+
+async def test_model_answer_reaches_the_app_from_tilmates_fields(app, client, learner):
+    _, headers = learner
+    sent = (await send(client, headers)).json()["data"]
+    await grade(app, sent["attempt_id"])
+    model = (await client.get("/v1/writing/W-A1-01", headers=headers)).json()["data"]["model"]
+    assert model["text_en"].startswith("Hi Dias,\nSorry, I'm late!")
+    assert model["notes_kk"][0] == "Hi + атымен басталады."
+    assert model["notes_ru"][0] == "Начало Hi + имя."
+
+
+async def test_copying_tilmates_model_answer_is_stopped(client, learner):
+    _, headers = learner
+    copied = (
+        "Hi Dias,\nSorry, I'm late! My bus is very slow today because there is a lot of traffic in the "
+        "city centre. I can be there at quarter past five. Please wait for me at the door.\nAsel"
+    )
+    response = await send(client, headers, text=copied)
+    assert response.status_code == 200 and response.json()["data"]["status"] == "copied"

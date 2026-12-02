@@ -29,10 +29,24 @@ def task_card(task: WritingTask) -> dict[str, Any]:
     return {field: task.payload.get(field) for field in CARD_FIELDS}
 
 
+def model_text(task: WritingTask) -> str | None:
+    """tilmate's model answer (`writing_models.model_answer`)."""
+    text = (task.model or {}).get("model_answer")
+    return text if isinstance(text, str) and text else None
+
+
 def model_view(task: WritingTask) -> dict[str, Any] | None:
-    if not task.model:
+    """The model answer for the app: text and the notes on how it is built, per language
+    (tilmate sends `model_notes: [{kk, ru}]`)."""
+    text = model_text(task)
+    if text is None:
         return None
-    return {key: task.model.get(key) for key in ("text_en", "notes_kk", "notes_ru")}
+    notes = [n for n in (task.model or {}).get("model_notes") or [] if isinstance(n, dict)]
+    return {
+        "text_en": text,
+        "notes_kk": [str(n.get("kk") or n.get("ru") or "") for n in notes],
+        "notes_ru": [str(n.get("ru") or "") for n in notes],
+    }
 
 
 def attempt_summary(attempt: WritingAttempt) -> dict[str, Any]:

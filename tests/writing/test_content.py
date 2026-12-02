@@ -19,7 +19,8 @@ class FakeWritingSource:
 
     async def writing_models(self) -> list[dict]:
         return [
-            {"id": r["id"], "text_en": f"Model {r['id']}", "notes_ru": [], "notes_kk": []} for r in self.rows
+            {"id": r["id"], "model_answer": f"Model {r['id']}", "model_words": 2, "model_notes": []}
+            for r in self.rows
         ]
 
     async def writing_reference(self) -> dict:
@@ -40,7 +41,7 @@ async def test_fixture_loads_tasks_models_and_reference(app):
         result = await load_fixture(session, app.state.clock(), published_only=False)
         assert result.added == 20
         task = await session.get(WritingTask, "W-A1-01")
-        assert task is not None and task.payload["words_min"] == 25 and task.model["text_en"]
+        assert task is not None and task.payload["words_min"] == 25 and task.model["model_answer"]
         ref = await session.get(WritingReference, "writing")
         assert ref is not None and len(ref.rubric) == 20
         assert {r["code"] for r in ref.rubric if r["kind"] == "M"} == {
@@ -53,7 +54,7 @@ async def test_fixture_loads_tasks_models_and_reference(app):
             "G3",
             "G4",
         }
-        assert [b["min"] for b in ref.bands] == [5.4, 4.5, 3.6, 0]
+        assert [b["min_total"] for b in ref.bands] == [5.4, 4.5, 3.6, 0]
 
 
 async def test_fixture_is_refused_when_published_only(app):
@@ -70,9 +71,9 @@ async def test_sync_stores_tasks_with_their_models(app):
     tasks = await _tasks(app)
     assert tasks["W-A1-02"].model == {
         "id": "W-A1-02",
-        "text_en": "Model W-A1-02",
-        "notes_ru": [],
-        "notes_kk": [],
+        "model_answer": "Model W-A1-02",
+        "model_words": 2,
+        "model_notes": [],
     }
     assert tasks["W-A1-02"].source_version == "w1"
 
