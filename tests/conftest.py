@@ -81,12 +81,16 @@ def redis() -> FakeAsyncRedis:
 @dataclass
 class FakeQueue:
     enqueued: list = field(default_factory=list)
+    writing: list = field(default_factory=list)
 
     async def enqueue(self, run_id, retry_tag=None) -> None:
         self.enqueued.append(run_id)
 
     async def enqueue_purge(self, user_id, retry_tag=None) -> None:
         self.enqueued.append(user_id)
+
+    async def enqueue_writing(self, attempt_id, retry_tag=None) -> None:
+        self.writing.append(attempt_id)
 
 
 @pytest.fixture

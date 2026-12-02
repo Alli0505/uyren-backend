@@ -43,6 +43,6 @@ async def claim_attempt(
     ):
         await session.rollback()
         raise QuotaUsed("today's free mission is used")
-    attempt.counted_at = now
+    attempt.counted_at = attempt.created_at = attempt.updated_at = now
     session.add(attempt)
     await session.commit()
