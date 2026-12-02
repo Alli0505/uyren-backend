@@ -13,6 +13,7 @@ from app.modules.billing import models as _billing  # noqa: F401
 from app.modules.comprehension import models as _comprehension  # noqa: F401
 from app.modules.consent import models as _consent  # noqa: F401
 from app.modules.content import models as _content  # noqa: F401
+from app.modules.content import writing_models as _content_writing  # noqa: F401
 from app.modules.curriculum import models as _curriculum  # noqa: F401
 from app.modules.identity import models as _identity  # noqa: F401
 from app.modules.library import models as _library  # noqa: F401

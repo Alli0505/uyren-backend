@@ -1,0 +1,1153 @@
+{
+ "version": "fixture-1",
+ "tasks": [
+  {
+   "id": "W-A1-01",
+   "level": "A1",
+   "level_ord": 1,
+   "type": "message",
+   "type_ord": 1,
+   "type_ru": "Сообщение",
+   "type_kk": "Хабарлама",
+   "title_en": "Late for the cinema",
+   "prompt_en": "You are meeting your friend Dias at the cinema at five o'clock, but you are late. Write a message to Dias.",
+   "points_en": [
+    "say sorry",
+    "say why you are late",
+    "say what time you can come"
+   ],
+   "reader": "your friend Dias",
+   "register": "informal",
+   "conventions_en": [
+    "Hi + name",
+    "your name at the end"
+   ],
+   "words_min": 25,
+   "words_max": 40,
+   "summary_ru": "Вы опаздываете в кино. Напишите сообщение другу Диасу: извинитесь, объясните причину, скажите, когда придёте. 25–40 слов.",
+   "summary_kk": "Сіз кинотеатрға кешігіп жатырсыз. Досыңыз Диасқа хабарлама жазыңыз: кешірім сұраңыз, себебін айтыңыз, қашан келетініңізді айтыңыз. 25–40 сөз.",
+   "phrases": [
+    "Sorry, I'm late.",
+    "My bus is…",
+    "I can be there at…"
+   ],
+   "status": "draft"
+  },
+  {
+   "id": "W-A1-02",
+   "level": "A1",
+   "level_ord": 1,
+   "type": "postcard",
+   "type_ord": 2,
+   "type_ru": "Открытка",
+   "type_kk": "Ашықхат",
+   "title_en": "Holiday at the lake",
+   "prompt_en": "You are on holiday at a lake with your family. Write a postcard to your friend Madina.",
+   "points_en": [
+    "say where you are",
+    "say what the weather is like",
+    "say what you do every day"
+   ],
+   "reader": "your friend Madina",
+   "register": "informal",
+   "conventions_en": [
+    "Dear + name",
+    "Love, + your name"
+   ],
+   "words_min": 25,
+   "words_max": 40,
+   "summary_ru": "Вы на озере с семьёй. Напишите открытку подруге Мадине: где вы, какая погода, что делаете. 25–40 слов.",
+   "summary_kk": "Сіз отбасыңызбен көлдесіз. Құрбыңыз Мадинаға ашықхат жазыңыз: қайдасыз, ауа райы қандай, не істейсіз. 25–40 сөз.",
+   "phrases": [
+    "I'm at…",
+    "The weather is…",
+    "Every day we…"
+   ],
+   "status": "draft"
+  },
+  {
+   "id": "W-A1-03",
+   "level": "A1",
+   "level_ord": 1,
+   "type": "form",
+   "type_ord": 3,
+   "type_ru": "Анкета",
+   "type_kk": "Сауалнама",
+   "title_en": "Join the sports club",
+   "prompt_en": "You want to join a sports club. Write about yourself for the club form.",
+   "points_en": [
+    "say your name and age",
+    "say what sport you like",
+    "say when you are free"
+   ],
+   "reader": "the sports club",
+   "register": "neutral",
+   "conventions_en": [
+    "short full sentences"
+   ],
+   "words_min": 25,
+   "words_max": 40,
+   "summary_ru": "Вы хотите записаться в спортклуб. Напишите о себе: имя и возраст, любимый спорт, когда свободны. 25–40 слов.",
+   "summary_kk": "Спорт клубқа жазылғыңыз келеді. Өзіңіз туралы жазыңыз: аты-жөніңіз, жасыңыз, сүйікті спорт, бос уақытыңыз. 25–40 сөз.",
+   "phrases": [
+    "My name is…",
+    "I like…",
+    "I am free on…"
+   ],
+   "status": "draft"
+  },
+  {
+   "id": "W-A1-04",
+   "level": "A1",
+   "level_ord": 1,
+   "type": "message",
+   "type_ord": 1,
+   "type_ru": "Сообщение",
+   "type_kk": "Хабарлама",
+   "title_en": "A birthday party",
+   "prompt_en": "It is your birthday on Saturday. Write a message to your classmate Aliya and invite her.",
+   "points_en": [
+    "say when the party is",
+    "say where it is",
+    "say what to bring"
+   ],
+   "reader": "your classmate Aliya",
+   "register": "informal",
+   "conventions_en": [
+    "Hi + name",
+    "your name at the end"
+   ],
+   "words_min": 25,
+   "words_max": 40,
+   "summary_ru": "У вас день рождения в субботу. Пригласите одноклассницу Алию: когда, где, что принести. 25–40 слов.",
+   "summary_kk": "Сенбіде туған күніңіз. Сыныптасыңыз Әлияны шақырыңыз: қашан, қайда, не әкелу керек. 25–40 сөз.",
+   "phrases": [
+    "My birthday party is on…",
+    "It is at…",
+    "Please bring…"
+   ],
+   "status": "draft"
+  },
+  {
+   "id": "W-A2-01",
+   "level": "A2",
+   "level_ord": 2,
+   "type": "email",
+   "type_ord": 5,
+   "type_ru": "Письмо (e-mail)",
+   "type_kk": "Электрондық хат",
+   "title_en": "My new school",
+   "prompt_en": "You have moved to a new school. Write an email to your cousin Erlan about it.",
+   "points_en": [
+    "describe the school",
+    "say what you like there",
+    "say what is difficult"
+   ],
+   "reader": "your cousin Erlan",
+   "register": "informal",
+   "conventions_en": [
+    "Hi + name",
+    "a closing line",
+    "your name"
+   ],
+   "words_min": 50,
+   "words_max": 70,
+   "summary_ru": "Вы перешли в новую школу. Напишите двоюродному брату Ерлану: какая школа, что нравится, что трудно. 50–70 слов.",
+   "summary_kk": "Жаңа мектепке ауыстыңыз. Немере ағаңыз Ерланға жазыңыз: мектеп қандай, не ұнайды, не қиын. 50–70 сөз.",
+   "phrases": [
+    "My new school is…",
+    "What I like most is…",
+    "It is hard to…"
+   ],
+   "status": "draft"
+  },
+  {
+   "id": "W-A2-02",
+   "level": "A2",
+   "level_ord": 2,
+   "type": "note",
+   "type_ord": 4,
+   "type_ru": "Записка",
+   "type_kk": "Жазба",
+   "title_en": "At the library",
+   "prompt_en": "You borrowed a book from your friend Saule but you cannot give it back today. Write a note to her.",
+   "points_en": [
+    "say sorry",
+    "explain why",
+    "say when you will give the book back"
+   ],
+   "reader": "your friend Saule",
+   "register": "informal",
+   "conventions_en": [
+    "Saule, …",
+    "your name"
+   ],
+   "words_min": 50,
+   "words_max": 70,
+   "summary_ru": "Вы не можете вернуть книгу подруге Сауле сегодня. Напишите записку: извинитесь, объясните, когда вернёте. 50–70 слов.",
+   "summary_kk": "Құрбыңыз Сәуледен алған кітапты бүгін қайтара алмайсыз. Жазба жазыңыз: кешірім, себеп, қашан қайтарасыз. 50–70 сөз.",
+   "phrases": [
+    "I'm really sorry, but…",
+    "I need it for…",
+    "I'll give it back on…"
+   ],
+   "status": "draft"
+  },
+  {
+   "id": "W-A2-03",
+   "level": "A2",
+   "level_ord": 2,
+   "type": "postcard",
+   "type_ord": 2,
+   "type_ru": "Открытка",
+   "type_kk": "Ашықхат",
+   "title_en": "A trip to Almaty",
+   "prompt_en": "You are visiting Almaty for the first time. Write a postcard to your grandmother.",
+   "points_en": [
+    "say what you have seen",
+    "say what you have eaten",
+    "say when you will come home"
+   ],
+   "reader": "your grandmother",
+   "register": "informal",
+   "conventions_en": [
+    "Dear + name",
+    "Love, + your name"
+   ],
+   "words_min": 50,
+   "words_max": 70,
+   "summary_ru": "Вы впервые в Алматы. Напишите открытку бабушке: что видели, что ели, когда вернётесь. 50–70 слов.",
+   "summary_kk": "Алматыға алғаш келдіңіз. Әжеңізге ашықхат жазыңыз: не көрдіңіз, не жедіңіз, қашан ораласыз. 50–70 сөз.",
+   "phrases": [
+    "I have seen…",
+    "I have tried…",
+    "I'll be home on…"
+   ],
+   "status": "draft"
+  },
+  {
+   "id": "W-A2-04",
+   "level": "A2",
+   "level_ord": 2,
+   "type": "email",
+   "type_ord": 5,
+   "type_ru": "Письмо (e-mail)",
+   "type_kk": "Электрондық хат",
+   "title_en": "Weekend plans",
+   "prompt_en": "Your friend Ben from England asks what you usually do at the weekend. Write an email to Ben.",
+   "points_en": [
+    "say what you do on Saturday",
+    "say what you do on Sunday",
+    "ask about his weekend"
+   ],
+   "reader": "your friend Ben",
+   "register": "informal",
+   "conventions_en": [
+    "Hi + name",
+    "a question at the end",
+    "your name"
+   ],
+   "words_min": 50,
+   "words_max": 70,
+   "summary_ru": "Друг Бен из Англии спрашивает о ваших выходных. Напишите ему: суббота, воскресенье, спросите о его выходных. 50–70 слов.",
+   "summary_kk": "Англиядағы досыңыз Бен демалыс күндері не істейтініңізді сұрайды. Жазыңыз: сенбі, жексенбі, оның демалысы туралы сұраңыз. 50–70 сөз.",
+   "phrases": [
+    "On Saturdays I usually…",
+    "On Sunday we…",
+    "What about you?"
+   ],
+   "status": "draft"
+  },
+  {
+   "id": "W-B1-01",
+   "level": "B1",
+   "level_ord": 3,
+   "type": "letter",
+   "type_ord": 6,
+   "type_ru": "Письмо",
+   "type_kk": "Хат",
+   "title_en": "A visit from a friend",
+   "prompt_en": "Your English friend Kate is coming to stay with you for a week in summer. Write a letter to Kate.",
+   "points_en": [
+    "say how you feel about her visit",
+    "suggest places to visit",
+    "say what clothes to bring",
+    "invite her to a family event"
+   ],
+   "reader": "your friend Kate",
+   "register": "informal",
+   "conventions_en": [
+    "Dear + name",
+    "paragraphs",
+    "Best wishes, + your name"
+   ],
+   "words_min": 120,
+   "words_max": 150,
+   "summary_ru": "Подруга Кейт приедет к вам на неделю летом. Напишите письмо: чувства, места, одежда, приглашение на семейное событие. 120–150 слов.",
+   "summary_kk": "Ағылшын құрбыңыз Кейт жазда бір аптаға келеді. Хат жазыңыз: сезіміңіз, баратын жерлер, киім, отбасылық іс-шараға шақыру. 120–150 сөз.",
+   "phrases": [
+    "I can't wait to…",
+    "We could visit…",
+    "Don't forget to bring…",
+    "I'd like to invite you to…"
+   ],
+   "status": "draft"
+  },
+  {
+   "id": "W-B1-02",
+   "level": "B1",
+   "level_ord": 3,
+   "type": "story",
+   "type_ord": 7,
+   "type_ru": "Рассказ",
+   "type_kk": "Әңгіме",
+   "title_en": "An unexpected guest",
+   "prompt_en": "Write a story for a school magazine that begins: 'When I opened the door, I couldn't believe my eyes.'",
+   "points_en": [
+    "describe who or what was there",
+    "say what happened next",
+    "say how the story ended"
+   ],
+   "reader": "readers of the school magazine",
+   "register": "neutral",
+   "conventions_en": [
+    "the given first sentence",
+    "a title"
+   ],
+   "words_min": 120,
+   "words_max": 150,
+   "summary_ru": "Рассказ для школьного журнала, начинается фразой: «When I opened the door, I couldn't believe my eyes.» 120–150 слов.",
+   "summary_kk": "Мектеп журналына әңгіме, мына сөйлеммен басталады: «When I opened the door, I couldn't believe my eyes.» 120–150 сөз.",
+   "phrases": [
+    "Suddenly…",
+    "At first I thought…",
+    "In the end…"
+   ],
+   "status": "draft"
+  },
+  {
+   "id": "W-B1-03",
+   "level": "B1",
+   "level_ord": 3,
+   "type": "review",
+   "type_ord": 8,
+   "type_ru": "Отзыв",
+   "type_kk": "Пікір",
+   "title_en": "A café in your town",
+   "prompt_en": "A travel website wants reviews of cafés. Write a review of a café in your town.",
+   "points_en": [
+    "describe the place",
+    "say what you ate and drank",
+    "say what was good and bad",
+    "say who you would recommend it to"
+   ],
+   "reader": "readers of a travel website",
+   "register": "neutral",
+   "conventions_en": [
+    "a title",
+    "a recommendation at the end"
+   ],
+   "words_min": 120,
+   "words_max": 150,
+   "summary_ru": "Отзыв о кафе вашего города для сайта о путешествиях: место, еда, плюсы и минусы, кому советуете. 120–150 слов.",
+   "summary_kk": "Саяхат сайтына қалаңыздағы кафе туралы пікір: орны, тамақ, жақсы және жаман жағы, кімге ұсынасыз. 120–150 сөз.",
+   "phrases": [
+    "It's located…",
+    "I ordered…",
+    "The only problem was…",
+    "I'd recommend it to…"
+   ],
+   "status": "draft"
+  },
+  {
+   "id": "W-B1-04",
+   "level": "B1",
+   "level_ord": 3,
+   "type": "email",
+   "type_ord": 5,
+   "type_ru": "Письмо (e-mail)",
+   "type_kk": "Электрондық хат",
+   "title_en": "Volunteering at the animal shelter",
+   "prompt_en": "You saw an advert for volunteers at an animal shelter. Write an email to the shelter manager, Ms Brown.",
+   "points_en": [
+    "say why you are interested",
+    "describe your experience with animals",
+    "say when you are available",
+    "ask a question about the work"
+   ],
+   "reader": "the shelter manager, Ms Brown",
+   "register": "neutral",
+   "conventions_en": [
+    "Dear Ms Brown",
+    "paragraphs",
+    "Kind regards, + full name"
+   ],
+   "words_min": 120,
+   "words_max": 150,
+   "summary_ru": "Письмо менеджеру приюта для животных о волонтёрстве: интерес, опыт, когда свободны, вопрос. 120–150 слов.",
+   "summary_kk": "Жануарлар баспанасының менеджеріне еріктілік туралы хат: қызығушылық, тәжірибе, бос уақыт, сұрақ. 120–150 сөз.",
+   "phrases": [
+    "I am writing about…",
+    "I have experience with…",
+    "I am available…",
+    "Could you tell me…"
+   ],
+   "status": "draft"
+  },
+  {
+   "id": "W-B2-01",
+   "level": "B2",
+   "level_ord": 4,
+   "type": "essay",
+   "type_ord": 9,
+   "type_ru": "Эссе",
+   "type_kk": "Эссе",
+   "title_en": "Social media and teenagers",
+   "prompt_en": "Your teacher has asked you to write an essay: 'Social media does more harm than good to teenagers.' Do you agree?",
+   "points_en": [
+    "give arguments for",
+    "give arguments against",
+    "give your own opinion with a reason"
+   ],
+   "reader": "your teacher",
+   "register": "formal",
+   "conventions_en": [
+    "an introduction",
+    "paragraphs",
+    "a conclusion"
+   ],
+   "words_min": 180,
+   "words_max": 220,
+   "summary_ru": "Эссе: «Соцсети приносят подросткам больше вреда, чем пользы». Аргументы за и против, ваше мнение. 180–220 слов.",
+   "summary_kk": "Эссе: «Әлеуметтік желілер жасөспірімдерге пайдадан гөрі зиянды көбірек әкеледі». Жақтау және қарсы дәлелдер, өз пікіріңіз. 180–220 сөз.",
+   "phrases": [
+    "On the one hand…",
+    "On the other hand…",
+    "In my opinion…",
+    "To sum up…"
+   ],
+   "status": "draft"
+  },
+  {
+   "id": "W-B2-02",
+   "level": "B2",
+   "level_ord": 4,
+   "type": "review",
+   "type_ord": 8,
+   "type_ru": "Отзыв",
+   "type_kk": "Пікір",
+   "title_en": "A film you saw recently",
+   "prompt_en": "An online magazine is asking readers to review a film they saw recently. Write a review.",
+   "points_en": [
+    "say what the film is about",
+    "comment on the acting and the music",
+    "say what you liked and did not like",
+    "say who should watch it"
+   ],
+   "reader": "readers of an online magazine",
+   "register": "neutral",
+   "conventions_en": [
+    "a title",
+    "paragraphs",
+    "a recommendation"
+   ],
+   "words_min": 180,
+   "words_max": 220,
+   "summary_ru": "Рецензия на недавно просмотренный фильм для онлайн-журнала: сюжет, игра и музыка, плюсы и минусы, кому смотреть. 180–220 слов.",
+   "summary_kk": "Онлайн журналға жақында көрген фильміңізге рецензия: сюжет, ойын мен музыка, жақсы-жаманы, кімге көру керек. 180–220 сөз.",
+   "phrases": [
+    "The film tells the story of…",
+    "The acting is…",
+    "What disappointed me was…",
+    "It is a must-see for…"
+   ],
+   "status": "draft"
+  },
+  {
+   "id": "W-B2-03",
+   "level": "B2",
+   "level_ord": 4,
+   "type": "report",
+   "type_ord": 10,
+   "type_ru": "Отчёт",
+   "type_kk": "Есеп",
+   "title_en": "Improving the school canteen",
+   "prompt_en": "The head teacher has asked for a report on the school canteen and how it could be improved.",
+   "points_en": [
+    "describe the current situation",
+    "report what students think",
+    "make recommendations"
+   ],
+   "reader": "the head teacher",
+   "register": "formal",
+   "conventions_en": [
+    "a title",
+    "headings",
+    "formal language"
+   ],
+   "words_min": 180,
+   "words_max": 220,
+   "summary_ru": "Отчёт для директора о школьной столовой: текущая ситуация, мнение учеников, рекомендации. 180–220 слов.",
+   "summary_kk": "Директорға мектеп асханасы туралы есеп: қазіргі жағдай, оқушылар пікірі, ұсыныстар. 180–220 сөз.",
+   "phrases": [
+    "The aim of this report is…",
+    "Most students feel that…",
+    "It is recommended that…"
+   ],
+   "status": "draft"
+  },
+  {
+   "id": "W-B2-04",
+   "level": "B2",
+   "level_ord": 4,
+   "type": "email_formal",
+   "type_ord": 11,
+   "type_ru": "Официальное письмо",
+   "type_kk": "Ресми хат",
+   "title_en": "A problem with an online order",
+   "prompt_en": "You ordered headphones online, but the wrong model arrived. Write an email to the company's customer service.",
+   "points_en": [
+    "give details of the order",
+    "explain the problem",
+    "say what you want the company to do"
+   ],
+   "reader": "the customer service team",
+   "register": "formal",
+   "conventions_en": [
+    "Dear Sir or Madam",
+    "paragraphs",
+    "Yours faithfully, + full name"
+   ],
+   "words_min": 180,
+   "words_max": 220,
+   "summary_ru": "Официальное письмо в службу поддержки: пришла не та модель наушников. Детали заказа, проблема, чего вы хотите. 180–220 слов.",
+   "summary_kk": "Қолдау қызметіне ресми хат: құлаққаптың басқа моделі келді. Тапсырыс мәліметі, мәселе, не талап етесіз. 180–220 сөз.",
+   "phrases": [
+    "I am writing to complain about…",
+    "Unfortunately…",
+    "I would be grateful if…"
+   ],
+   "status": "draft"
+  },
+  {
+   "id": "W-C1-01",
+   "level": "C1",
+   "level_ord": 5,
+   "type": "essay",
+   "type_ord": 9,
+   "type_ru": "Эссе",
+   "type_kk": "Эссе",
+   "title_en": "Working from home",
+   "prompt_en": "Write an essay discussing whether working from home will become the norm for most office workers in the future.",
+   "points_en": [
+    "discuss the advantages for workers and companies",
+    "discuss the drawbacks",
+    "give and justify your own view"
+   ],
+   "reader": "an educated reader",
+   "register": "formal",
+   "conventions_en": [
+    "an introduction",
+    "paragraphs",
+    "a conclusion"
+   ],
+   "words_min": 220,
+   "words_max": 260,
+   "summary_ru": "Эссе: станет ли удалённая работа нормой для большинства офисных работников? Плюсы, минусы, ваше обоснованное мнение. 220–260 слов.",
+   "summary_kk": "Эссе: үйден жұмыс істеу кеңсе қызметкерлерінің көбі үшін қалыпты жағдайға айнала ма? Артықшылықтар, кемшіліктер, өз пікіріңіз. 220–260 сөз.",
+   "phrases": [
+    "It is widely argued that…",
+    "Nevertheless…",
+    "On balance, I would argue that…"
+   ],
+   "status": "draft"
+  },
+  {
+   "id": "W-C1-02",
+   "level": "C1",
+   "level_ord": 5,
+   "type": "report",
+   "type_ord": 10,
+   "type_ru": "Отчёт",
+   "type_kk": "Есеп",
+   "title_en": "Tourism in your region",
+   "prompt_en": "The regional tourism office has asked for a report on how to attract more international visitors to your region.",
+   "points_en": [
+    "outline the region's main attractions",
+    "identify current problems for visitors",
+    "make practical recommendations"
+   ],
+   "reader": "the regional tourism office",
+   "register": "formal",
+   "conventions_en": [
+    "a title",
+    "headings",
+    "an impersonal style"
+   ],
+   "words_min": 220,
+   "words_max": 260,
+   "summary_ru": "Отчёт для туристического офиса: как привлечь больше иностранных туристов. Достопримечательности, проблемы, рекомендации. 220–260 слов.",
+   "summary_kk": "Туризм кеңсесіне есеп: шетелдік туристерді көбірек қалай тарту керек. Көрікті жерлер, мәселелер, ұсыныстар. 220–260 сөз.",
+   "phrases": [
+    "This report sets out to…",
+    "A major obstacle is…",
+    "It would be advisable to…"
+   ],
+   "status": "draft"
+  },
+  {
+   "id": "W-C1-03",
+   "level": "C1",
+   "level_ord": 5,
+   "type": "cover_letter",
+   "type_ord": 12,
+   "type_ru": "Сопроводительное письмо",
+   "type_kk": "Ілеспе хат",
+   "title_en": "Applying for a summer internship",
+   "prompt_en": "You want to apply for a summer internship at an international environmental organisation. Write a cover letter.",
+   "points_en": [
+    "say which position you are applying for and why",
+    "describe relevant skills and experience",
+    "explain what you hope to gain"
+   ],
+   "reader": "the recruitment manager",
+   "register": "formal",
+   "conventions_en": [
+    "Dear + name or Sir or Madam",
+    "paragraphs",
+    "Yours sincerely, + full name"
+   ],
+   "words_min": 220,
+   "words_max": 260,
+   "summary_ru": "Сопроводительное письмо на летнюю стажировку в международной экологической организации. 220–260 слов.",
+   "summary_kk": "Халықаралық экологиялық ұйымдағы жазғы тағылымдамаға ілеспе хат. 220–260 сөз.",
+   "phrases": [
+    "I am writing to apply for…",
+    "During my studies, I…",
+    "I am confident that…"
+   ],
+   "status": "draft"
+  },
+  {
+   "id": "W-C1-04",
+   "level": "C1",
+   "level_ord": 5,
+   "type": "proposal",
+   "type_ord": 13,
+   "type_ru": "Предложение",
+   "type_kk": "Ұсыныс",
+   "title_en": "A green campus",
+   "prompt_en": "Your university's student council invites proposals for making the campus more environmentally friendly. Write a proposal.",
+   "points_en": [
+    "describe the current situation",
+    "propose two or three specific measures",
+    "explain the expected benefits and costs"
+   ],
+   "reader": "the student council",
+   "register": "formal",
+   "conventions_en": [
+    "a title",
+    "headings",
+    "persuasive but formal language"
+   ],
+   "words_min": 220,
+   "words_max": 260,
+   "summary_ru": "Предложение для студсовета: как сделать кампус экологичнее. Ситуация, 2–3 меры, польза и затраты. 220–260 слов.",
+   "summary_kk": "Студенттік кеңеске ұсыныс: кампусты экологиялық таза ету. Жағдай, 2–3 шара, пайдасы мен шығыны. 220–260 сөз.",
+   "phrases": [
+    "The purpose of this proposal is…",
+    "I propose that…",
+    "This would not only… but also…"
+   ],
+   "status": "draft"
+  }
+ ],
+ "models": [
+  {
+   "id": "W-A1-01",
+   "text_en": "Hi Dias,\nSorry, I'm late! My bus is very slow today because there is a lot of traffic in the city centre. I can be there at quarter past five. Please wait for me at the door.\nAruzhan",
+   "notes_ru": [
+    "Начало Hi + имя.",
+    "Каждый пункт задания — отдельное предложение.",
+    "Подпись в конце."
+   ],
+   "notes_kk": [
+    "Hi + атымен басталады.",
+    "Тапсырманың әр пункті — бөлек сөйлем.",
+    "Соңында аты-жөні."
+   ]
+  },
+  {
+   "id": "W-A1-02",
+   "text_en": "Dear Madina,\nI'm at Lake Borovoe with my family. The weather is sunny and warm. Every day we swim in the lake and walk in the forest. In the evening we eat fish. See you soon!\nLove, Dana",
+   "notes_ru": [
+    "Открытка начинается с Dear.",
+    "Present simple для того, что вы делаете каждый день."
+   ],
+   "notes_kk": [
+    "Ашықхат Dear сөзімен басталады.",
+    "Күнде істейтін іс үшін present simple."
+   ]
+  },
+  {
+   "id": "W-A1-03",
+   "text_en": "My name is Arman Seitov and I am fourteen years old. I like football and swimming. I play football with my friends after school. I am free on Saturday and Sunday mornings.",
+   "notes_ru": [
+    "Полные предложения, а не отдельные слова."
+   ],
+   "notes_kk": [
+    "Бөлек сөздер емес, толық сөйлемдер."
+   ]
+  },
+  {
+   "id": "W-A1-04",
+   "text_en": "Hi Aliya,\nMy birthday party is on Saturday at three o'clock. It is at my house on Abay Street, number twelve. Please bring your favourite music. We can dance and eat cake!\nTimur",
+   "notes_ru": [
+    "Время и место — конкретно.",
+    "Восклицание делает приглашение дружеским."
+   ],
+   "notes_kk": [
+    "Уақыты мен орны нақты.",
+    "Леп сөйлем шақыруды жылы етеді."
+   ]
+  },
+  {
+   "id": "W-A2-01",
+   "text_en": "Hi Erlan,\nHow are you? My new school is big and modern, with a great library and a swimming pool. What I like most is the English club on Wednesdays because the teacher is very funny. It is hard to remember the names of all my new classmates, but they are friendly. Write soon!\nBest wishes,\nAida",
+   "notes_ru": [
+    "Каждому пункту — своё предложение.",
+    "because объясняет причину."
+   ],
+   "notes_kk": [
+    "Әр пунктке — өз сөйлемі.",
+    "because себепті түсіндіреді."
+   ]
+  },
+  {
+   "id": "W-A2-02",
+   "text_en": "Saule,\nI'm really sorry, but I can't give you your book today. I need it for one more day because I am writing a report about the story for my literature class. I'll give it back on Friday morning before the first lesson, and I'll buy you a coffee to say thank you!\nKamila",
+   "notes_ru": [
+    "Извинение и причина рядом.",
+    "Будущее время с will для обещания."
+   ],
+   "notes_kk": [
+    "Кешірім мен себеп қатар.",
+    "Уәде үшін will."
+   ]
+  },
+  {
+   "id": "W-A2-03",
+   "text_en": "Dear Grandma,\nAlmaty is beautiful! I have seen the mountains from Kok-Tobe and walked in Panfilov Park. Yesterday we went to the Green Bazaar and I have tried apples called aport, which are huge and sweet. I'll be home on Sunday evening by train, so please make your famous baursaks!\nLove, Nurlan",
+   "notes_ru": [
+    "Present perfect для опыта.",
+    "Детали делают открытку живой."
+   ],
+   "notes_kk": [
+    "Тәжірибе үшін present perfect.",
+    "Детальдар ашықхатты жандандырады."
+   ]
+  },
+  {
+   "id": "W-A2-04",
+   "text_en": "Hi Ben,\nThanks for your email. On Saturdays I usually sleep late and then play basketball with my friends in the park near my house. On Sunday we visit my grandparents in the village and have a big family lunch. In the evening I do my homework. What about you? What do you do at the weekend?\nYours,\nAsel",
+   "notes_ru": [
+    "usually — для привычек.",
+    "Вопрос в конце поддерживает переписку."
+   ],
+   "notes_kk": [
+    "usually — әдет үшін.",
+    "Соңындағы сұрақ хат алмасуды жалғастырады."
+   ]
+  },
+  {
+   "id": "W-B1-01",
+   "text_en": "Dear Kate,\nI was so happy to read that you are coming in July! I can't wait to show you my city and introduce you to my family.\nWe could visit the Charyn Canyon, which looks like a smaller Grand Canyon, and spend a day by Lake Kaindy. In the evenings we can walk in the old town and try street food.\nThe days are hot, so bring light clothes and a hat, but don't forget a warm jacket because the mountains are cold at night.\nAlso, my sister is getting married on the Saturday you are here, and I'd like to invite you to the wedding. It will be a big Kazakh toi with music and dancing, so pack one nice dress!\nBest wishes,\nAruzhan",
+   "notes_ru": [
+    "Абзац на каждый пункт задания.",
+    "Связки помогают читателю."
+   ],
+   "notes_kk": [
+    "Әр пунктке бір абзац.",
+    "Байланыстырушы сөздер оқырманға көмектеседі."
+   ]
+  },
+  {
+   "id": "W-B1-02",
+   "text_en": "The Snowy Visitor\nWhen I opened the door, I couldn't believe my eyes. A small white dog was sitting on the doorstep, covered in snow and shaking with cold.\nAt first I thought it belonged to our neighbours, but they said they had never seen it before. I carried the dog inside, dried it with a towel and gave it some warm milk. It fell asleep in front of the radiator almost immediately.\nThe next day my brother and I made posters and put them up all over our street. Nobody called for three days. Then, suddenly, an old man knocked on our door, holding one of our posters. He was crying with happiness.\nIn the end, he let us visit the dog every weekend, and we became good friends.",
+   "notes_ru": [
+    "Абзац на каждый пункт задания.",
+    "Связки помогают читателю."
+   ],
+   "notes_kk": [
+    "Әр пунктке бір абзац.",
+    "Байланыстырушы сөздер оқырманға көмектеседі."
+   ]
+  },
+  {
+   "id": "W-B1-03",
+   "text_en": "Coffee and Books, Karaganda\nIt's located on a quiet street near the university, and from the outside it looks like an ordinary bookshop. Inside, however, there are comfortable sofas, warm lights and hundreds of books you can read while you drink.\nI ordered a large cappuccino and a slice of honey cake. The coffee was strong and smooth, and the cake was soft and not too sweet. Prices are reasonable for students.\nThe only problem was the noise at lunchtime, when the café gets very crowded and it is hard to find a seat. The staff are friendly but sometimes slow.\nI'd recommend it to students who want a calm place to study in the morning, and to anyone who loves books and good cake.",
+   "notes_ru": [
+    "Абзац на каждый пункт задания.",
+    "Связки помогают читателю."
+   ],
+   "notes_kk": [
+    "Әр пунктке бір абзац.",
+    "Байланыстырушы сөздер оқырманға көмектеседі."
+   ]
+  },
+  {
+   "id": "W-B1-04",
+   "text_en": "Dear Ms Brown,\nI am writing about your advert for volunteers, which I saw on the school noticeboard. I have always loved animals, and I would like to help animals that do not have a home.\nI have experience with dogs and cats because we have two of each at home. I feed them, take the dogs for long walks and clean the cats' boxes every day. Last summer I also helped my aunt on her farm with the horses.\nI am available on Saturday and Sunday mornings, and on Wednesday afternoons after three o'clock.\nCould you tell me if volunteers need any special training before they start, and what clothes we should wear?\nI look forward to hearing from you.\nKind regards,\nDaniyar Akhmetov",
+   "notes_ru": [
+    "Абзац на каждый пункт задания.",
+    "Связки помогают читателю."
+   ],
+   "notes_kk": [
+    "Әр пунктке бір абзац.",
+    "Байланыстырушы сөздер оқырманға көмектеседі."
+   ]
+  },
+  {
+   "id": "W-B2-01",
+   "text_en": "Social media has become part of almost every teenager's daily life, and many parents worry about its effects. But does it really do more harm than good?\nOn the one hand, there are clear dangers. Many teenagers spend hours scrolling instead of sleeping or studying, and constant comparison with perfect photos can damage their self-esteem. Cyberbullying is another serious problem, because it follows young people home and never stops.\nOn the other hand, social media brings real benefits. It helps teenagers keep in touch with friends and relatives who live far away, and it gives shy people a place to share their interests. Many students also use it to learn languages, follow science channels or find information about universities.\nIn my opinion, social media itself is neither good nor bad; the problem is how it is used. If teenagers set time limits and parents talk openly with them about online risks, the advantages can outweigh the disadvantages.\nTo sum up, I disagree with the statement, but only on condition that young people learn to use social media wisely.",
+   "notes_ru": [
+    "Абзац на каждый пункт задания.",
+    "Связки помогают читателю."
+   ],
+   "notes_kk": [
+    "Әр пунктке бір абзац.",
+    "Байланыстырушы сөздер оқырманға көмектеседі."
+   ]
+  },
+  {
+   "id": "W-B2-02",
+   "text_en": "The Road Home: a quiet masterpiece\nThe film tells the story of an elderly shepherd who travels across the steppe to find the grandson he has never met. What begins as a simple journey slowly becomes a moving story about family, memory and forgiveness.\nThe acting is outstanding. The main actor hardly speaks, yet his face shows every emotion, from stubborn pride to deep loneliness. The young actor who plays the grandson is natural and funny, and their scenes together are the heart of the film. The music, played mostly on the dombra, is simple but perfectly matches the wide, empty landscapes.\nWhat disappointed me was the middle part of the film, which is too long and repeats similar scenes on the road. Some viewers may also find the slow pace difficult, especially if they are used to action films.\nOverall, however, it is a beautiful and thoughtful film. It is a must-see for anyone who enjoys emotional stories, and it would be a perfect choice for a family evening with grandparents.",
+   "notes_ru": [
+    "Абзац на каждый пункт задания.",
+    "Связки помогают читателю."
+   ],
+   "notes_kk": [
+    "Әр пунктке бір абзац.",
+    "Байланыстырушы сөздер оқырманға көмектеседі."
+   ]
+  },
+  {
+   "id": "W-B2-03",
+   "text_en": "Report on the school canteen\nIntroduction\nThe aim of this report is to describe the present situation in the school canteen and to suggest ways of improving it. The information comes from a survey of 120 students in grades 8 to 11.\nCurrent situation\nThe canteen serves hot lunches between 12.30 and 13.30. There are only two serving counters, so queues are long, and the room is often noisy and crowded. The menu changes very little from week to week.\nStudents' opinions\nMost students feel that the food is filling but not very healthy, with too much fried food and white bread. Nearly half of those asked said they often buy snacks from the shop next door instead. However, students are pleased with the low prices and the friendly staff.\nRecommendations\nIt is recommended that a third counter is opened at lunchtime to shorten the queues. Secondly, the menu should include more fresh salads, fruit and a vegetarian option every day. Finally, a student committee could meet the kitchen staff once a month to suggest new dishes. If these changes are made, more students are likely to eat a balanced lunch at school.",
+   "notes_ru": [
+    "Абзац на каждый пункт задания.",
+    "Связки помогают читателю."
+   ],
+   "notes_kk": [
+    "Әр пунктке бір абзац.",
+    "Байланыстырушы сөздер оқырманға көмектеседі."
+   ]
+  },
+  {
+   "id": "W-B2-04",
+   "text_en": "Dear Sir or Madam,\nI am writing to complain about an order I placed on your website on 3 November. The order number is 58214, and I paid 34,990 tenge for a pair of SoundMax Pro wireless headphones in black.\nUnfortunately, the parcel that arrived yesterday contained a completely different product. Instead of the wireless model, I received the cheaper SoundMax Basic headphones, which have a cable and do not have noise cancelling. Moreover, they are white rather than black. I have kept all the packaging and the delivery note, and I can send photographs if necessary.\nAs you can imagine, I am very disappointed, because I needed the headphones for a long trip next week and chose your shop because of its fast delivery.\nI would be grateful if you could send me the correct headphones as soon as possible and arrange for a courier to collect the wrong ones at no cost to me. If the correct model is not available, I would like a full refund to my bank card.\nI look forward to your reply.\nYours faithfully,\nAsem Nurlanova",
+   "notes_ru": [
+    "Абзац на каждый пункт задания.",
+    "Связки помогают читателю."
+   ],
+   "notes_kk": [
+    "Әр пунктке бір абзац.",
+    "Байланыстырушы сөздер оқырманға көмектеседі."
+   ]
+  },
+  {
+   "id": "W-C1-01",
+   "text_en": "It is widely argued that the office is a thing of the past and that most employees will soon work from home. While the trend is undeniable, I believe the future is more likely to be a compromise than a revolution.\nThe advantages are considerable. Employees save hours every week that would otherwise be lost in traffic, and many report that they concentrate better without constant interruptions. Companies, for their part, can reduce the cost of renting expensive office space and recruit talented people who live far from the capital.\nNevertheless, the drawbacks are equally real. Young employees, in particular, learn a great deal simply by watching experienced colleagues, and this informal learning is hard to reproduce on a video call. Moreover, the line between work and private life can disappear, leading to longer hours and, eventually, burnout. Some managers also find it difficult to build trust and team spirit when they rarely meet their staff in person.\nOn balance, I would argue that a hybrid model will become the norm: two or three days at home for focused work, and the rest in the office for meetings, training and social contact. This arrangement keeps most of the benefits of flexibility while protecting the human relationships that make organisations work. Companies that insist on either extreme are likely to lose good employees to more flexible competitors.",
+   "notes_ru": [
+    "Абзац на каждый пункт задания.",
+    "Связки помогают читателю."
+   ],
+   "notes_kk": [
+    "Әр пунктке бір абзац.",
+    "Байланыстырушы сөздер оқырманға көмектеседі."
+   ]
+  },
+  {
+   "id": "W-C1-02",
+   "text_en": "Attracting international visitors to the Almaty region\nIntroduction\nThis report sets out to outline the region's main attractions, identify the difficulties foreign visitors currently face, and recommend practical measures to increase their number.\nMain attractions\nThe region offers a rare combination of mountain scenery and city life. The Shymbulak ski resort, Big Almaty Lake and the Charyn Canyon are all within a few hours of the city, while Almaty itself has lively cafés, museums and a growing food scene.\nCurrent problems\nA major obstacle is the lack of information in foreign languages. Signs at popular natural sites are often only in Kazakh and Russian, and public transport timetables are difficult to find online. Visitors also report that booking guided trips is complicated and that prices are not always clear. Finally, international flights to the region remain limited and relatively expensive.\nRecommendations\nIt would be advisable to introduce English signs at the ten most visited sites and to publish an official multilingual app with transport information and trusted tour operators. Training programmes for guides and hotel staff in English and Chinese would also improve visitors' experience. In the longer term, the office should work with airlines to promote direct routes from Europe and East Asia, possibly with seasonal discounts.\nConclusion\nIf these steps are taken, the region's natural advantages could turn it into a major destination within five years.",
+   "notes_ru": [
+    "Абзац на каждый пункт задания.",
+    "Связки помогают читателю."
+   ],
+   "notes_kk": [
+    "Әр пунктке бір абзац.",
+    "Байланыстырушы сөздер оқырманға көмектеседі."
+   ]
+  },
+  {
+   "id": "W-C1-03",
+   "text_en": "Dear Ms Larsen,\nI am writing to apply for the summer research internship advertised on your website. As a third-year student of environmental science at Al-Farabi Kazakh National University, I have long admired your organisation's work on water conservation in Central Asia, and I would be delighted to contribute to it.\nDuring my studies, I have specialised in hydrology and taken part in a field project monitoring water quality in the Ili river. This involved collecting samples, analysing data in Python and presenting the results to local authorities, which taught me to explain technical findings to non-specialists. Last year I also volunteered for a recycling campaign in my city, where I coordinated a team of twenty students and helped organise collection points in schools.\nI am fluent in Kazakh and Russian and have an advanced level of English, which would allow me to communicate both with local communities and with your international staff. I work well under pressure and enjoy combining fieldwork with research.\nThrough this internship, I hope to gain experience of how large environmental projects are planned and funded, and to develop my skills in data analysis and policy writing. I am confident that this experience would be invaluable for my future career in sustainable water management.\nThank you for considering my application. I would welcome the opportunity to discuss it with you.\nYours sincerely,\nAlina Bekova",
+   "notes_ru": [
+    "Абзац на каждый пункт задания.",
+    "Связки помогают читателю."
+   ],
+   "notes_kk": [
+    "Әр пунктке бір абзац.",
+    "Байланыстырушы сөздер оқырманға көмектеседі."
+   ]
+  },
+  {
+   "id": "W-C1-04",
+   "text_en": "A greener campus: proposal to the student council\nPurpose\nThe purpose of this proposal is to suggest practical and affordable ways of reducing the environmental impact of our campus.\nThe current situation\nAt present, the campus produces large amounts of plastic waste, mainly from drinks sold in the cafeterias. Lights and computers in many classrooms stay on overnight, and there is no system for sorting rubbish. Most students drive or take taxis, even though many live within three kilometres of the university.\nProposed measures\nFirstly, I propose that the cafeterias stop selling bottled water and install free drinking fountains, while offering a discount to students who bring their own cups. Secondly, motion sensors should be fitted to the lights in all classrooms and corridors. Thirdly, the university could create a bicycle-sharing scheme with fifty bicycles and secure parking near each building.\nBenefits and costs\nThese measures would not only reduce waste and energy use but also lower the university's electricity bills, which would pay for the sensors within about two years. The bicycle scheme would require an initial investment, but part of it could be covered by sponsorship from local businesses, and it would encourage a healthier lifestyle among students.\nConclusion\nI strongly believe that these steps would make our campus cleaner and more pleasant, and would show that the university takes its environmental responsibilities seriously.",
+   "notes_ru": [
+    "Абзац на каждый пункт задания.",
+    "Связки помогают читателю."
+   ],
+   "notes_kk": [
+    "Әр пунктке бір абзац.",
+    "Байланыстырушы сөздер оқырманға көмектеседі."
+   ]
+  }
+ ],
+ "criteria": [
+  {
+   "criterion": "content",
+   "name_ru": "Содержание",
+   "name_kk": "Мазмұны",
+   "max": 1.5
+  },
+  {
+   "criterion": "organisation",
+   "name_ru": "Структура",
+   "name_kk": "Құрылымы",
+   "max": 1.5
+  },
+  {
+   "criterion": "vocabulary",
+   "name_ru": "Лексика",
+   "name_kk": "Лексика",
+   "max": 1.5
+  },
+  {
+   "criterion": "grammar",
+   "name_ru": "Грамматика",
+   "name_kk": "Грамматика",
+   "max": 1.5
+  }
+ ],
+ "rubric": [
+  {
+   "criterion": "content",
+   "sub_ord": 1,
+   "code": "C1",
+   "kind": "M",
+   "name_ru": "Пункты задания раскрыты",
+   "name_kk": "Тапсырма пункттері ашылған",
+   "max": 0.3
+  },
+  {
+   "criterion": "content",
+   "sub_ord": 2,
+   "code": "C2",
+   "kind": "D",
+   "name_ru": "Пункты раскрыты подробно",
+   "name_kk": "Пункттер толық ашылған",
+   "max": 0.3
+  },
+  {
+   "criterion": "content",
+   "sub_ord": 3,
+   "code": "C3",
+   "kind": "D",
+   "name_ru": "Стиль подходит читателю",
+   "name_kk": "Стиль оқырманға сай",
+   "max": 0.3
+  },
+  {
+   "criterion": "content",
+   "sub_ord": 4,
+   "code": "C4",
+   "kind": "D",
+   "name_ru": "Цель текста достигнута",
+   "name_kk": "Мәтіннің мақсатына жеткен",
+   "max": 0.3
+  },
+  {
+   "criterion": "content",
+   "sub_ord": 5,
+   "code": "C5",
+   "kind": "M",
+   "name_ru": "Объём",
+   "name_kk": "Көлемі",
+   "max": 0.3
+  },
+  {
+   "criterion": "organisation",
+   "sub_ord": 1,
+   "code": "O1",
+   "kind": "D",
+   "name_ru": "Оформление по типу текста",
+   "name_kk": "Мәтін түріне сай рәсімдеу",
+   "max": 0.3
+  },
+  {
+   "criterion": "organisation",
+   "sub_ord": 2,
+   "code": "O2",
+   "kind": "D",
+   "name_ru": "Логичный порядок",
+   "name_kk": "Логикалық рет",
+   "max": 0.3
+  },
+  {
+   "criterion": "organisation",
+   "sub_ord": 3,
+   "code": "O3",
+   "kind": "D",
+   "name_ru": "Абзацы",
+   "name_kk": "Абзацтар",
+   "max": 0.3
+  },
+  {
+   "criterion": "organisation",
+   "sub_ord": 4,
+   "code": "O4",
+   "kind": "D",
+   "name_ru": "Связки",
+   "name_kk": "Байланыстырушы сөздер",
+   "max": 0.3
+  },
+  {
+   "criterion": "organisation",
+   "sub_ord": 5,
+   "code": "O5",
+   "kind": "M",
+   "name_ru": "Пунктуация",
+   "name_kk": "Тыныс белгілері",
+   "max": 0.3
+  },
+  {
+   "criterion": "vocabulary",
+   "sub_ord": 1,
+   "code": "V1",
+   "kind": "D",
+   "name_ru": "Запас слов для уровня",
+   "name_kk": "Деңгейге сай сөз қоры",
+   "max": 0.3
+  },
+  {
+   "criterion": "vocabulary",
+   "sub_ord": 2,
+   "code": "V2",
+   "kind": "M",
+   "name_ru": "Точность слов",
+   "name_kk": "Сөздердің дәлдігі",
+   "max": 0.3
+  },
+  {
+   "criterion": "vocabulary",
+   "sub_ord": 3,
+   "code": "V3",
+   "kind": "M",
+   "name_ru": "Орфография",
+   "name_kk": "Емле",
+   "max": 0.3
+  },
+  {
+   "criterion": "vocabulary",
+   "sub_ord": 4,
+   "code": "V4",
+   "kind": "D",
+   "name_ru": "Сочетания слов",
+   "name_kk": "Сөз тіркестері",
+   "max": 0.3
+  },
+  {
+   "criterion": "vocabulary",
+   "sub_ord": 5,
+   "code": "V5",
+   "kind": "D",
+   "name_ru": "Разнообразие",
+   "name_kk": "Әртүрлілік",
+   "max": 0.3
+  },
+  {
+   "criterion": "grammar",
+   "sub_ord": 1,
+   "code": "G1",
+   "kind": "D",
+   "name_ru": "Разнообразие структур",
+   "name_kk": "Құрылымдардың әртүрлілігі",
+   "max": 0.3
+  },
+  {
+   "criterion": "grammar",
+   "sub_ord": 2,
+   "code": "G2",
+   "kind": "M",
+   "name_ru": "Точность: базовая грамматика",
+   "name_kk": "Дәлдік: негізгі грамматика",
+   "max": 0.3
+  },
+  {
+   "criterion": "grammar",
+   "sub_ord": 3,
+   "code": "G3",
+   "kind": "M",
+   "name_ru": "Точность: грамматика уровня",
+   "name_kk": "Дәлдік: деңгей грамматикасы",
+   "max": 0.3
+  },
+  {
+   "criterion": "grammar",
+   "sub_ord": 4,
+   "code": "G4",
+   "kind": "M",
+   "name_ru": "Повторяющиеся ошибки",
+   "name_kk": "Қайталанатын қателер",
+   "max": 0.3
+  },
+  {
+   "criterion": "grammar",
+   "sub_ord": 5,
+   "code": "G5",
+   "kind": "D",
+   "name_ru": "Сложные предложения",
+   "name_kk": "Құрмалас сөйлемдер",
+   "max": 0.3
+  }
+ ],
+ "bands": [
+  {
+   "band": "above",
+   "band_ord": 1,
+   "min": 5.4,
+   "label_ru": "Выше {L}",
+   "label_kk": "{L} деңгейінен жоғары",
+   "cheer_ru": "Отличная работа — можно пробовать следующий уровень.",
+   "cheer_kk": "Тамаша жұмыс — келесі деңгейді байқап көруге болады."
+  },
+  {
+   "band": "at",
+   "band_ord": 2,
+   "min": 4.5,
+   "label_ru": "Уровень {L}",
+   "label_kk": "{L} деңгейі",
+   "cheer_ru": "Вы пишете на уровне задания.",
+   "cheer_kk": "Сіз тапсырма деңгейінде жазасыз."
+  },
+  {
+   "band": "almost",
+   "band_ord": 3,
+   "min": 3.6,
+   "label_ru": "Почти {L}",
+   "label_kk": "{L} деңгейіне жақын",
+   "cheer_ru": "Ещё немного — и уровень {L}.",
+   "cheer_kk": "Тағы аздап — және {L} деңгейі."
+  },
+  {
+   "band": "below",
+   "band_ord": 4,
+   "min": 0,
+   "label_ru": "Пока ниже {L}",
+   "label_kk": "Әзірге {L} деңгейінен төмен",
+   "cheer_ru": "Каждая попытка приближает к цели.",
+   "cheer_kk": "Әр талпыныс мақсатқа жақындатады."
+  }
+ ]
+}

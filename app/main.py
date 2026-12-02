@@ -35,6 +35,7 @@ from app.modules.comprehension import models as _comprehension_models  # noqa: F
 from app.modules.consent import api as consent_api
 from app.modules.consent import models as _consent_models  # noqa: F401  (register tables)
 from app.modules.content import models as _content_models  # noqa: F401  (register tables)
+from app.modules.content import writing_models as _writing_content_models  # noqa: F401
 from app.modules.curriculum import api as curriculum_api
 from app.modules.curriculum import models as _curriculum_models  # noqa: F401  (register tables)
 from app.modules.identity import api as identity_api

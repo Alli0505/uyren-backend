@@ -31,6 +31,7 @@ from app.modules.assessment.queue import ArqGradingQueue
 from app.modules.assessment.stub import StubGrader
 from app.modules.consent import models as _consent_models  # noqa: F401
 from app.modules.content import models as _content_models  # noqa: F401
+from app.modules.content import writing_models as _writing_content_models  # noqa: F401
 from app.modules.content.client import TilmateClient
 from app.modules.curriculum import models as _curriculum_models  # noqa: F401
 from app.modules.identity.models import User
