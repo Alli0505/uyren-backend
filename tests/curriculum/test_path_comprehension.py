@@ -161,3 +161,21 @@ async def test_a_learner_with_nothing_done_starts_at_the_first_mission(app, clie
     _, headers = await user(client, sender)
     first = (await _path(client, headers))["units"][0]
     assert _states(first) == ["now"] + ["locked"] * 6
+
+
+async def test_a_retired_checkpoint_passes_by_the_last_speaking_mission(app, client, sender, mixed_path):
+    from app.modules.content.models import TilmateTask
+
+    user_id, headers = await user(client, sender)
+    for t in FAMILY[:-1]:
+        await _speak(app, user_id, t["id"])
+    async with app.state.sessionmaker() as session:
+        (await session.get(TilmateTask, FAMILY[-1]["id"])).retired_at = app.state.clock()
+        await session.commit()
+    await _speak(app, user_id, FOOD[0]["id"])  # already on into unit 2
+    first, second = (await _path(client, headers))["units"]
+    # The reading mission now sits last in unit 1, but it never decides whether the unit is passed.
+    assert first["missions"][-1]["kind"] == "reading"
+    assert first["passed"] is True
+    assert _states(first)[-1] == "open"
+    assert _states(second)[:2] == ["done", "now"]

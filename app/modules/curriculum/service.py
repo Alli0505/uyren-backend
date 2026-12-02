@@ -196,8 +196,9 @@ class _UnitSteps:
         if checkpoint is not None and checkpoint.finished:
             return True
         if checkpoint is not None and checkpoint.retired:
-            visible = self.visible
-            return bool(visible) and visible[-1].finished
+            # The last speaking mission stands in: a listening or reading mission never decides a unit.
+            speaking = [s for s in self.visible if s.mission.kind not in COMPREHENSION_KINDS]
+            return bool(speaking) and speaking[-1].finished
         return False
 
 
