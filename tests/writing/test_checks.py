@@ -7,7 +7,7 @@ from tests.writing.helpers import task_row
 
 DATA = json.loads(FIXTURE.read_text(encoding="utf-8"))
 TASK = next(t for t in DATA["tasks"] if t["id"] == "W-A1-01")
-MODEL = next(m for m in DATA["models"] if m["id"] == "W-A1-01")["text_en"]
+MODEL = next(m for m in DATA["models"] if m["id"] == "W-A1-01")["model_answer"]
 OWN = (
     "Hello Dias,\nI am so sorry! I missed the first bus because my little brother could not find his shoes. "
     "I will arrive at half past five, so please buy the tickets and keep a seat for me.\nAsel"
@@ -77,4 +77,4 @@ def test_profanity_is_unsafe():
 
 def test_every_fixture_model_answer_reads_as_english():
     for task, model in zip(DATA["tasks"], DATA["models"], strict=True):
-        assert precheck(model["text_en"], task, None, 0.30) is None, task["id"]
+        assert precheck(model["model_answer"], task, None, 0.30) is None, task["id"]

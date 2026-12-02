@@ -24,7 +24,7 @@ from app.modules.mission.runs import AccountClosed
 from app.modules.writing.checks import precheck, word_count
 from app.modules.writing.models import GRADED, GRADING, QUEUED, WritingAttempt
 from app.modules.writing.quota import WritingLimit, claim_attempt
-from app.modules.writing.views import attempt_summary, model_view, task_card
+from app.modules.writing.views import attempt_summary, model_text, model_view, task_card
 
 logger = logging.getLogger("uyren.writing")
 router = APIRouter(prefix="/v1/writing", tags=["writing"])
@@ -165,8 +165,7 @@ async def send_attempt(
         word_count=words,
         tries=0,
     )
-    model_text = (task.model or {}).get("text_en")
-    stopped = precheck(body.text, task.payload, model_text, settings.writing_copy_threshold)
+    stopped = precheck(body.text, task.payload, model_text(task), settings.writing_copy_threshold)
     try:
         if stopped is not None:
             attempt.status, attempt.created_at, attempt.updated_at = stopped, now, now
