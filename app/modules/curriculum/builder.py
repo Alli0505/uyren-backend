@@ -1,13 +1,17 @@
 """Builds a draft curriculum from the tilmate task mirror. Pure and deterministic: same input, same plan."""
 
 from collections import defaultdict
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from app.modules.curriculum.themes import MIXED, can_do, theme_rank, titles
 
 LEVELS = ("A1", "A2", "B1", "B2", "C1")
 MIN_THEME_UNIT = 5
 MAX_MIXED_UNIT = 8
+# Where a unit's listening and reading missions go (docs/listening-reading-v1.md): 3rd and 6th,
+# never after the checkpoint.
+LISTENING_AT = 3
+READING_AT = 6
 
 
 @dataclass(frozen=True)
@@ -20,9 +24,20 @@ class TaskRef:
 
 @dataclass(frozen=True)
 class MissionPlan:
-    task_id: str
+    task_id: str | None
     type_ord: int
-    kind: str  # "task" | "checkpoint"
+    kind: str  # "task" | "checkpoint" | "listening" | "reading"
+    library_id: str | None = None
+
+
+@dataclass(frozen=True)
+class ItemRef:
+    """A library clip or text, with the stems of its words (for theme fit)."""
+
+    source: str  # "listening" | "reading"
+    item_id: str
+    level: str
+    stems: frozenset[str]
 
 
 @dataclass(frozen=True)
@@ -35,6 +50,8 @@ class UnitPlan:
     can_do_kk: str
     can_do_ru: str
     missions: tuple[MissionPlan, ...]
+    # The themes of the unit's tasks: one for a themed unit, several for a mixed one.
+    themes: tuple[str, ...] = ()
 
 
 def _missions(tasks: list[TaskRef]) -> tuple[MissionPlan, ...]:
@@ -49,7 +66,8 @@ def _missions(tasks: list[TaskRef]) -> tuple[MissionPlan, ...]:
 def _unit(level: str, order: int, theme: str, tasks: list[TaskRef]) -> UnitPlan:
     title_kk, title_ru = titles(theme)
     can_kk, can_ru = can_do(theme)
-    return UnitPlan(level, order, theme, title_kk, title_ru, can_kk, can_ru, _missions(tasks))
+    themes = tuple(sorted({t.theme for t in tasks}))
+    return UnitPlan(level, order, theme, title_kk, title_ru, can_kk, can_ru, _missions(tasks), themes)
 
 
 def _level_units(level: str, tasks: list[TaskRef]) -> list[UnitPlan]:
@@ -71,3 +89,37 @@ def build_draft(tasks: list[TaskRef]) -> list[UnitPlan]:
     for task in tasks:
         by_level[task.level].append(task)
     return [unit for level in LEVELS for unit in _level_units(level, by_level.get(level, []))]
+
+
+def _best(items: list[ItemRef], unit_stems: frozenset[str]) -> ItemRef | None:
+    """The best theme fit; ties and zero fits go to the smallest id."""
+    return min(items, key=lambda i: (-len(i.stems & unit_stems), i.item_id), default=None)
+
+
+def _insert(missions: tuple[MissionPlan, ...], mission: MissionPlan, at: int) -> tuple[MissionPlan, ...]:
+    """Puts `mission` at 1-based position `at`, but never after the checkpoint (always last)."""
+    index = min(at - 1, len(missions) - 1)
+    return (*missions[:index], mission, *missions[index:])
+
+
+def place_comprehension(
+    units: list[UnitPlan], items: list[ItemRef], theme_stems: dict[tuple[str, str], frozenset[str]]
+) -> list[UnitPlan]:
+    """Gives every unit one listening and one reading mission: the unused clip and text of its level that best
+    fit its theme, at positions 3 and 6. A level that runs out leaves later units without one."""
+    unused: dict[tuple[str, str], list[ItemRef]] = defaultdict(list)
+    for ref in items:
+        unused[(ref.level, ref.source)].append(ref)
+    placed: list[UnitPlan] = []
+    for unit in units:
+        unit_stems = frozenset().union(*(theme_stems.get((unit.level, t), frozenset()) for t in unit.themes))
+        missions = unit.missions
+        for source, at in (("listening", LISTENING_AT), ("reading", READING_AT)):
+            pool = unused[(unit.level, source)]
+            best = _best(pool, unit_stems)
+            if best is None or not missions:
+                continue
+            pool.remove(best)
+            missions = _insert(missions, MissionPlan(None, 0, source, best.item_id), at)
+        placed.append(replace(unit, missions=missions))
+    return placed

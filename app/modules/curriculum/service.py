@@ -9,16 +9,30 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import AppError
 from app.modules.content.models import TilmateTask
-from app.modules.curriculum.builder import TaskRef, build_draft
-from app.modules.curriculum.models import ARCHIVED, DRAFT, PUBLISHED, CurriculumVersion, Mission, Unit
+from app.modules.curriculum.builder import ItemRef, TaskRef, build_draft, place_comprehension
+from app.modules.curriculum.models import (
+    ARCHIVED,
+    COMPREHENSION_KINDS,
+    DRAFT,
+    PUBLISHED,
+    CurriculumVersion,
+    Mission,
+    Unit,
+)
+from app.modules.library.models import LibraryItem
 from app.modules.mission.runs import finished_task_ids
+from app.modules.practice.words import stems
 
 
 async def create_draft_from_mirror(session: AsyncSession, label: str, now: datetime) -> CurriculumVersion:
     tasks = (await session.scalars(select(TilmateTask).where(TilmateTask.retired_at.is_(None)))).all()
     if not tasks:
         raise AppError("content_empty", "The task mirror is empty; run the tilmate sync first", 409)
-    plans = build_draft([TaskRef(t.id, t.level, t.type_ord, t.theme) for t in tasks])
+    plans = place_comprehension(
+        build_draft([TaskRef(t.id, t.level, t.type_ord, t.theme) for t in tasks]),
+        await _comprehension_items(session),
+        await _theme_stems(session),
+    )
     version = CurriculumVersion(label=label, status=DRAFT)
     session.add(version)
     await session.flush()
@@ -36,11 +50,53 @@ async def create_draft_from_mirror(session: AsyncSession, label: str, now: datet
         session.add(unit)
         await session.flush()
         session.add_all(
-            Mission(unit_id=unit.id, position=i, kind=m.kind, tilmate_task_id=m.task_id)
+            Mission(
+                unit_id=unit.id,
+                position=i,
+                kind=m.kind,
+                tilmate_task_id=m.task_id,
+                library_source=m.kind if m.library_id else None,
+                library_id=m.library_id,
+            )
             for i, m in enumerate(plan.missions, start=1)
         )
     await session.commit()
     return version
+
+
+def _item_text(item: LibraryItem) -> str:
+    if item.source == "listening":
+        return " ".join(str(line.get("text") or "") for line in item.payload.get("lines") or [])
+    return str(item.payload.get("text_en") or "")
+
+
+async def _comprehension_items(session: AsyncSession) -> list[ItemRef]:
+    """Live listening clips and reading texts, with their words' stems."""
+    rows = await session.scalars(
+        select(LibraryItem).where(
+            LibraryItem.source.in_(COMPREHENSION_KINDS), LibraryItem.retired_at.is_(None)
+        )
+    )
+    return [
+        ItemRef(item.source, item.id, item.level or "", frozenset(stems(_item_text(item))))
+        for item in rows.all()
+    ]
+
+
+async def _theme_stems(session: AsyncSession) -> dict[tuple[str, str], frozenset[str]]:
+    """Each theme's word stems per level, from the vocabulary (topic names are the task themes)."""
+    rows = await session.scalars(
+        select(LibraryItem).where(LibraryItem.source == "vocab_words", LibraryItem.retired_at.is_(None))
+    )
+    found: dict[tuple[str, str], set[str]] = {}
+    for word in rows.all():
+        payload = word.payload
+        if payload.get("quizzable") is False or not payload.get("topic_name"):
+            continue
+        found.setdefault((word.level or "", str(payload["topic_name"])), set()).update(
+            stems(str(payload.get("english") or ""))
+        )
+    return {key: frozenset(value) for key, value in found.items()}
 
 
 async def publish(session: AsyncSession, version_id: int, now: datetime) -> None:
