@@ -30,6 +30,7 @@ from app.modules.billing import api as billing_api
 from app.modules.billing import dev_checkout
 from app.modules.billing.checkout import DevCheckout
 from app.modules.billing.quota import DbQuotaGate
+from app.modules.comprehension import api as comprehension_api
 from app.modules.comprehension import models as _comprehension_models  # noqa: F401  (register tables)
 from app.modules.consent import api as consent_api
 from app.modules.consent import models as _consent_models  # noqa: F401  (register tables)
@@ -185,6 +186,7 @@ def create_app(
     app.include_router(billing_api.router)
     app.include_router(review_api.router)
     app.include_router(practice_api.router)
+    app.include_router(comprehension_api.router)
     app.include_router(placement_api.router)
     app.include_router(reminders_api.router)
     app.include_router(beta_api.router)
