@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import AppError
 from app.modules.assessment.models import DONE, Assessment
+from app.modules.comprehension.models import ComprehensionRun
 from app.modules.content.models import TilmateTask
 from app.modules.curriculum.builder import LEVELS
 from app.modules.curriculum.service import path_for
@@ -79,7 +80,8 @@ async def turn_audio_key(
 
 
 async def finished_days(session: AsyncSession, user_id: uuid.UUID) -> Counter[date]:
-    """Finished missions per Kazakhstan day (level checks excluded): what streaks are made of."""
+    """Finished missions per Kazakhstan day (level checks excluded), listening and reading included: what
+    streaks are made of (docs/listening-reading-v1.md)."""
     finished = (
         await session.scalars(
             select(MissionRun.finished_at).where(
@@ -87,7 +89,10 @@ async def finished_days(session: AsyncSession, user_id: uuid.UUID) -> Counter[da
             )
         )
     ).all()
-    return Counter(local_day(moment) for moment in finished if moment is not None)
+    answered = (
+        await session.scalars(select(ComprehensionRun.finished_at).where(ComprehensionRun.user_id == user_id))
+    ).all()
+    return Counter(local_day(moment) for moment in [*finished, *answered] if moment is not None)
 
 
 async def recent_finished_days(
@@ -99,8 +104,13 @@ async def recent_finished_days(
             MissionRun.user_id.in_(user_ids), MissionRun.finished_at >= since, _MISSION
         )
     )
+    answered = await session.execute(
+        select(ComprehensionRun.user_id, ComprehensionRun.finished_at).where(
+            ComprehensionRun.user_id.in_(user_ids), ComprehensionRun.finished_at >= since
+        )
+    )
     days: dict[uuid.UUID, set[date]] = defaultdict(set)
-    for user_id, finished_at in rows:
+    for user_id, finished_at in [*rows, *answered]:
         days[user_id].add(local_day(finished_at))
     return days
 

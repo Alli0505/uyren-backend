@@ -1,6 +1,7 @@
 # Listening and reading missions v1
 
-Status: design, 2 Dec 2026. Project 3 of 4 in "the other skills around speaking" (after the fix loop,
+Status: built, 2 Dec 2026 (backend `app/modules/comprehension/`, curriculum builder and path; app in uyren-mobile
+`lib/features/comprehension/`). Project 3 of 4 in "the other skills around speaking" (after the fix loop,
 `docs/practice-v1.md`, and Get ready, `docs/get-ready-v1.md`; next: writing missions).
 
 ## Why

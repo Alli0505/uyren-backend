@@ -9,6 +9,7 @@ from typing import Any
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.modules.comprehension.skills import comprehension_skill
 from app.modules.library.models import LibraryItem
 from app.modules.library.repository import LEVEL_ORDER
 from app.modules.practice.mastery import MASTERED, NEW, PRACTISING
@@ -65,6 +66,8 @@ async def skills(session: AsyncSession, user_id: uuid.UUID, level: str) -> dict[
     return {
         "grammar": await grammar_skill(session, user_id, level),
         "vocabulary": await vocabulary_skill(session, user_id),
+        "listening": await comprehension_skill(session, user_id, "listening"),
+        "reading": await comprehension_skill(session, user_id, "reading"),
     }
 
 
