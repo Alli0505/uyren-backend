@@ -173,7 +173,7 @@ async def send_attempt(
             session.add(attempt)
             await session.commit()
             return _answer(response, attempt)
-        await claim_attempt(
+        stored = await claim_attempt(
             session, attempt, now, settings.free_missions_per_day, settings.plus_writing_per_day
         )
     except QuotaUsed:
@@ -190,6 +190,8 @@ async def send_attempt(
         if existing is None:
             raise
         return _answer(response, _resend(existing, user.id, task.id))
+    if stored is not attempt:
+        return _answer(response, _resend(stored, user.id, task.id))
     await _enqueue(request, attempt.id)
     return _answer(response, attempt)
 

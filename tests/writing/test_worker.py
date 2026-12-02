@@ -81,3 +81,10 @@ async def test_sweeper_requeues_stuck_attempts_and_gives_up_after_the_last_try(a
     much_later = later + timedelta(minutes=3)
     assert await sweep_writing({**ctx, "clock": lambda: much_later}) == {"requeued": 0, "failed": 1}
     assert (await _status(app, attempt_id)).status == FAILED
+
+
+async def test_a_failed_try_goes_back_to_the_queue(app, attempt_id):
+    with pytest.raises(Retry):
+        await grade_writing(ctx_for(app, grader=BrokenGrader()), str(attempt_id))
+    assert (await _status(app, attempt_id)).status == QUEUED
+    assert await grade_writing(ctx_for(app, job_try=2), str(attempt_id)) == GRADED

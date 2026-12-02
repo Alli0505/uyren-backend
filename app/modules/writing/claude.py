@@ -87,7 +87,8 @@ def _result(out: WritingGradeOut) -> GraderResult:
 
 def _rude(out: WritingGradeOut) -> bool:
     texts = [out.summary, *out.strengths, *(s.why for s in out.d_scores)]
-    texts += [c.explanation for c in out.corrections] + [p.comment for p in out.praise]
+    texts += [t for c in out.corrections for t in (c.explanation, c.suggestion)]
+    texts += [p.comment for p in out.praise] + [out.improved_text]
     texts += [p.text for p in out.priorities]
     return any(contains_profanity(t) for t in texts if t)
 

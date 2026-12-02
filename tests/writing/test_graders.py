@@ -122,3 +122,16 @@ def test_build_returns_stub_without_key(tmp_path):
         otp_pepper="p",
     )
     assert isinstance(build_writing_grader(settings), StubWritingGrader)
+
+
+@pytest.mark.parametrize("field", ["improved_text", "corrections"])
+async def test_rude_suggestion_or_improved_text_is_a_retry(field):
+    out = parsed()
+    if field == "improved_text":
+        rude = out.model_copy(update={"improved_text": "Hi Dias, the fucking bus"})
+    else:
+        fix = out.corrections[0].model_copy(update={"suggestion": "shit bus"})
+        rude = out.model_copy(update={"corrections": [fix]})
+    client, _ = _client(rude)
+    with pytest.raises(WritingGradingFailed):
+        await ClaudeWritingGrader(client, "m").grade(data())

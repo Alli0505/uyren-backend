@@ -175,3 +175,15 @@ async def test_mission_id_is_kept_only_for_its_own_writing_mission(app, client, 
     async with app.state.sessionmaker() as session:
         attempt = await session.get(WritingAttempt, uuid.UUID(response.json()["data"]["attempt_id"]))
         assert attempt.mission_id is None
+
+
+async def test_same_attempt_id_sent_twice_at_once_counts_once_and_never_402(app, client, learner):
+    import asyncio
+
+    _, headers = learner
+    attempt_id = uuid.uuid4()
+    first, second = await asyncio.gather(
+        send(client, headers, attempt_id=attempt_id), send(client, headers, attempt_id=attempt_id)
+    )
+    assert sorted([first.status_code, second.status_code]) == [202, 202]
+    assert await used_today(client, headers) == 1

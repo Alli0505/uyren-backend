@@ -117,7 +117,9 @@ def _measured(
     code: str, text: str, task: dict[str, Any], result: GraderResult, corrections: list[dict], lang: str
 ) -> tuple[float, list[str]]:
     if code == "C1":
-        covered = result.points_covered
+        # One verdict per task point, whatever the model returned: missing ones are not covered.
+        points = len(task.get("points_en") or []) or len(result.points_covered)
+        covered = (list(result.points_covered) + [False] * points)[:points]
         return c1(covered), [WHY["C1"][lang].format(done=sum(covered), all=len(covered))]
     if code == "C5":
         words, lo, hi = word_count(text), int(task.get("words_min") or 0), int(task.get("words_max") or 0)

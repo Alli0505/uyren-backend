@@ -51,7 +51,7 @@ from app.modules.writing import models as _writing_models  # noqa: F401
 from app.modules.writing.claude import build_writing_grader
 from app.modules.writing.models import FAILED as WRITING_FAILED
 from app.modules.writing.models import QUEUED as WRITING_QUEUED
-from app.modules.writing.pipeline import grade_attempt, mark_failed, stuck_attempts
+from app.modules.writing.pipeline import grade_attempt, mark_failed, requeue, stuck_attempts
 
 logger = logging.getLogger("uyren.worker")
 quiet_http_logs()  # at import: arq configures logging before startup runs
@@ -202,6 +202,8 @@ async def grade_writing(ctx: dict[str, Any], attempt_id: str) -> str:
         attempt = ctx["job_try"]
         logger.exception("Grading text %s failed (attempt %s of %s)", attempt_id, attempt, MAX_TRIES)
         if attempt < MAX_TRIES:
+            async with sessionmaker() as session:
+                await requeue(session, uuid.UUID(attempt_id), clock())
             raise Retry(defer=BACKOFF_S[attempt - 1]) from None
         async with sessionmaker() as session:
             await mark_failed(session, uuid.UUID(attempt_id), clock())

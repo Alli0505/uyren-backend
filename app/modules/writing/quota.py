@@ -29,11 +29,17 @@ async def writing_counted_today(session: AsyncSession, attempt: WritingAttempt, 
 
 async def claim_attempt(
     session: AsyncSession, attempt: WritingAttempt, now: datetime, free_limit: int, plus_limit: int
-) -> None:
+) -> WritingAttempt:
     """Stores `attempt` as counted, under the learner's lock so two sends at once cannot both pass.
 
+    Returns the stored attempt: `attempt` itself, or the one already stored under its id (a resend).
     Raises QuotaUsed (free), WritingLimit (Plus) or AccountClosed (deleted learner), storing nothing."""
     await lock_live_learner(session, attempt.user_id, exclusive=True)
+    # The same id sent twice at once: the first send won while this one waited for the lock.
+    stored = await session.get(WritingAttempt, attempt.id, populate_existing=True)
+    if stored is not None:
+        await session.commit()  # releases the lock; nothing changed (a rollback would expire `stored`)
+        return stored
     if await active_plus(session, attempt.user_id, now) is not None:
         if await writing_counted_today(session, attempt, now) >= plus_limit:
             await session.rollback()
@@ -46,3 +52,4 @@ async def claim_attempt(
     attempt.counted_at = attempt.created_at = attempt.updated_at = now
     session.add(attempt)
     await session.commit()
+    return attempt

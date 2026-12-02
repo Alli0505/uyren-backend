@@ -12,10 +12,11 @@ from app.modules.content.writing_models import WritingReference, WritingTask
 from app.modules.content.writing_sync import REFERENCE_ID
 from app.modules.identity.models import User
 from app.modules.library.repository import grammar_topics_upto
+from app.modules.mission.runs import AccountClosed, lock_live_learner
 from app.modules.practice.mastery import knock_back
 from app.modules.writing.models import FAILED, GRADED, GRADING, OFF_TOPIC, QUEUED, UNSAFE, WritingAttempt
-from app.modules.writing.ports import WritingGradeInput, WritingGrader
-from app.modules.writing.report import build_report
+from app.modules.writing.ports import WritingGradeInput, WritingGrader, WritingGradingFailed
+from app.modules.writing.report import build_report, sentence_count
 
 logger = logging.getLogger("uyren.writing")
 SKIPPED = "skipped"
@@ -38,7 +39,9 @@ async def _claim_for_grading(
     if row is None:
         return None
     attempt, deleted_at = row
-    if deleted_at is not None or attempt.status not in (QUEUED, GRADING):
+    # Only a queued attempt: one another job is grading right now is left to it (a failed try goes
+    # back to `queued`, and the sweeper re-queues a job that died).
+    if deleted_at is not None or attempt.status != QUEUED:
         await session.rollback()
         return None
     attempt.status, attempt.tries, attempt.updated_at = GRADING, attempt.tries + 1, now
@@ -68,6 +71,14 @@ async def grade_attempt(
         lang=attempt.lang,
     )
     result = await grader.grade(data)
+    if not result.sentences and sentence_count(attempt.text):
+        raise WritingGradingFailed("the grader judged no sentences of a text that has some")
+    try:
+        # A deleted learner gets nothing written (the purge may be running now).
+        await lock_live_learner(session, attempt.user_id)
+    except AccountClosed:
+        await session.rollback()
+        return SKIPPED
     attempt.grader, attempt.updated_at, attempt.graded_at = grader.name, now, now
     if result.unsafe or result.off_topic:
         attempt.status = UNSAFE if result.unsafe else OFF_TOPIC
@@ -92,6 +103,16 @@ async def _knock_back(session: AsyncSession, attempt: WritingAttempt, report: di
             await knock_back(session, attempt.user_id, topic_ids, now)
     except Exception:
         logger.exception("Practice update failed for writing attempt %s; the report is kept", attempt.id)
+
+
+async def requeue(session: AsyncSession, attempt_id: uuid.UUID, now: datetime) -> None:
+    """A try that failed: back to the queue for the job's next try."""
+    await session.execute(
+        update(WritingAttempt)
+        .where(WritingAttempt.id == attempt_id, WritingAttempt.status == GRADING)
+        .values(status=QUEUED, updated_at=now)
+    )
+    await session.commit()
 
 
 async def mark_failed(session: AsyncSession, attempt_id: uuid.UUID, now: datetime) -> None:

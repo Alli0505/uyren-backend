@@ -8,6 +8,7 @@ from app.modules.identity.models import User
 from app.modules.practice.models import TopicProgress
 from app.modules.writing.models import FAILED, GRADED, GRADING, OFF_TOPIC, QUEUED, WritingAttempt
 from app.modules.writing.pipeline import grade_attempt, mark_failed, stuck_attempts
+from app.modules.writing.ports import WritingGradingFailed
 from app.modules.writing.quota import claim_attempt
 from app.modules.writing.scoring import GraderResult
 from app.modules.writing.stub import StubWritingGrader
@@ -142,3 +143,69 @@ async def test_sweeper_finds_stuck_attempts(app, learner):
         await session.commit()
         assert await stuck_attempts(session, later + timedelta(minutes=3), 10) == []
         assert [a.id for a in await stuck_attempts(session, later + timedelta(minutes=12), 10)] == [queued_id]
+
+
+async def test_an_attempt_another_job_is_grading_is_skipped(app, learner):
+    attempt_id = await _queued(app, learner)
+    async with app.state.sessionmaker() as session:
+        await session.execute(
+            update(WritingAttempt)
+            .where(WritingAttempt.id == attempt_id)
+            .values(status=GRADING, updated_at=app.state.clock())
+        )
+        await session.commit()
+    assert await _grade(app, attempt_id) == "skipped"
+
+
+async def test_the_model_cannot_shrink_the_task_points(app, learner):
+    attempt_id = await _queued(app, learner)
+    await _grade(app, attempt_id, FakeGrader(points_covered=[True, True]))  # the task has 3 points
+    c1 = (await _get(app, attempt_id)).report["criteria"]["content"][0]
+    assert c1["score"] == 0.2 and c1["why"] == ["Раскрыто пунктов задания: 2 из 3."]
+
+
+async def test_no_sentence_judgements_for_a_real_text_is_a_retry(app, learner):
+    attempt_id = await _queued(app, learner)
+    with pytest.raises(WritingGradingFailed):
+        await _grade(app, attempt_id, FakeGrader(sentences=[]))
+
+
+class DeletingGrader(FakeGrader):
+    """The learner deletes their account while the model is thinking."""
+
+    def __init__(self, app, user_id, correction) -> None:
+        super().__init__(corrections=[correction])
+        self.app, self.user_id = app, user_id
+
+    async def grade(self, data):
+        async with self.app.state.sessionmaker() as session:
+            await session.execute(
+                update(User).where(User.id == self.user_id).values(deleted_at=self.app.state.clock())
+            )
+            await session.commit()
+        return await super().grade(data)
+
+
+async def test_nothing_is_written_for_a_learner_who_left_during_grading(app, learner):
+    await seed_topic(app, "G-A1-03", "A1")
+    async with app.state.sessionmaker() as session:
+        session.add(
+            TopicProgress(
+                user_id=learner, topic_id="G-A1-03", state="mastered", recent=[], updated_at=app.state.clock()
+            )
+        )
+        await session.commit()
+    correction = {
+        "original": "I am late",
+        "suggestion": "I'm late",
+        "type": "grammar",
+        "sub": "G2",
+        "severity": "minor",
+        "explanation": "x",
+        "topic_id": "G-A1-03",
+    }
+    attempt_id = await _queued(app, learner)
+    assert await _grade(app, attempt_id, DeletingGrader(app, learner, correction)) == "skipped"
+    assert (await _get(app, attempt_id)).report is None
+    async with app.state.sessionmaker() as session:
+        assert (await session.get(TopicProgress, (learner, "G-A1-03"))).state == "mastered"
