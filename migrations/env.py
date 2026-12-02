@@ -10,6 +10,7 @@ from app.core.db import Base, make_engine
 from app.modules.assessment import models as _assessment  # noqa: F401
 from app.modules.beta import models as _beta  # noqa: F401
 from app.modules.billing import models as _billing  # noqa: F401
+from app.modules.comprehension import models as _comprehension  # noqa: F401
 from app.modules.consent import models as _consent  # noqa: F401
 from app.modules.content import models as _content  # noqa: F401
 from app.modules.curriculum import models as _curriculum  # noqa: F401

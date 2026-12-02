@@ -4,8 +4,10 @@ import uuid
 from datetime import datetime
 
 from sqlalchemy import (
+    CheckConstraint,
     DateTime,
     ForeignKey,
+    ForeignKeyConstraint,
     Identity,
     Index,
     Integer,
@@ -58,15 +60,41 @@ class Unit(Base):
     can_do_ru: Mapped[str] = mapped_column(String(200))
 
 
+LISTENING = "listening"
+READING = "reading"
+COMPREHENSION_KINDS = (LISTENING, READING)
+
+
 class Mission(Base):
+    """A step of the path: a speaking task (`task`, `checkpoint`), or a library clip or text with questions
+    (`listening`, `reading`, docs/listening-reading-v1.md)."""
+
     __tablename__ = "missions"
-    __table_args__ = (UniqueConstraint("unit_id", "position", name="uq_missions_unit_position"),)
+    __table_args__ = (
+        UniqueConstraint("unit_id", "position", name="uq_missions_unit_position"),
+        ForeignKeyConstraint(
+            ["library_source", "library_id"],
+            ["library_items.source", "library_items.id"],
+            name="fk_missions_library_item",
+            ondelete="RESTRICT",
+        ),
+        CheckConstraint(
+            "(kind IN ('task', 'checkpoint') AND tilmate_task_id IS NOT NULL AND library_id IS NULL"
+            " AND library_source IS NULL)"
+            " OR (kind IN ('listening', 'reading') AND tilmate_task_id IS NULL AND library_source = kind"
+            " AND library_id IS NOT NULL)",
+            name="target",
+        ),
+    )
 
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
     unit_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("units.id", ondelete="CASCADE"), index=True)
     position: Mapped[int] = mapped_column(SmallInteger)
     kind: Mapped[str] = mapped_column(String(16))
     # Tasks are soft-retired, never deleted, so RESTRICT keeps every mission pointing at a real task.
-    tilmate_task_id: Mapped[str] = mapped_column(
+    tilmate_task_id: Mapped[str | None] = mapped_column(
         ForeignKey("tilmate_tasks.id", ondelete="RESTRICT"), index=True
     )
+    # Library items are soft-retired too (docs/library-v1.md).
+    library_source: Mapped[str | None] = mapped_column(String(24))
+    library_id: Mapped[str | None] = mapped_column(String(48))

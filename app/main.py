@@ -30,6 +30,7 @@ from app.modules.billing import api as billing_api
 from app.modules.billing import dev_checkout
 from app.modules.billing.checkout import DevCheckout
 from app.modules.billing.quota import DbQuotaGate
+from app.modules.comprehension import models as _comprehension_models  # noqa: F401  (register tables)
 from app.modules.consent import api as consent_api
 from app.modules.consent import models as _consent_models  # noqa: F401  (register tables)
 from app.modules.content import models as _content_models  # noqa: F401  (register tables)
