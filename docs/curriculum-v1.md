@@ -17,10 +17,14 @@ tilmate owns the speaking tasks; Uyren owns how they are grouped, ordered and vo
 
 - `curriculum_versions` (draft → published). Runs record the version they started on.
 - `units`: level, order, theme, title kk/ru, can-do kk/ru.
-- `missions`: unit, order, kind (`task` | `checkpoint`), `tilmate_task_id`.
+- `missions`: unit, order, kind (`task` | `checkpoint` | `listening` | `reading`), and either `tilmate_task_id`
+  (speaking) or `library_source` + `library_id` (a tilmate clip or text, `docs/listening-reading-v1.md`); a check
+  constraint keeps the two apart.
 - Draft builder (deterministic, re-runnable): per level, every theme with ≥ 5 tasks becomes a unit,
   smaller themes merge into "Аралас тақырыптар / Разные темы"; inside a unit, missions follow the
-  tilmate type order (easier types first), at most 8; the last one is the unit's checkpoint.
+  tilmate type order (easier types first), at most 8; the last one is the unit's checkpoint. Then every unit gets
+  one listening mission (3rd) and one reading mission (6th, or just before the checkpoint): the unused clip and
+  text of that level whose words best match the unit's theme words.
   The admin web (later) edits a draft before publishing.
 
 ## Mission from a task
@@ -39,8 +43,11 @@ Dana asked for it has at least the minimum English words and is not a rescue (mo
 ## Path
 
 `GET /v1/path?level=A1` returns the level's units and missions with each mission's state for the learner:
-`done` (a finished run exists), `now` (the first not done), `locked` (everything after it: missions open
-strictly in order, one at a time; `open` is no longer sent).
+`done` (a finished run exists, or for listening/reading a finished comprehension run), `now` (the first not
+done), `locked` (everything after it: missions open strictly in order, one at a time). `open`: a listening or
+reading mission before the learner's furthest done mission (added by a newer curriculum version); it can be
+started but never becomes `now`. Listening/reading missions carry `source`, `item_id`, `title_kk/ru`, `genre` and
+`n_questions` instead of a task.
 A unit is passed when its checkpoint is done; if the checkpoint task was retired, when the unit's last
 remaining mission is done. A passed unit opens the next one. A checkpoint passed before it was retired
 still counts.
