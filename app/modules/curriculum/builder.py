@@ -26,15 +26,16 @@ class TaskRef:
 class MissionPlan:
     task_id: str | None
     type_ord: int
-    kind: str  # "task" | "checkpoint" | "listening" | "reading"
+    kind: str  # "task" | "checkpoint" | "listening" | "reading" | "writing"
     library_id: str | None = None
+    writing_id: str | None = None
 
 
 @dataclass(frozen=True)
 class ItemRef:
     """A library clip or text, with the stems of its words (for theme fit)."""
 
-    source: str  # "listening" | "reading"
+    source: str  # "listening" | "reading" | "writing"
     item_id: str
     level: str
     stems: frozenset[str]
@@ -122,4 +123,25 @@ def place_comprehension(
             pool.remove(best)
             missions = _insert(missions, MissionPlan(None, 0, source, best.item_id), at)
         placed.append(replace(unit, missions=missions))
+    return placed
+
+
+def place_writing(
+    units: list[UnitPlan], tasks: list[ItemRef], theme_stems: dict[tuple[str, str], frozenset[str]]
+) -> list[UnitPlan]:
+    """Gives every unit one writing mission just before its checkpoint: the unused writing task of its level
+    that best fits its theme (docs/writing-v1.md). A level that runs out leaves later units without one."""
+    unused: dict[str, list[ItemRef]] = defaultdict(list)
+    for ref in tasks:
+        unused[ref.level].append(ref)
+    placed: list[UnitPlan] = []
+    for unit in units:
+        unit_stems = frozenset().union(*(theme_stems.get((unit.level, t), frozenset()) for t in unit.themes))
+        best = _best(unused[unit.level], unit_stems)
+        if best is None or not unit.missions:
+            placed.append(unit)
+            continue
+        unused[unit.level].remove(best)
+        mission = MissionPlan(None, 0, "writing", writing_id=best.item_id)
+        placed.append(replace(unit, missions=_insert(unit.missions, mission, len(unit.missions))))
     return placed

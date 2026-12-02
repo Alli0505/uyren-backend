@@ -18,6 +18,7 @@ from app.core.errors import AppError, envelope
 from app.core.ratelimit import HOUR_S
 from app.modules.answers.service import QuotaUsed
 from app.modules.content.writing_models import WritingTask
+from app.modules.curriculum.models import WRITING, Mission
 from app.modules.identity.deps import CurrentUser, user_limit
 from app.modules.mission.runs import AccountClosed
 from app.modules.writing.checks import precheck, word_count
@@ -46,6 +47,19 @@ async def _task(session: AsyncSession, task_id: str) -> WritingTask:
     if task is None or task.retired_at is not None:
         raise AppError("task_not_found", "Unknown writing task", 404)
     return task
+
+
+async def _mission_for(
+    session: AsyncSession, mission_id: uuid.UUID | None, task: WritingTask
+) -> uuid.UUID | None:
+    """Kept only when it is a writing mission pointing at this very task."""
+    if mission_id is None:
+        return None
+    return await session.scalar(
+        select(Mission.id).where(
+            Mission.id == mission_id, Mission.kind == WRITING, Mission.writing_task_id == task.id
+        )
+    )
 
 
 async def _attempts(session: AsyncSession, user_id: uuid.UUID, task_id: str) -> list[WritingAttempt]:
@@ -143,7 +157,7 @@ async def send_attempt(
         id=body.attempt_id,
         user_id=user.id,
         task_id=task.id,
-        mission_id=None,
+        mission_id=await _mission_for(session, body.mission_id, task),
         text=body.text,
         lang=body.lang,
         pasted_chars=body.pasted_chars,

@@ -11,12 +11,15 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.errors import AppError
 from app.modules.comprehension.runs import finished_item_ids
 from app.modules.content.models import TilmateTask
-from app.modules.curriculum.builder import ItemRef, TaskRef, build_draft, place_comprehension
+from app.modules.content.writing_models import WritingTask
+from app.modules.curriculum.builder import ItemRef, TaskRef, build_draft, place_comprehension, place_writing
 from app.modules.curriculum.models import (
     ARCHIVED,
     COMPREHENSION_KINDS,
     DRAFT,
     PUBLISHED,
+    SIDE_KINDS,
+    WRITING,
     CurriculumVersion,
     Mission,
     Unit,
@@ -24,16 +27,22 @@ from app.modules.curriculum.models import (
 from app.modules.library.models import LibraryItem
 from app.modules.mission.runs import finished_task_ids
 from app.modules.practice.words import stems
+from app.modules.writing.runs import best_totals
 
 
 async def create_draft_from_mirror(session: AsyncSession, label: str, now: datetime) -> CurriculumVersion:
     tasks = (await session.scalars(select(TilmateTask).where(TilmateTask.retired_at.is_(None)))).all()
     if not tasks:
         raise AppError("content_empty", "The task mirror is empty; run the tilmate sync first", 409)
-    plans = place_comprehension(
-        build_draft([TaskRef(t.id, t.level, t.type_ord, t.theme) for t in tasks]),
-        await _comprehension_items(session),
-        await _theme_stems(session),
+    theme_stems = await _theme_stems(session)
+    plans = place_writing(
+        place_comprehension(
+            build_draft([TaskRef(t.id, t.level, t.type_ord, t.theme) for t in tasks]),
+            await _comprehension_items(session),
+            theme_stems,
+        ),
+        await _writing_items(session),
+        theme_stems,
     )
     version = CurriculumVersion(label=label, status=DRAFT)
     session.add(version)
@@ -59,6 +68,7 @@ async def create_draft_from_mirror(session: AsyncSession, label: str, now: datet
                 tilmate_task_id=m.task_id,
                 library_source=m.kind if m.library_id else None,
                 library_id=m.library_id,
+                writing_task_id=m.writing_id,
             )
             for i, m in enumerate(plan.missions, start=1)
         )
@@ -83,6 +93,19 @@ async def _comprehension_items(session: AsyncSession) -> list[ItemRef]:
         ItemRef(item.source, item.id, item.level or "", frozenset(stems(_item_text(item))))
         for item in rows.all()
     ]
+
+
+def _writing_text(task: WritingTask) -> str:
+    payload = task.payload
+    parts = [payload.get("title_en"), payload.get("prompt_en"), *(payload.get("points_en") or [])]
+    parts += payload.get("phrases") or []
+    return " ".join(str(p) for p in parts if p)
+
+
+async def _writing_items(session: AsyncSession) -> list[ItemRef]:
+    """Live writing tasks, with their words' stems (title, situation, points, phrases)."""
+    rows = await session.scalars(select(WritingTask).where(WritingTask.retired_at.is_(None)))
+    return [ItemRef(WRITING, t.id, t.level, frozenset(stems(_writing_text(t)))) for t in rows.all()]
 
 
 async def _theme_stems(session: AsyncSession) -> dict[tuple[str, str], frozenset[str]]:
@@ -144,6 +167,28 @@ def _task_view(mission: Mission, task: TilmateTask, state: str) -> dict[str, Any
     }
 
 
+_WRITING_TYPE_NAMES = ("Жазу", "Письмо")
+
+
+def _writing_view(mission: Mission, task: WritingTask, state: str, best: float | None) -> dict[str, Any]:
+    payload = task.payload
+    return {
+        "id": str(mission.id),
+        "task_id": None,
+        "kind": mission.kind,
+        "state": state,
+        "writing_task_id": task.id,
+        "title_en": str(payload.get("title_en") or ""),
+        "text_type_kk": payload.get("type_kk"),
+        "text_type_ru": payload.get("type_ru"),
+        "type_name_kk": _WRITING_TYPE_NAMES[0],
+        "type_name_ru": _WRITING_TYPE_NAMES[1],
+        "words_min": payload.get("words_min"),
+        "words_max": payload.get("words_max"),
+        "best_total": best,
+    }
+
+
 def _item_view(mission: Mission, item: LibraryItem, state: str) -> dict[str, Any]:
     payload = item.payload
     title_ru = str(payload.get("title_ru") or payload.get("title_en") or "")
@@ -168,8 +213,9 @@ def _item_view(mission: Mission, item: LibraryItem, state: str) -> dict[str, Any
 @dataclass
 class _Step:
     mission: Mission
-    target: TilmateTask | LibraryItem
+    target: TilmateTask | LibraryItem | WritingTask
     finished: bool
+    best: float | None = None  # a writing mission's best graded total
 
     @property
     def retired(self) -> bool:
@@ -178,6 +224,8 @@ class _Step:
     def view(self, state: str) -> dict[str, Any]:
         if isinstance(self.target, TilmateTask):
             return _task_view(self.mission, self.target, state)
+        if isinstance(self.target, WritingTask):
+            return _writing_view(self.mission, self.target, state, self.best)
         return _item_view(self.mission, self.target, state)
 
 
@@ -196,44 +244,50 @@ class _UnitSteps:
         if checkpoint is not None and checkpoint.finished:
             return True
         if checkpoint is not None and checkpoint.retired:
-            # The last speaking mission stands in: a listening or reading mission never decides a unit.
-            speaking = [s for s in self.visible if s.mission.kind not in COMPREHENSION_KINDS]
+            # The last speaking mission stands in: listening, reading and writing never decide a unit.
+            speaking = [s for s in self.visible if s.mission.kind not in SIDE_KINDS]
             return bool(speaking) and speaking[-1].finished
         return False
 
 
 async def _level_steps(
-    session: AsyncSession, version_id: int, level: str, user_id: uuid.UUID
+    session: AsyncSession, version_id: int, level: str, user_id: uuid.UUID, writing: bool
 ) -> list[_UnitSteps]:
-    rows = (
-        await session.execute(
-            select(Unit, Mission, TilmateTask, LibraryItem)
-            .join(Mission, Mission.unit_id == Unit.id)
-            .outerjoin(TilmateTask, TilmateTask.id == Mission.tilmate_task_id)
-            .outerjoin(
-                LibraryItem,
-                (LibraryItem.source == Mission.library_source) & (LibraryItem.id == Mission.library_id),
-            )
-            .where(Unit.version_id == version_id, Unit.level == level)
-            .order_by(Unit.position, Mission.position)
+    query = (
+        select(Unit, Mission, TilmateTask, LibraryItem, WritingTask)
+        .join(Mission, Mission.unit_id == Unit.id)
+        .outerjoin(TilmateTask, TilmateTask.id == Mission.tilmate_task_id)
+        .outerjoin(
+            LibraryItem,
+            (LibraryItem.source == Mission.library_source) & (LibraryItem.id == Mission.library_id),
         )
-    ).all()
+        .outerjoin(WritingTask, WritingTask.id == Mission.writing_task_id)
+        .where(Unit.version_id == version_id, Unit.level == level)
+        .order_by(Unit.position, Mission.position)
+    )
+    if not writing:  # an app build that cannot open writing missions never sees them
+        query = query.where(Mission.kind != WRITING)
+    rows = (await session.execute(query)).all()
     tasks_done = await finished_task_ids(session, user_id)
     items_done = await finished_item_ids(session, user_id)
+    written = await best_totals(session, user_id) if writing else {}
     units: list[_UnitSteps] = []
-    for unit, mission, task, item in rows:
+    for unit, mission, task, item, text_task in rows:
         if not units or units[-1].unit.id != unit.id:
             units.append(_UnitSteps(unit))
         if task is not None:
             units[-1].steps.append(_Step(mission, task, task.id in tasks_done))
         elif item is not None:
             units[-1].steps.append(_Step(mission, item, (item.source, item.id) in items_done))
+        elif text_task is not None:
+            best = written.get(text_task.id)
+            units[-1].steps.append(_Step(mission, text_task, best is not None, best))
     return units
 
 
 def _states(units: list[_UnitSteps]) -> dict[uuid.UUID, str]:
-    """Missions open strictly in order. Listening and reading missions before the learner's furthest done
-    mission stay `open` instead of becoming `now`: a new curriculum version that adds them never pulls a
+    """Missions open strictly in order. Listening, reading and writing missions before the learner's furthest
+    done mission stay `open` instead of becoming `now`: a new curriculum version that adds them never pulls a
     learner back."""
     unlocked: list[_UnitSteps] = []
     for steps in units:
@@ -247,7 +301,7 @@ def _states(units: list[_UnitSteps]) -> dict[uuid.UUID, str]:
     for index, step in enumerate(open_steps):
         if step.finished:
             states[step.mission.id] = "done"
-        elif not now_found and step.mission.kind in COMPREHENSION_KINDS and index < furthest:
+        elif not now_found and step.mission.kind in SIDE_KINDS and index < furthest:
             states[step.mission.id] = "open"
         elif not now_found:
             states[step.mission.id] = "now"
@@ -257,11 +311,15 @@ def _states(units: list[_UnitSteps]) -> dict[uuid.UUID, str]:
     return states
 
 
-async def path_for(session: AsyncSession, user_id: uuid.UUID, level: str) -> dict[str, Any]:
+async def path_for(
+    session: AsyncSession, user_id: uuid.UUID, level: str, writing: bool = False
+) -> dict[str, Any]:
+    """`writing`: the app can open writing missions (it sends `X-Uyren-Kinds: writing`); else they are left
+    out entirely, so an older build never meets a mission it cannot open."""
     version = await published_version(session)
     if version is None:
         return {"level": level, "version": None, "units": [], "next": None}
-    units = await _level_steps(session, version.id, level, user_id)
+    units = await _level_steps(session, version.id, level, user_id, writing)
     states = _states(units)
     views: list[dict[str, Any]] = []
     next_mission = None
