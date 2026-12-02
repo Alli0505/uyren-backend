@@ -5,6 +5,7 @@ uv run python -m scripts.content draft "A1-C1 v1"      # build a draft curriculu
 uv run python -m scripts.content publish <version id>  # make a draft the live curriculum
 uv run python -m scripts.content show                  # list versions and unit counts per level
 uv run python -m scripts.content library [source|--force] # copy grammar/vocab/listening/reading if changed
+uv run python -m scripts.content writing [--fixture|--force] # mirror tilmate writing tasks (dev: the fixture)
 """
 
 import asyncio
@@ -18,6 +19,7 @@ from app.core.db import make_engine, make_sessionmaker
 from app.core.errors import AppError
 from app.modules.content.client import ContentUnavailable, TilmateClient
 from app.modules.content.sync import SyncRefused, sync_speaking
+from app.modules.content.writing_sync import load_fixture, sync_writing
 from app.modules.curriculum.models import CurriculumVersion, Mission, Unit
 from app.modules.curriculum.service import create_draft_from_mirror, publish
 from app.modules.library.sources import SOURCES
@@ -54,6 +56,23 @@ async def main(command: str, arg: str | None) -> None:
                             print(result)
                 finally:
                     await client.aclose()
+            elif command == "writing":
+                if arg == "--fixture":
+                    print(await load_fixture(session, system_clock(), settings.tilmate_published_only))
+                else:
+                    client = TilmateClient.create(settings.tilmate_url, timeout_s=60)
+                    try:
+                        print(
+                            await sync_writing(
+                                session,
+                                client,
+                                now=system_clock(),
+                                published_only=settings.tilmate_published_only,
+                                force=arg == "--force",
+                            )
+                        )
+                    finally:
+                        await client.aclose()
             elif command == "draft":
                 version = await create_draft_from_mirror(session, label=arg or "draft", now=system_clock())
                 print(f"draft version {version.id} ({version.label})")

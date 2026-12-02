@@ -1,4 +1,4 @@
-"""Read-only client for the tilmate speaking API (PostgREST at api.tilmate.kz/v1)."""
+"""Read-only client for the tilmate speaking and writing API (PostgREST at api.tilmate.kz/v1)."""
 
 import logging
 from collections.abc import AsyncIterator
@@ -20,6 +20,17 @@ REQUIRED_FIELDS = (
     "situation_en",
     "card_en",
     "points_en",
+    "status",
+)
+WRITING_REQUIRED_FIELDS = (
+    "id",
+    "level",
+    "type",
+    "title_en",
+    "prompt_en",
+    "points_en",
+    "words_min",
+    "words_max",
     "status",
 )
 
@@ -61,6 +72,41 @@ class TilmateClient:
         if len(valid) != len(rows):
             logger.warning("Skipped %d malformed speaking tasks", len(rows) - len(valid))
         return valid
+
+    async def writing_version(self) -> str:
+        rows = await self._get("/version_writing_speaking", {})
+        try:
+            return str(rows[0]["writing_version"])
+        except (IndexError, KeyError, TypeError) as exc:
+            raise ContentUnavailable("version answer has no writing_version") from exc
+
+    async def writing_tasks(self, published_only: bool = False) -> list[dict[str, Any]]:
+        rows = await self._all(
+            "/writing_tasks", "level_ord,id", {"status": "eq.published"} if published_only else {}
+        )
+        valid = [row for row in rows if all(f in row for f in WRITING_REQUIRED_FIELDS)]
+        if len(valid) != len(rows):
+            logger.warning("Skipped %d malformed writing tasks", len(rows) - len(valid))
+        return valid
+
+    async def writing_models(self) -> list[dict[str, Any]]:
+        return await self._all("/writing_models", "id")
+
+    async def writing_reference(self) -> dict[str, Any]:
+        return {
+            "criteria": await self._all("/writing_criteria", "criterion"),
+            "rubric": await self._all("/writing_rubric", "criterion,sub_ord"),
+            "bands": await self._all("/writing_bands", "band_ord"),
+        }
+
+    async def _all(self, path: str, order: str, extra: dict[str, str] | None = None) -> list[dict[str, Any]]:
+        rows: list[dict[str, Any]] = []
+        while True:
+            params = {"order": order, "limit": str(PAGE_SIZE), "offset": str(len(rows)), **(extra or {})}
+            page = await self._get(path, params)
+            rows.extend(row for row in page if isinstance(row, dict))
+            if len(page) < PAGE_SIZE:
+                return rows
 
     async def content_version(self) -> str:
         """tilmate's Listening/Reading version (`/version`)."""

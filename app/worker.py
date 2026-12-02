@@ -1,5 +1,5 @@
-"""Background worker: grades finished missions, purges deleted accounts and sends push reminders.
-Run with `uv run arq app.worker.WorkerSettings`."""
+"""Background worker: grades finished missions and sent texts, purges deleted accounts and sends push
+reminders. Run with `uv run arq app.worker.WorkerSettings`."""
 
 import logging
 import uuid
@@ -31,6 +31,7 @@ from app.modules.assessment.queue import ArqGradingQueue
 from app.modules.assessment.stub import StubGrader
 from app.modules.consent import models as _consent_models  # noqa: F401
 from app.modules.content import models as _content_models  # noqa: F401
+from app.modules.content import writing_models as _writing_content_models  # noqa: F401
 from app.modules.content.client import TilmateClient
 from app.modules.curriculum import models as _curriculum_models  # noqa: F401
 from app.modules.identity.models import User
@@ -46,6 +47,11 @@ from app.modules.reminders.job import JOB_TIMEOUT_S as REMINDERS_TIMEOUT_S
 from app.modules.reminders.job import send_reminders
 from app.modules.speech.audio_store import LocalAudioStore
 from app.modules.speech.factory import build_scorer, build_transcriber
+from app.modules.writing import models as _writing_models  # noqa: F401
+from app.modules.writing.claude import build_writing_grader
+from app.modules.writing.models import FAILED as WRITING_FAILED
+from app.modules.writing.models import QUEUED as WRITING_QUEUED
+from app.modules.writing.pipeline import grade_attempt, mark_failed, requeue, stuck_attempts
 
 logger = logging.getLogger("uyren.worker")
 quiet_http_logs()  # at import: arq configures logging before startup runs
@@ -186,6 +192,45 @@ async def sweep_stuck(ctx: dict[str, Any]) -> dict[str, int]:
     return {"requeued": requeued, "gave_up": gave_up, "purges": purges, "closed_placement": closed_placement}
 
 
+async def grade_writing(ctx: dict[str, Any], attempt_id: str) -> str:
+    """Grades one sent text (docs/writing-v1.md); after the last try the attempt gives the day back."""
+    sessionmaker, clock = ctx["sessionmaker"], ctx["clock"]
+    try:
+        async with sessionmaker() as session:
+            return await grade_attempt(session, uuid.UUID(attempt_id), ctx["writing_grader"], clock())
+    except Exception:
+        attempt = ctx["job_try"]
+        logger.exception("Grading text %s failed (attempt %s of %s)", attempt_id, attempt, MAX_TRIES)
+        if attempt < MAX_TRIES:
+            async with sessionmaker() as session:
+                await requeue(session, uuid.UUID(attempt_id), clock())
+            raise Retry(defer=BACKOFF_S[attempt - 1]) from None
+        async with sessionmaker() as session:
+            await mark_failed(session, uuid.UUID(attempt_id), clock())
+        return WRITING_FAILED
+
+
+async def sweep_writing(ctx: dict[str, Any]) -> dict[str, int]:
+    """Texts never picked up or whose job died are queued again; after the last try they fail."""
+    now = ctx["clock"]()
+    requeued = failed = 0
+    async with ctx["sessionmaker"]() as session:
+        for attempt in await stuck_attempts(session, now, SWEEP_BATCH):
+            if attempt.tries >= MAX_TRIES:
+                await mark_failed(session, attempt.id, now)
+                failed += 1
+                continue
+            attempt.status, attempt.updated_at = WRITING_QUEUED, now
+            await session.commit()
+            await ctx["queue"].enqueue_writing(
+                attempt.id, retry_tag=f"sweep{attempt.tries}-{int(now.timestamp())}"
+            )
+            requeued += 1
+    if requeued or failed:
+        logger.warning("Writing sweeper re-queued %d stuck texts, failed %d", requeued, failed)
+    return {"requeued": requeued, "failed": failed}
+
+
 async def purge_user_job(ctx: dict[str, Any], user_id: str) -> str:
     async with ctx["sessionmaker"]() as session:
         await purge_user(session, uuid.UUID(user_id), ctx["audio"], ctx["clock"]())
@@ -250,6 +295,7 @@ async def startup(ctx: dict[str, Any]) -> None:
         engine=engine,
         sessionmaker=make_sessionmaker(engine),
         grader=_grader(settings),
+        writing_grader=build_writing_grader(settings),
         scorer=build_scorer(settings, vendor_client),
         audio=LocalAudioStore(Path(settings.audio_dir)),
         clock=system_clock,
@@ -267,9 +313,10 @@ async def shutdown(ctx: dict[str, Any]) -> None:
 
 
 class WorkerSettings:
-    functions = [grade_run, purge_user_job]
+    functions = [grade_run, grade_writing, purge_user_job]
     cron_jobs = [
         cron(sweep_stuck, second=0),  # every minute
+        cron(sweep_writing, second=30),  # every minute, between the run sweeps
         cron(send_reminders, minute=0, second=0, timeout=REMINDERS_TIMEOUT_S),  # the top of every hour
         # 21:30 UTC = 02:30 in Almaty, when nobody is learning; grammar alone is ~60 pages of 500 rows.
         cron(sync_library_job, hour=21, minute=30, second=0, timeout=LIBRARY_SYNC_TIMEOUT_S),

@@ -14,6 +14,7 @@ from app.modules.library.models import LibraryItem
 from app.modules.library.repository import LEVEL_ORDER
 from app.modules.practice.mastery import MASTERED, NEW, PRACTISING
 from app.modules.practice.models import LearnerWord, TopicProgress
+from app.modules.writing.skills import writing_skill
 
 
 async def _topics(session: AsyncSession, levels: list[str]) -> list[LibraryItem]:
@@ -68,6 +69,7 @@ async def skills(session: AsyncSession, user_id: uuid.UUID, level: str) -> dict[
         "vocabulary": await vocabulary_skill(session, user_id),
         "listening": await comprehension_skill(session, user_id, "listening"),
         "reading": await comprehension_skill(session, user_id, "reading"),
+        "writing": await writing_skill(session, user_id),
     }
 
 
