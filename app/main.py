@@ -67,6 +67,7 @@ from app.modules.review import models as _review_models  # noqa: F401  (register
 from app.modules.speech.audio_store import LocalAudioStore
 from app.modules.speech.factory import build_stt, build_tts
 from app.modules.topics import api as topics_api
+from app.modules.writing import api as writing_api
 from app.modules.writing import models as _writing_models  # noqa: F401
 
 
@@ -181,6 +182,7 @@ def create_app(
     app.include_router(me.router)
     app.include_router(mission_ws.router)
     app.include_router(curriculum_api.router)
+    app.include_router(writing_api.router)
     app.include_router(assessment_api.router)
     app.include_router(answers_api.router)
     app.include_router(progress_api.router)
