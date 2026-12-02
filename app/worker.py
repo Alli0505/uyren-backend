@@ -47,6 +47,7 @@ from app.modules.reminders.job import JOB_TIMEOUT_S as REMINDERS_TIMEOUT_S
 from app.modules.reminders.job import send_reminders
 from app.modules.speech.audio_store import LocalAudioStore
 from app.modules.speech.factory import build_scorer, build_transcriber
+from app.modules.writing import models as _writing_models  # noqa: F401
 
 logger = logging.getLogger("uyren.worker")
 quiet_http_logs()  # at import: arq configures logging before startup runs

@@ -39,3 +39,22 @@ async def seed_writing(session: AsyncSession, now: datetime) -> list[WritingTask
 
     await load_fixture(session, now, published_only=False)
     return list((await session.scalars(select(WritingTask).order_by(WritingTask.id))).all())
+
+
+def new_attempt(user_id, task_id: str = "W-A1-01", text: str = "Hi Dias, sorry I am late.", **over: Any):
+    import uuid as _uuid
+
+    from app.modules.writing.models import QUEUED, WritingAttempt
+
+    fields: dict[str, Any] = {
+        "id": _uuid.uuid4(),
+        "user_id": user_id,
+        "task_id": task_id,
+        "text": text,
+        "lang": "ru",
+        "pasted_chars": 0,
+        "status": QUEUED,
+        "word_count": 6,
+        **over,
+    }
+    return WritingAttempt(**fields)

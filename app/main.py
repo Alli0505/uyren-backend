@@ -67,6 +67,7 @@ from app.modules.review import models as _review_models  # noqa: F401  (register
 from app.modules.speech.audio_store import LocalAudioStore
 from app.modules.speech.factory import build_stt, build_tts
 from app.modules.topics import api as topics_api
+from app.modules.writing import models as _writing_models  # noqa: F401
 
 
 def create_app(

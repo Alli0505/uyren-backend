@@ -19,6 +19,7 @@ from app.modules.identity.models import User
 from app.modules.mission.runs import MissionRun
 from app.modules.mission.script import PLACEMENT_TASK_ID
 from app.modules.progress.days import KZ, local_day
+from app.modules.writing.models import WritingAttempt
 
 # A mission cut off before it finished may be tried again the same day, at most this many times in all.
 MAX_TRIES_PER_MISSION = 3
@@ -45,7 +46,8 @@ async def counted_today(
     exclude_run: uuid.UUID | None = None,
     placement: bool = False,
 ) -> list[CountedRun]:
-    """Mission runs (or, with `placement`, level checks) whose first turn was spoken today (Almaty)."""
+    """Mission runs whose first turn was spoken today (Almaty), and writing attempts counted today; or, with
+    `placement`, level checks."""
     start, _ = day_bounds(now)
     is_placement = MissionRun.tilmate_task_id == PLACEMENT_TASK_ID
     query = select(MissionRun.tilmate_task_id, MissionRun.finished_at).where(
@@ -56,7 +58,14 @@ async def counted_today(
     if exclude_run is not None:
         query = query.where(MissionRun.id != exclude_run)
     rows = (await session.execute(query)).all()
-    return [CountedRun(task_id=row.tilmate_task_id, finished=row.finished_at is not None) for row in rows]
+    runs = [CountedRun(task_id=row.tilmate_task_id, finished=row.finished_at is not None) for row in rows]
+    if placement:
+        return runs
+    # A counted writing attempt is a mission of its own (docs/writing-v1.md): one slot each.
+    texts = await session.scalars(
+        select(WritingAttempt.id).where(WritingAttempt.user_id == user_id, WritingAttempt.counted_at >= start)
+    )
+    return runs + [CountedRun(task_id=f"writing:{attempt_id}", finished=True) for attempt_id in texts.all()]
 
 
 def slots_used(runs: list[CountedRun]) -> int:
