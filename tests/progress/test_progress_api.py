@@ -140,8 +140,11 @@ async def test_speaking_skill_averages_the_last_five(app, client, sender):
         row = await session.scalar(select(Assessment).where(Assessment.run_id == ids[0]))
         row.report = {**row.report, "total": 1.0}
         await session.commit()
-    recent = (await _speaking(client, headers))["recent_total"]
-    assert recent is not None and recent > 1.5  # the 1.0 is the sixth: not in the mean
+    data = (await client.get("/v1/progress?level=A1", headers=headers)).json()["data"]
+    newest_five = [point["total"] for point in data["trend"]][-5:]
+    assert 1.0 not in newest_five  # the lowered answer is the sixth
+    # Exactly the mean of the newest five: including the sixth would pull it down.
+    assert data["skills"]["speaking"]["recent_total"] == round(sum(newest_five) / 5, 2)
 
 
 async def test_speaking_skill_skips_a_report_without_a_total(app, client, sender):
