@@ -53,3 +53,6 @@ in `earlier_mastered` once mastered through practice) and `skills.vocabulary` = 
 finished, and the share of right answers over the last five runs (null before any); see
 `docs/listening-reading-v1.md`. `skills.writing` = `{done, recent_total}`: distinct tasks with a graded text, and
 the mean total (out of 6) of the last five graded texts (null before any); see `docs/writing-v1.md`.
+`skills.speaking` = `{done, recent_total}`: distinct tasks with a graded answer, and the mean total (out of 6)
+of the last five graded answers (null before any, and skipping a report with no total); the level check never
+counts. See `docs/app-clear-path-v1.md`.

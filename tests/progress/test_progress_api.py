@@ -1,7 +1,8 @@
 from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import update
+from sqlalchemy import select, update
 
+from app.modules.assessment.models import Assessment
 from app.modules.assessment.pipeline import assess_run, queue_assessment
 from app.modules.assessment.stub import StubGrader
 from app.modules.mission.runs import MissionRun
@@ -109,3 +110,48 @@ async def test_a_new_learner_gets_empty_progress(app, client, sender):
         and data["level"]["completed"] is False
         and data["level"]["clips"] is None
     )
+
+
+async def _speaking(client, headers):
+    return (await client.get("/v1/progress?level=A1", headers=headers)).json()["data"]["skills"]["speaking"]
+
+
+async def test_speaking_skill_before_any_answer(client, sender):
+    _, headers = await signed_in(client, sender)
+    assert await _speaking(client, headers) == {"done": 0, "recent_total": None}
+
+
+async def test_speaking_skill_counts_graded_answers_only(app, client, sender):
+    user_id, headers = await signed_in(client, sender)
+    for days in (3, 2, 1):
+        await finish_at(app, user_id, NOW - timedelta(days=days))
+    await finish_at(app, user_id, NOW, grade=False)  # finished, never graded
+    data = (await client.get("/v1/progress?level=A1", headers=headers)).json()["data"]
+    totals = [point["total"] for point in data["trend"]]
+    assert len(totals) == 3
+    # The helper answers the same task each time: one distinct task.
+    assert data["skills"]["speaking"] == {"done": 1, "recent_total": round(sum(totals) / 3, 2)}
+
+
+async def test_speaking_skill_averages_the_last_five(app, client, sender):
+    user_id, headers = await signed_in(client, sender)
+    ids = [await finish_at(app, user_id, NOW - timedelta(days=d)) for d in range(6, 0, -1)]
+    async with app.state.sessionmaker() as session:  # the oldest answer scored far lower
+        row = await session.scalar(select(Assessment).where(Assessment.run_id == ids[0]))
+        row.report = {**row.report, "total": 1.0}
+        await session.commit()
+    data = (await client.get("/v1/progress?level=A1", headers=headers)).json()["data"]
+    newest_five = [point["total"] for point in data["trend"]][-5:]
+    assert 1.0 not in newest_five  # the lowered answer is the sixth
+    # Exactly the mean of the newest five: including the sixth would pull it down.
+    assert data["skills"]["speaking"]["recent_total"] == round(sum(newest_five) / 5, 2)
+
+
+async def test_speaking_skill_skips_a_report_without_a_total(app, client, sender):
+    user_id, headers = await signed_in(client, sender)
+    run_id = await finish_at(app, user_id, NOW)
+    async with app.state.sessionmaker() as session:
+        row = await session.scalar(select(Assessment).where(Assessment.run_id == run_id))
+        row.report = {k: v for k, v in row.report.items() if k != "total"}
+        await session.commit()
+    assert await _speaking(client, headers) == {"done": 1, "recent_total": None}
