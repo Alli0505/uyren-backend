@@ -17,6 +17,7 @@ from app.modules.progress.service import recent_finished_days, streak_of
 from app.modules.reminders.models import (
     DEFAULT_ENABLED,
     DEFAULT_HOUR,
+    DEFAULT_LANG,
     PushDevice,
     ReminderSent,
     ReminderSetting,
@@ -35,12 +36,21 @@ TITLE = "Uyren"
 ROUTES = {WARMUP: "/warmup", STREAK: "/home/today", DAILY: "/home/today"}
 # Drafts for native review. `{n}`: due fixes (warmup) or streak days (streak).
 TEXTS = {
-    WARMUP: {"kk": "Қайта айт: {n} түзету сізді күтіп тұр", "ru": "Повтори: вас ждут исправления ({n})"},
+    WARMUP: {
+        "en": "Say it again: {n} fixes are waiting for you",
+        "kk": "Қайта айт: {n} түзету сізді күтіп тұр",
+        "ru": "Повтори: вас ждут исправления ({n})",
+    },
     STREAK: {
+        "en": "{n} days in a row! Talk to Dana today too",
         "kk": "{n} күн қатарынан! Бүгін де Данамен сөйлесіңіз",
         "ru": "Серия {n} дн. подряд — поговорите с Даной и сегодня",
     },
-    DAILY: {"kk": "Бүгінгі миссия дайын. Дана сізді күтеді", "ru": "Миссия дня готова. Дана ждёт вас"},
+    DAILY: {
+        "en": "Today's mission is ready. Dana is waiting for you",
+        "kk": "Бүгінгі миссия дайын. Дана сізді күтеді",
+        "ru": "Миссия дня готова. Дана ждёт вас",
+    },
 }
 
 
@@ -63,7 +73,7 @@ class DueReminder:
 def message_for(kind: str, count: int, lang: str) -> PushMessage:
     return PushMessage(
         title=TITLE,
-        body=TEXTS[kind][lang].format(n=count),
+        body=(TEXTS[kind].get(lang) or TEXTS[kind][DEFAULT_LANG]).format(n=count),
         data={"kind": kind, "route": ROUTES[kind]},
     )
 

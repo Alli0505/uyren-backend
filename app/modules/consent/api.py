@@ -9,7 +9,7 @@ from app.core.errors import envelope
 from app.core.ratelimit import DAY_S
 from app.modules.consent.schemas import AcceptIn, ConsentTextOut, ProcessorOut
 from app.modules.consent.service import ConsentService
-from app.modules.consent.texts import current_text
+from app.modules.consent.texts import DEFAULT_LANG, current_text
 from app.modules.identity.deps import CurrentUser, user_limit
 
 router = APIRouter(prefix="/v1/consent", tags=["consent"])
@@ -24,7 +24,7 @@ _writes = [Depends(user_limit("consent", "consent_writes_per_user_per_day", DAY_
 
 
 @router.get("/current")
-async def get_current(lang: Annotated[Literal["kk", "ru"], Query()] = "kk") -> dict:
+async def get_current(lang: Annotated[Literal["en", "kk", "ru"], Query()] = DEFAULT_LANG) -> dict:
     text = current_text()
     out = ConsentTextOut(
         version=text.version,

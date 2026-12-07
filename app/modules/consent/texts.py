@@ -3,7 +3,8 @@
 DRAFT: the wording below is a placeholder until the lawyer approves it (see the architecture doc,
 "Hosting, security and consent"). Changing it means adding a new version, never editing an old one.
 
-v2 (2026-12): a parent or guardian confirms on the learner's device; v1 said "by SMS code".
+v2 (2026-12): a parent or guardian confirms on the learner's device; v1 said "by SMS code". English added
+(a translation of the same v2 text, so the version is the same in every language).
 """
 
 from dataclasses import dataclass
@@ -25,19 +26,50 @@ class ConsentText:
 
 
 PROCESSORS = (
-    Processor("Soniox", {"kk": "Сөзіңізді мәтінге айналдыру", "ru": "Распознавание речи"}, "US"),
+    Processor(
+        "Soniox",
+        {
+            "en": "Turns your speech into text",
+            "kk": "Сөзіңізді мәтінге айналдыру",
+            "ru": "Распознавание речи",
+        },
+        "US",
+    ),
     Processor(
         "Microsoft Azure",
-        {"kk": "Айтылымды бағалау және Дана дауысы", "ru": "Оценка произношения и голос Даны"},
+        {
+            "en": "Checks your pronunciation and makes Dana's voice",
+            "kk": "Айтылымды бағалау және Дана дауысы",
+            "ru": "Оценка произношения и голос Даны",
+        },
         "EU",
     ),
-    Processor("Anthropic", {"kk": "Дананың жауабы және есеп", "ru": "Ответы Даны и отчёт"}, "US"),
+    Processor(
+        "Anthropic",
+        {
+            "en": "Dana's answers and your report",
+            "kk": "Дананың жауабы және есеп",
+            "ru": "Ответы Даны и отчёт",
+        },
+        "US",
+    ),
 )
 
 CURRENT = ConsentText(
     version="2026-12-v2-draft",
-    title={"kk": "Дауыс жазбаларына келісім", "ru": "Согласие на запись голоса"},
+    title={
+        "en": "Consent to voice recording",
+        "kk": "Дауыс жазбаларына келісім",
+        "ru": "Согласие на запись голоса",
+    },
     body_md={
+        "en": (
+            "Uyren records your voice to check how you speak English.\n\n"
+            "Your recordings and data are kept on servers in Kazakhstan for 12 months. You can delete them at any time.\n\n"
+            "Each recording is sent one time to the services below to be checked. They do not keep it for us.\n\n"
+            "Your recordings are not used to train AI models unless you say yes separately.\n\n"
+            "If you are under 18, a parent or guardian must confirm on this device."
+        ),
         "kk": (
             "Uyren сіздің дауысыңызды жазып, ағылшын тіліндегі сөйлеуіңізді бағалайды.\n\n"
             "Жазбалар мен деректер Қазақстандағы серверлерде 12 ай сақталады. Оларды кез келген уақытта өшіре аласыз.\n\n"
@@ -55,6 +87,8 @@ CURRENT = ConsentText(
     },
     processors=PROCESSORS,
 )
+
+DEFAULT_LANG = "en"
 
 
 def current_text() -> ConsentText:

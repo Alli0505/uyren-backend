@@ -162,6 +162,7 @@ async def open_detour(session: AsyncSession, user_id: uuid.UUID) -> dict[str, An
         "title_en": task.payload.get("title_en", ""),
         "type_name_kk": task.payload.get("type_name_kk"),
         "type_name_ru": task.payload.get("type_name_ru"),
+        "type_name_en": task.payload.get("type_name_en"),
         "opened_at": detour.opened_at.isoformat(),
     }
 

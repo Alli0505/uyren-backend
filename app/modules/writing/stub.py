@@ -4,12 +4,19 @@ sub-criterion 0.2, no corrections. Reports from it are marked with its name."""
 import re
 
 from app.modules.writing.ports import WritingGradeInput
+from app.modules.writing.prompt import DEFAULT_LANG
 from app.modules.writing.report import sentence_count
 from app.modules.writing.scoring import GraderResult
 
 STUB_D_SCORE = 0.2
 _WORD = re.compile(r"[a-z]{4,}")
 COPY = {
+    "en": {
+        "summary": "We got your text and counted it. You will see full feedback when the AI check is on.",
+        "strength": "You wrote a text for the task. That is the most important thing.",
+        "why": "A first score without AI.",
+        "priority": "Read the task again and check that you answered every point.",
+    },
     "ru": {
         "summary": "Текст отправлен и посчитан. Подробный отзыв появится, когда подключим проверку ИИ.",
         "strength": "Вы написали текст по заданию — это главное.",
@@ -31,7 +38,7 @@ class StubWritingGrader:
     async def grade(self, data: WritingGradeInput) -> GraderResult:
         words = set(_WORD.findall(data.text.lower()))
         points = [str(p) for p in data.task.get("points_en") or []]
-        copy = COPY.get(data.lang, COPY["ru"])
+        copy = COPY.get(data.lang, COPY[DEFAULT_LANG])
         return GraderResult(
             off_topic=False,
             unsafe=False,

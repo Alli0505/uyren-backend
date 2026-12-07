@@ -24,6 +24,7 @@ from app.modules.curriculum.models import (
     Mission,
     Unit,
 )
+from app.modules.curriculum.themes import can_do_en
 from app.modules.library.models import LibraryItem
 from app.modules.mission.runs import finished_task_ids
 from app.modules.practice.words import stems
@@ -148,9 +149,10 @@ async def published_version(session: AsyncSession) -> CurriculumVersion | None:
     )
 
 
+# (kk, ru, en)
 _COMPREHENSION_TYPE_NAMES = {
-    "listening": ("Тыңдау", "Аудирование"),
-    "reading": ("Оқу", "Чтение"),
+    "listening": ("Тыңдау", "Аудирование", "Listening"),
+    "reading": ("Оқу", "Чтение", "Reading"),
 }
 
 
@@ -164,10 +166,11 @@ def _task_view(mission: Mission, task: TilmateTask, state: str) -> dict[str, Any
         "title_en": payload["title_en"],
         "type_name_kk": payload.get("type_name_kk"),
         "type_name_ru": payload.get("type_name_ru"),
+        "type_name_en": payload.get("type_name_en"),
     }
 
 
-_WRITING_TYPE_NAMES = ("Жазу", "Письмо")
+_WRITING_TYPE_NAMES = ("Жазу", "Письмо", "Writing")  # (kk, ru, en)
 
 
 def _writing_view(mission: Mission, task: WritingTask, state: str, best: float | None) -> dict[str, Any]:
@@ -181,8 +184,10 @@ def _writing_view(mission: Mission, task: WritingTask, state: str, best: float |
         "title_en": str(payload.get("title_en") or ""),
         "text_type_kk": payload.get("type_kk"),
         "text_type_ru": payload.get("type_ru"),
+        "text_type_en": payload.get("type_en"),
         "type_name_kk": _WRITING_TYPE_NAMES[0],
         "type_name_ru": _WRITING_TYPE_NAMES[1],
+        "type_name_en": _WRITING_TYPE_NAMES[2],
         "words_min": payload.get("words_min"),
         "words_max": payload.get("words_max"),
         "best_total": best,
@@ -192,7 +197,7 @@ def _writing_view(mission: Mission, task: WritingTask, state: str, best: float |
 def _item_view(mission: Mission, item: LibraryItem, state: str) -> dict[str, Any]:
     payload = item.payload
     title_ru = str(payload.get("title_ru") or payload.get("title_en") or "")
-    type_kk, type_ru = _COMPREHENSION_TYPE_NAMES[mission.kind]
+    type_kk, type_ru, type_en = _COMPREHENSION_TYPE_NAMES[mission.kind]
     return {
         "id": str(mission.id),
         "task_id": None,
@@ -207,6 +212,7 @@ def _item_view(mission: Mission, item: LibraryItem, state: str) -> dict[str, Any
         "n_questions": len(payload.get("questions") or []),
         "type_name_kk": type_kk,
         "type_name_ru": type_ru,
+        "type_name_en": type_en,
     }
 
 
@@ -347,8 +353,10 @@ def _unit_view(unit: Unit) -> dict[str, Any]:
         "theme": unit.theme,
         "title_kk": unit.title_kk,
         "title_ru": unit.title_ru,
+        "title_en": unit.theme,  # themes are named in English
         "can_do_kk": unit.can_do_kk,
         "can_do_ru": unit.can_do_ru,
+        "can_do_en": can_do_en(unit.theme),
         "missions": [],
         "done": 0,
         "total": 0,

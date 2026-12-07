@@ -26,7 +26,7 @@ async def me_consent(client, auth):
     return (await client.get("/v1/me", headers=auth)).json()["data"]["consent"]
 
 
-@pytest.mark.parametrize("lang", ["kk", "ru"])
+@pytest.mark.parametrize("lang", ["en", "kk", "ru"])
 async def test_current_text_names_processors_abroad(client, lang):
     response = await client.get(f"/v1/consent/current?lang={lang}")
 
@@ -38,7 +38,7 @@ async def test_current_text_names_processors_abroad(client, lang):
 
 
 async def test_unknown_language_is_validation_error(client):
-    response = await client.get("/v1/consent/current?lang=en")
+    response = await client.get("/v1/consent/current?lang=de")
 
     assert response.json()["error"]["code"] == "validation_error"
 

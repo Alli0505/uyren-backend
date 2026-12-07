@@ -13,6 +13,7 @@ class Area(BaseModel):
     max: float = AREA_MAX
     note_kk: str = ""
     note_ru: str = ""
+    note_en: str = ""  # "" in reports graded before English was added
     not_scored: bool = False
 
 
@@ -22,6 +23,7 @@ class Correction(BaseModel):
     better: str
     why_kk: str = ""
     why_ru: str = ""
+    why_en: str = ""
     # Where `original` is in that turn's text (UTF-16), as in tilmate's Writing report; None if not located.
     start: int | None = None
     end: int | None = None
@@ -29,6 +31,7 @@ class Correction(BaseModel):
     topic_id: str | None = None  # a tilmate grammar topic to practise (GET /v1/grammar_items?topic_id=…)
     topic_name_ru: str = ""
     topic_name_kk: str = ""
+    topic_name_en: str = ""
 
 
 class Praise(BaseModel):
@@ -38,14 +41,17 @@ class Praise(BaseModel):
     original: str
     comment_kk: str = ""
     comment_ru: str = ""
+    comment_en: str = ""
 
 
 class Priority(BaseModel):
     text_kk: str
     text_ru: str
+    text_en: str = ""
     topic_id: str | None = None
     topic_name_ru: str = ""
     topic_name_kk: str = ""
+    topic_name_en: str = ""
 
 
 class PointResult(BaseModel):
@@ -76,6 +82,7 @@ class Report(BaseModel):
     corrections: list[Correction] = Field(default_factory=list)
     praise_kk: str = ""
     praise_ru: str = ""
+    praise_en: str = ""
     practise_words: list[str] = Field(default_factory=list)
     # Words the pronunciation scorer flagged: {"word", "accuracy" (0–100), "error"}.
     pronunciation_words: list[dict] = Field(default_factory=list)

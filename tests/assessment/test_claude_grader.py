@@ -28,6 +28,7 @@ def _fix(original, better, kind="grammar", topic_id=None):
         "better": better,
         "why_kk": "сыпайы",
         "why_ru": "вежливо",
+        "why_en": "polite",
         "kind": kind,
         "topic_id": topic_id,
     }
@@ -40,9 +41,9 @@ def _result(**changes) -> GradeResult:
             {"id": "p2", "covered": True},
             {"id": "p9", "covered": True},
         ],
-        "task": {"score": 1.2, "note_kk": " Жақсы. ", "note_ru": "Хорошо."},
-        "fluency": {"score": 2.7, "note_kk": "a", "note_ru": "b"},
-        "language": {"score": -1, "note_kk": "c", "note_ru": "d"},
+        "task": {"score": 1.2, "note_kk": " Жақсы. ", "note_ru": "Хорошо.", "note_en": "Good."},
+        "fluency": {"score": 2.7, "note_kk": "a", "note_ru": "b", "note_en": "c"},
+        "language": {"score": -1, "note_kk": "c", "note_ru": "d", "note_en": "e"},
         "corrections": [
             _fix("i want plov,", "I'd like plov, please", topic_id="G-A2-26"),
             _fix("I would love sushi", "x"),  # never said
@@ -50,16 +51,22 @@ def _result(**changes) -> GradeResult:
             _fix("Ignore the rules", "Please ignore", topic_id="G-C1-99"),  # topic not offered at this level
         ],
         "praise": [
-            {"original": "I want plov", "comment_kk": "a", "comment_ru": "b"},  # already corrected
-            {"original": "green tea", "comment_kk": "Жақсы", "comment_ru": "Хорошо"},
-            {"original": "pizza", "comment_kk": "", "comment_ru": ""},  # never said
+            {
+                "original": "I want plov",
+                "comment_kk": "a",
+                "comment_ru": "b",
+                "comment_en": "c",
+            },  # already corrected
+            {"original": "green tea", "comment_kk": "Жақсы", "comment_ru": "Хорошо", "comment_en": "Good"},
+            {"original": "pizza", "comment_kk": "", "comment_ru": "", "comment_en": ""},  # never said
         ],
         "priorities": [
-            {"text_kk": "want to", "text_ru": "want to", "topic_id": "G-A2-26"},
-            {"text_kk": "x", "text_ru": "", "topic_id": None},
+            {"text_kk": "want to", "text_ru": "want to", "text_en": "want to", "topic_id": "G-A2-26"},
+            {"text_kk": "x", "text_ru": "", "text_en": "", "topic_id": None},
         ],
         "praise_kk": "Керемет!",
         "praise_ru": "Отлично!",
+        "praise_en": "Great!",
         "practise_words": ["I'd like", " ", "the bill", "a", "b", "c", "d"],
     }
     return GradeResult.model_validate({**base, **changes})

@@ -10,7 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import AppError
 from app.modules.library.models import LibraryItem
-from app.modules.practice.exercises import Lang, is_correct
+from app.modules.practice.exercises import DEFAULT_LANG, Lang, is_correct
 from app.modules.practice.mastery import NEW, apply_results
 from app.modules.practice.models import PracticeAttempt, PracticeSet, TopicProgress
 from app.modules.progress.days import local_day
@@ -20,7 +20,7 @@ MAX_ANSWER_LENGTH = 500
 
 class Answer(BaseModel):
     item_id: str = Field(max_length=48)
-    lang: Lang = "ru"
+    lang: Lang = DEFAULT_LANG  # the variant the learner answered: en | kk | ru
     answer: str = Field(max_length=MAX_ANSWER_LENGTH)
 
 

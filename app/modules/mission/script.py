@@ -17,9 +17,11 @@ PLACEMENT_TASK_ID = "placement"
 # tilmate's instruction says "one recording, nobody answers"; in a mission Dana answers, so we use our own.
 DIALOGUE_INSTRUCTION_KK = "Дананың сұрақтарына карточкаға қарап, ағылшынша жауап беріңіз."
 DIALOGUE_INSTRUCTION_RU = "Отвечайте Дане по-английски, глядя на карточку."
+DIALOGUE_INSTRUCTION_EN = "Look at the card and answer Dana in English."
 # A recorded answer uses the task's own tilmate instruction; these cover tasks without one.
 ANSWER_INSTRUCTION_KK = "Карточкадағы сұрақтарға бір жазбада жауап беріңіз."
 ANSWER_INSTRUCTION_RU = "Ответьте на вопросы карточки в одной записи."
+ANSWER_INSTRUCTION_EN = "Answer the questions on the card in one recording."
 _WORD = re.compile(r"[A-Za-z']+")
 
 
@@ -63,6 +65,10 @@ class MissionScript:
     # The instruction for one recorded answer (the dialogue one above is for the socket).
     answer_instruction_kk: str = ANSWER_INSTRUCTION_KK
     answer_instruction_ru: str = ANSWER_INSTRUCTION_RU
+    # English interface (the app shows it when its language is `en`).
+    type_name_en: str = ""
+    instruction_en: str = DIALOGUE_INSTRUCTION_EN
+    answer_instruction_en: str = ANSWER_INSTRUCTION_EN
 
 
 def _sentence(text: str) -> str:
@@ -111,6 +117,8 @@ def script_from_task(
         min_words=MIN_WORDS.get(payload["level"], 3),
         answer_instruction_kk=(payload.get("instruction_kk") or "").strip() or ANSWER_INSTRUCTION_KK,
         answer_instruction_ru=(payload.get("instruction_ru") or "").strip() or ANSWER_INSTRUCTION_RU,
+        type_name_en=payload.get("type_name_en") or "",
+        answer_instruction_en=(payload.get("instruction_en") or "").strip() or ANSWER_INSTRUCTION_EN,
         prep_s=prep_s,
         speak_min_s=speak_min_s,
         speak_max_s=speak_max_s,

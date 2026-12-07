@@ -274,6 +274,8 @@ class MissionSession:
                 "type_name_ru": mission.type_name_ru,
                 "instruction_kk": mission.instruction_kk,
                 "instruction_ru": mission.instruction_ru,
+                "type_name_en": mission.type_name_en,
+                "instruction_en": mission.instruction_en,
                 "card": {
                     "title": card.title,
                     "situation": card.situation,

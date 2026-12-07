@@ -200,7 +200,8 @@ needs practice attempts, which did not exist before.
 | `GET /v1/progress` | adds `skills.grammar` and `skills.vocabulary` |
 
 Each exercise has `mode`: `choice` (pick an option), `tap` (tap the word with the mistake; `tap: {index, start,
-end}`) or `type` (write the form). `ru` and `kk` variants carry `title`, `prompt`, `instruction`, `options`
+end}`) or `type` (write the form). `en`, `ru` and `kk` variants (`en`: the base exercise without the Russian help, see `docs/api-v1.md`,
+"Interface language") carry `title`, `prompt`, `instruction`, `options`
 (`text`, `correct`, `explanation`, `rule`), `accepted`, `explanation`, `rule`; `kk` is null unless the item is
 `kk_ready`. Reminders keep counting fixes only: their text says «{n} түзету».
 

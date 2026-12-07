@@ -53,11 +53,11 @@ Sign-in is Apple or Google only. There is no phone or SMS sign-in: `POST /v1/aut
 
 | Method | Path | Body | Success `data` |
 |---|---|---|---|
-| GET | `/v1/consent/current?lang=kk` | — | `{ "version", "lang", "title", "body_md", "processors": [ { "name", "purpose", "country" } ] }` |
+| GET | `/v1/consent/current?lang=en` | — | `{ "version", "lang", "title", "body_md", "processors": [ { "name", "purpose", "country" } ] }` |
 | POST | `/v1/consent/accept` | `{ "version": "...", "birth_year": 2008, "guardian_confirmed": true }` | `{ "status": "granted" }` |
 | POST | `/v1/consent/withdraw` | — | `{ "status": "withdrawn" }` |
 
-- `lang` is `kk` or `ru`.
+- `lang` is `en`, `kk` or `ru`; without it the text is English. The `version` is the same in every language.
 - Only `birth_year` is collected, so anyone whose `current_year - birth_year` is 18 or less is treated as
   possibly under 18 (conservative), and anyone with a difference of 13 or less is refused with `age_not_allowed`.
 - Accepting the same version again while consent is already `granted` changes nothing and answers
@@ -192,6 +192,10 @@ Topic = { "id": "S-A2-PL-07", "level", "theme", "theme_kk", "theme_ru", "title_e
 `invite_required` (403) · `invite_invalid` (403) · `signup_unavailable` (503) ·
 `unauthorized` (401, webhook) · `bad_request` (400, webhook) · `not_found` (404) · `http_error` (other 4xx) · `internal_error` (500)
 
+Removed with the SMS code (older app builds may still reference them): `invalid_phone`, `otp_cooldown`,
+`otp_invalid`, `otp_expired`, `otp_locked`, `otp_send_failed`, `sms_unavailable`, `guardian_same_phone`,
+`guardian_pending`, `guardian_not_pending`, `reauth_required`.
+
 ## Recorded answers
 
 Missions are one recorded answer since 30 Nov 2026: `GET /v1/missions/{ref}`, `PUT /v1/answers/{answer_id}?mission={ref}`.
@@ -220,7 +224,7 @@ counts a mission).
   `words_max`, `summary_kk/ru`, `phrases`, `type_kk/ru`); `model` (`text_en`, `notes_kk/ru`) only after the learner's
   first graded text on the task; `attempts` newest first (≤ 20).
 - POST: `attempt_id` is made by the phone (a resend returns the stored attempt and never counts twice); `text` ≤
-  4 000 characters and ≤ 3 × `words_max` words (`422 text_too_long`); `lang` `kk` | `ru` is the report language.
+  4 000 characters and ≤ 3 × `words_max` words (`422 text_too_long`); `lang` `en` | `kk` | `ru` is the report language (default `en`).
   `200` with `too_short` | `not_english` | `copied` | `unsafe` when the checks before grading stop it (never
   counted); else `202 queued`, counted as the day's mission (`402 quota_exceeded`) or one of Plus's 10 daily texts
   (`429 writing_limit`). `409 attempt_conflict` for an id used on another task or by another learner.
@@ -237,6 +241,48 @@ Our copy of tilmate grammar, vocabulary, listening and reading: `docs/library-v1
 See `docs/practice-v1.md`: exercise sets by grammar topic, results, the topic list, word reviews, and the
 `words`/`grammar` parts of `GET /v1/warmup` and `skills` in `GET /v1/progress`.
 
-Removed with the SMS code (older app builds may still reference them): `invalid_phone`, `otp_cooldown`,
-`otp_invalid`, `otp_expired`, `otp_locked`, `otp_send_failed`, `sms_unavailable`, `guardian_same_phone`,
-`guardian_pending`, `guardian_not_pending`, `reauth_required`.
+## Interface language (`en`, `kk`, `ru`)
+
+The app has three interface languages; English is the default. There is no language header and no stored
+per-account language: the server learns the language only where it has to choose or write text.
+
+**The app sends its language** (each accepts `en` | `kk` | `ru`; left out = `en`; anything else is
+`validation_error`):
+
+| Where | Field | What it picks |
+|---|---|---|
+| `GET /v1/consent/current` | query `lang` | title, body and processor purposes |
+| `PUT /v1/devices` | body `lang` (stored per device) | the language of push reminders to that device; send it again when the learner changes language |
+| `POST /v1/writing/{task_id}/attempts` | body `lang` (stored per attempt) | the language of the writing report (AI feedback and our fixed lines) |
+| `POST /v1/practice/grammar/{set_id}/results` | `answers[].lang` | which exercise variant the learner answered; `en` is marked like `ru` (the base exercise) |
+
+**Everywhere else the response carries every language side by side** and the app shows the one it needs:
+`*_kk`, `*_ru` and, where English exists, `*_en`. New `*_en` fields:
+
+- speaking report (`GET /v1/runs/{id}/report`): `areas[].note_en`, `corrections[].why_en`,
+  `corrections[].topic_name_en`, `praise[].comment_en`, `priorities[].text_en`,
+  `priorities[].topic_name_en`, `praise_en`. English feedback is written in simple (A2) English.
+  They are `""` in reports graded before English was added;
+- warm-up fixes (`GET /v1/warmup`, mistakes): `why_en` (`""` for older fixes);
+- missions (`GET /v1/missions/{ref}`, the socket's `mission` message): `type_name_en`, `instruction_en`;
+- the path (`GET /v1/path`): units `title_en`, `can_do_en`; missions `type_name_en`; writing missions also
+  `text_type_en` (null: tilmate has no English text-type names yet);
+- topics (`GET /v1/topics/random`, `/v1/topics/themes`): `theme_en`, `type_name_en`, `title_en`;
+- detours: `type_name_en`;
+- exercises: an `en` variant next to `ru` and `kk` (below).
+
+**What is null or empty in English** (tilmate's content has Russian and Kazakh help only; the server never
+puts a Russian or Kazakh text into an English field):
+
+- exercise `en` variant: `prompt`, `options[].text`, `options[].correct` and `accepted` are the base
+  exercise's; `instruction`, `explanation`, `rule`, `options[].explanation`, `options[].rule` are `null`
+  and `title` is `""` unless tilmate sends them in English;
+- writing report with `lang: "en"`: `criteria.*[].name` is `null` (sub-criterion names exist in ru/kk only;
+  `code` is always there), `corrections[].topic_name` and `priorities[].topic_name` are the topic's English
+  name or `null`; `band_label` is our own English label;
+- `type_name_en` is `null` (path, detours) or `""` (missions, topics) for a task tilmate did not name in
+  English;
+- there is no English for: word meanings (`meaning_kk`/`meaning_ru`), starters' translations (`kk`/`ru`),
+  writing task `type_kk`/`type_ru`, `summary_kk`/`summary_ru`, model-answer `notes_kk`/`notes_ru`,
+  listening/reading `type_title_kk`/`type_title_ru`, `title_kk`/`title_ru` and `explanation_ru`. These
+  fields are unchanged; in English the app shows the English side only (`en`, `english`, `title_en`).

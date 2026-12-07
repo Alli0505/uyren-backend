@@ -6,7 +6,13 @@ neutralised, and the rubric says so."""
 
 from app.modules.writing.ports import WritingGradeInput
 
-LANGUAGES = {"ru": "Russian", "kk": "Kazakh"}
+# How the report language is named to the model. English feedback is for a learner, not a teacher.
+LANGUAGES = {
+    "en": "simple English a beginner can read (CEFR A2 words, short sentences)",
+    "ru": "Russian",
+    "kk": "Kazakh",
+}
+DEFAULT_LANG = "en"
 
 LEVELS = {
     "A1": "A1: short simple sentences about familiar things; basic present tense, can, there is; very common "
@@ -55,7 +61,7 @@ Judge everything against what the task's level expects (descriptor below), not a
    keeping their ideas and level.
 
 Tone (owner's rules): positive first, then the next step instead of a verdict; never "bad", "wrong" or "fail";
-address the learner politely («вы» / «сіз»); simple words."""
+address the learner politely («вы» / «сіз», in English "you"); simple words."""
 
 
 def fence(text: str) -> str:
@@ -63,7 +69,7 @@ def fence(text: str) -> str:
 
 
 def system_prompt(lang: str) -> str:
-    language = LANGUAGES.get(lang, "Russian")
+    language = LANGUAGES.get(lang, LANGUAGES[DEFAULT_LANG])
     levels = "\n".join(LEVELS.values())
     return (
         f"{RUBRIC}\n\nLevel descriptors:\n{levels}\n\n"

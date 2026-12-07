@@ -153,6 +153,7 @@ async def test_view_fields_and_kk_title_falls_back_to_ru(app, client, mixed_path
         "n_questions": 3,
         "type_name_kk": "Тыңдау",
         "type_name_ru": "Аудирование",
+        "type_name_en": "Listening",
     }
     assert (reading["type_name_kk"], reading["type_name_ru"], reading["n_questions"]) == ("Оқу", "Чтение", 2)
 

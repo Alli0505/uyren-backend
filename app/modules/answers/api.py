@@ -68,6 +68,8 @@ def mission_view(script: MissionScript) -> dict:
         "type_name_ru": script.type_name_ru,
         "instruction_kk": script.answer_instruction_kk,
         "instruction_ru": script.answer_instruction_ru,
+        "type_name_en": script.type_name_en,
+        "instruction_en": script.answer_instruction_en,
         "card": {
             "title": card.title,
             "situation": card.situation,

@@ -58,11 +58,13 @@ async def test_a_topic_carries_what_the_card_needs(app, client):
                 "theme": FOOD,
                 "theme_kk": "Тағам мен сусын",
                 "theme_ru": "Еда и напитки",
+                "theme_en": "Food & drink",
                 "title_en": "At the café",
                 "situation_en": "You are at a café with a friend. Your friend does not eat meat.",
                 "type": "at_a_place",
                 "type_name_kk": "Қалада: жағдаят",
                 "type_name_ru": "В городе: ситуация",
+                "type_name_en": "At a place",
                 "points": 3,
                 "speak_max_s": 60,
             }
@@ -248,13 +250,26 @@ async def test_themes_list_the_levels_startable_tasks_in_everyday_order(app, cli
     assert response.json()["data"] == {
         "level": "A1",
         "themes": [
-            {"theme": FOOD, "title_kk": "Тағам мен сусын", "title_ru": "Еда и напитки", "count": 2},
-            {"theme": TOWN, "title_kk": "Қала және орындар", "title_ru": "Город и места", "count": 1},
-            {"theme": SPORT, "title_kk": "Спорт", "title_ru": "Спорт", "count": 1},
+            {
+                "theme": FOOD,
+                "title_kk": "Тағам мен сусын",
+                "title_ru": "Еда и напитки",
+                "title_en": FOOD,
+                "count": 2,
+            },
+            {
+                "theme": TOWN,
+                "title_kk": "Қала және орындар",
+                "title_ru": "Город и места",
+                "title_en": TOWN,
+                "count": 1,
+            },
+            {"theme": SPORT, "title_kk": "Спорт", "title_ru": "Спорт", "title_en": SPORT, "count": 1},
             {
                 "theme": "Zebra crossing",
                 "title_kk": "Zebra crossing",
                 "title_ru": "Zebra crossing",
+                "title_en": "Zebra crossing",
                 "count": 1,
             },
         ],

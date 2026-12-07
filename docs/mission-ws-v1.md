@@ -12,7 +12,7 @@ binary frames are audio. The access token is sent in the first message, never in
 app                                   server
  |-- {"type":"auth","access_token":…} -->|  (must arrive within 5 s; consent must be "granted")
  |-- {"type":"start","mission":"<curriculum mission id | tilmate task id>"} ->|
- |<-- {"type":"mission", id, task_id, title, level, type_name_kk, type_name_ru, instruction_kk, instruction_ru,
+ |<-- {"type":"mission", id, task_id, title, level, type_name_kk, type_name_ru, type_name_en, instruction_kk, instruction_ru, instruction_en,
  |       card:{title, situation, lines[], format}, points:[{id, goal}], next_point} --|
  |<-- {"type":"dana", turn:0, text, final:true} --|        Dana's opening line
  |<-- {"type":"dana_audio", turn:0, format:"wav", bytes:N} + 1 binary frame (N bytes WAV) --|
