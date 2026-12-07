@@ -185,6 +185,9 @@ class Settings(BaseSettings):
             "UYREN_PUBLIC_BASE_URL must be https": not self.public_base_url.startswith("https://"),
             "UYREN_DATABASE_URL must not be the development database": self.database_url == _DEV_DATABASE_URL,
             "UYREN_TTS_PROVIDER=say only works on a Mac": self.tts_provider == "say",
+            "UYREN_GOOGLE_CLIENT_IDS or UYREN_APPLE_CLIENT_IDS must name an app (else nobody can sign in)": (
+                not self.google_client_ids and not self.apple_client_ids
+            ),
         }
         failed = [message for message, bad in problems.items() if bad]
         if failed:

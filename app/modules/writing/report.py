@@ -63,9 +63,9 @@ BAND_LABELS_EN = {"above": "Above {L}", "at": "Level {L}", "almost": "Almost {L}
 
 def _name(row: dict[str, Any], lang: str) -> str | None:
     """A criterion's name. tilmate names them in Russian and Kazakh; an English report shows the English
-    name when the data has one, else none (never a Russian or Kazakh one)."""
+    name when the data has one, else the Kazakh one: a row with no label says nothing."""
     if lang == "en":
-        return str(row["name_en"]) if row.get("name_en") else None
+        return str(row.get("name_en") or row.get("name_kk") or row.get("name_ru") or row.get("code") or "")
     return str(row.get(f"name_{lang}") or row.get("name_ru") or row.get("code") or "")
 
 

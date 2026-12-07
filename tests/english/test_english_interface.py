@@ -268,7 +268,8 @@ def test_an_english_writing_report_has_no_russian_or_kazakh_text_of_ours():
     assert report["lang"] == "en"
     assert english(report["band_label"]) and "A1" in report["band_label"]
     subs = [s for rows in report["criteria"].values() for s in rows]
-    assert all(s["name"] is None or english(s["name"]) for s in subs)
+    # tilmate names the sub-criteria in Russian and Kazakh only: a Kazakh name beats a row with no label.
+    assert subs and all(s["name"] for s in subs)
     assert all(english(w) for s in subs for w in s["why"])
     assert report["corrections"][0]["topic_name"] == "Verb + to"
 

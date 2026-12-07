@@ -8,4 +8,5 @@ PROD = {
     "tilmate_published_only": True,
     "public_base_url": "https://api.example.kz",
     "database_url": "postgresql+asyncpg://uyren:secret@postgres:5432/uyren",
+    "google_client_ids": ("example.apps.googleusercontent.com",),
 }
