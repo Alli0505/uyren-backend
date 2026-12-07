@@ -29,8 +29,8 @@ async def _rows(app, user_id):
         }
 
 
-async def test_mission_has_get_ready_starters_and_words(app, client, sender):
-    _, headers = await learner(app, client, sender)
+async def test_mission_has_get_ready_starters_and_words(app, client):
+    _, headers = await learner(app, client)
     await seed_words(app, FOOD_A1)
     data = (await client.get(f"/v1/missions/{TASK}", headers=headers)).json()["data"]
     ready = data["get_ready"]
@@ -39,8 +39,8 @@ async def test_mission_has_get_ready_starters_and_words(app, client, sender):
     assert ready["words"][0] == {"id": "w0", "english": "tea", "meaning_kk": "kk:tea", "meaning_ru": "ru:tea"}
 
 
-async def test_get_ready_is_null_without_starters_or_words(app, client, sender):
-    _, headers = await learner(app, client, sender)
+async def test_get_ready_is_null_without_starters_or_words(app, client):
+    _, headers = await learner(app, client)
     async with app.state.sessionmaker() as session:
         row = await session.get(TilmateTask, TASK)
         row.type = "dance"
@@ -49,14 +49,14 @@ async def test_get_ready_is_null_without_starters_or_words(app, client, sender):
     assert data["get_ready"] is None
 
 
-async def test_starters_without_words_still_show(app, client, sender):
-    _, headers = await learner(app, client, sender)
+async def test_starters_without_words_still_show(app, client):
+    _, headers = await learner(app, client)
     data = (await client.get(f"/v1/missions/{TASK}", headers=headers)).json()["data"]
     assert data["get_ready"]["words"] == [] and data["get_ready"]["starters"]
 
 
-async def test_path_mission_gets_ready_from_its_task(app, client, sender, curriculum):  # noqa: F811
-    _, headers = await user(client, sender)
+async def test_path_mission_gets_ready_from_its_task(app, client, curriculum):  # noqa: F811
+    _, headers = await user(client)
     await seed_words(app, [word_row("f1", "family", theme="Family & people", level="A1", core=True)])
     mission = (await missions_by_task(app))["S-A1-FA-01"]
     by_path = (await client.get(f"/v1/missions/{mission.id}", headers=headers)).json()["data"]["get_ready"]
@@ -64,8 +64,8 @@ async def test_path_mission_gets_ready_from_its_task(app, client, sender, curric
     assert by_path == by_task and [w["id"] for w in by_path["words"]] == ["f1"]
 
 
-async def test_keep_adds_only_this_tasks_words(app, client, sender):
-    user_id, headers = await learner(app, client, sender)
+async def test_keep_adds_only_this_tasks_words(app, client):
+    user_id, headers = await learner(app, client)
     await seed_words(app, [*FOOD_A1, word_row("sp", "ball", theme="Sport", level="A1", core=True)])
     response = await _keep(client, headers, ["w0", "w1", "sp"])
     assert response.status_code == 200 and response.json()["data"] == {"added": 2}
@@ -75,8 +75,8 @@ async def test_keep_adds_only_this_tasks_words(app, client, sender):
     assert all(r.source == "get_ready" and r.next_review_at == now + timedelta(days=1) for r in rows.values())
 
 
-async def test_keep_is_idempotent_and_leaves_report_words_alone(app, client, sender):
-    user_id, headers = await learner(app, client, sender)
+async def test_keep_is_idempotent_and_leaves_report_words_alone(app, client):
+    user_id, headers = await learner(app, client)
     await seed_words(app, FOOD_A1)
     now = app.state.clock()
     async with app.state.sessionmaker() as session:
@@ -90,21 +90,21 @@ async def test_keep_is_idempotent_and_leaves_report_words_alone(app, client, sen
     assert rows["w0"].source == "report" and rows["w1"].source == "get_ready"
 
 
-async def test_keep_rejects_more_than_twelve_ids(app, client, sender):
-    _, headers = await learner(app, client, sender)
+async def test_keep_rejects_more_than_twelve_ids(app, client):
+    _, headers = await learner(app, client)
     response = await _keep(client, headers, [f"x{i}" for i in range(13)])
     assert response.status_code == 422
 
 
-async def test_keep_unknown_or_placement_ref_is_404(app, client, sender):
-    _, headers = await learner(app, client, sender)
+async def test_keep_unknown_or_placement_ref_is_404(app, client):
+    _, headers = await learner(app, client)
     for ref in ("S-A1-ZZ-99", "placement"):
         response = await _keep(client, headers, ["w0"], ref=ref)
         assert response.status_code == 404 and response.json()["error"]["code"] == "mission_not_found"
 
 
-async def test_keep_never_counts_a_mission(app, client, sender):
-    _, headers = await learner(app, client, sender)
+async def test_keep_never_counts_a_mission(app, client):
+    _, headers = await learner(app, client)
     await seed_words(app, FOOD_A1)
     await _keep(client, headers, ["w0"])
     async with app.state.sessionmaker() as session:
@@ -112,13 +112,13 @@ async def test_keep_never_counts_a_mission(app, client, sender):
     assert (await send(client, headers, wav(5))).status_code == 202
 
 
-async def test_keep_needs_sign_in(app, client, sender):
+async def test_keep_needs_sign_in(app, client):
     response = await client.post(f"/v1/missions/{TASK}/get-ready", json={"word_ids": []})
     assert response.status_code == 401
 
 
-async def test_view_words_match_the_picker(app, client, sender):
-    user_id, headers = await learner(app, client, sender)
+async def test_view_words_match_the_picker(app, client):
+    user_id, headers = await learner(app, client)
     await seed_words(app, FOOD_A1)
     data = (await client.get(f"/v1/missions/{TASK}", headers=headers)).json()["data"]
     async with app.state.sessionmaker() as session:
@@ -126,8 +126,8 @@ async def test_view_words_match_the_picker(app, client, sender):
     assert [w["id"] for w in data["get_ready"]["words"]] == [w.id for w in expected]
 
 
-async def test_a_broken_get_ready_never_blocks_the_mission(app, client, sender, monkeypatch):
-    _, headers = await learner(app, client, sender)
+async def test_a_broken_get_ready_never_blocks_the_mission(app, client, monkeypatch):
+    _, headers = await learner(app, client)
 
     async def broken(*_args, **_kwargs):
         raise ValueError("bad payload")

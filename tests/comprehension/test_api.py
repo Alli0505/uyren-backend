@@ -20,8 +20,8 @@ async def _runs(app, user_id):
         ).all()
 
 
-async def test_listening_view_has_audio_lines_and_questions(app, client, sender):
-    _, headers = await learner_at(app, client, sender)
+async def test_listening_view_has_audio_lines_and_questions(app, client):
+    _, headers = await learner_at(app, client)
     await seed_items(app, "listening", [listening_row()])
     data = (await client.get(LISTEN, headers=headers)).json()["data"]
     assert data["source"] == "listening" and data["id"] == "L-A1-01"
@@ -40,8 +40,8 @@ async def test_listening_view_has_audio_lines_and_questions(app, client, sender)
     assert (data["title_kk"], data["title_ru"]) == ("Заголовок L-A1-01", "Заголовок L-A1-01")
 
 
-async def test_reading_view_has_text_offsets_and_matching_texts(app, client, sender):
-    _, headers = await learner_at(app, client, sender)
+async def test_reading_view_has_text_offsets_and_matching_texts(app, client):
+    _, headers = await learner_at(app, client)
     row = reading_row()
     row["texts"] = [{"key": "A", "text": "Cooking", "start": 0, "end": 7}]
     row["instruction"] = "Which class is each sentence about? Choose A, B or C."
@@ -55,16 +55,16 @@ async def test_reading_view_has_text_offsets_and_matching_texts(app, client, sen
     assert (data["questions"][0]["ev_start"], data["questions"][0]["ev_end"]) == (5, 16)
 
 
-async def test_kk_type_title_falls_back_to_ru(app, client, sender):
-    _, headers = await learner_at(app, client, sender)
+async def test_kk_type_title_falls_back_to_ru(app, client):
+    _, headers = await learner_at(app, client)
     await seed_items(app, "reading", [reading_row()])
     first, second = (await client.get(READ, headers=headers)).json()["data"]["questions"]
     assert first["type_title_kk"] == "Мәтінде не айтылған?"
     assert (second["type_title_kk"], second["type_title_ru"]) == ("Вставь слово", "Вставь слово")
 
 
-async def test_retired_or_unknown_item_is_404(app, client, sender):
-    _, headers = await learner_at(app, client, sender)
+async def test_retired_or_unknown_item_is_404(app, client):
+    _, headers = await learner_at(app, client)
     await seed_items(app, "listening", [listening_row()])
     async with app.state.sessionmaker() as session:
         (await session.get(LibraryItem, ("listening", "L-A1-01"))).retired_at = app.state.clock()
@@ -74,8 +74,8 @@ async def test_retired_or_unknown_item_is_404(app, client, sender):
         assert response.status_code == 404 and response.json()["error"]["code"] == "item_not_found", path
 
 
-async def test_results_marks_and_stores_a_run(app, client, sender):
-    user_id, headers = await learner_at(app, client, sender)
+async def test_results_marks_and_stores_a_run(app, client):
+    user_id, headers = await learner_at(app, client)
     await seed_items(app, "listening", [listening_row()])
     body = {
         "answers": [
@@ -97,8 +97,8 @@ async def test_results_marks_and_stores_a_run(app, client, sender):
     assert run.answers == {"1": "on the bus", "2": "pears", "3": " grandma "} and run.mission_id is None
 
 
-async def test_typed_gap_is_marked_like_practice(app, client, sender):
-    _, headers = await learner_at(app, client, sender)
+async def test_typed_gap_is_marked_like_practice(app, client):
+    _, headers = await learner_at(app, client)
     await seed_items(app, "reading", [reading_row()])
     body = {"answers": [{"q_no": 1, "answer": "He got up late."}, {"q_no": 2, "answer": "  Aren’t "}]}
     assert (await client.post(f"{READ}/results", headers=headers, json=body)).json()["data"] == {
@@ -107,8 +107,8 @@ async def test_typed_gap_is_marked_like_practice(app, client, sender):
     }
 
 
-async def test_unanswered_question_is_422(app, client, sender):
-    user_id, headers = await learner_at(app, client, sender)
+async def test_unanswered_question_is_422(app, client):
+    user_id, headers = await learner_at(app, client)
     await seed_items(app, "reading", [reading_row()])
     body = {"answers": [{"q_no": 1, "answer": "He got up late."}, {"q_no": 9, "answer": "x"}]}
     response = await client.post(f"{READ}/results", headers=headers, json=body)
@@ -116,13 +116,13 @@ async def test_unanswered_question_is_422(app, client, sender):
     assert await _runs(app, user_id) == []
 
 
-async def test_mission_id_kept_only_if_it_points_at_the_item(app, client, sender):
+async def test_mission_id_kept_only_if_it_points_at_the_item(app, client):
     from app.modules.content.sync import sync_speaking
     from app.modules.curriculum.models import Mission
     from tests.content.test_sync import StubClient
     from tests.curriculum.test_path_comprehension import FAMILY, _items, _publish
 
-    user_id, headers = await learner_at(app, client, sender)
+    user_id, headers = await learner_at(app, client)
     async with app.state.sessionmaker() as session:
         await sync_speaking(session, StubClient("s1", FAMILY), now=app.state.clock())
     await _items(app)
@@ -140,8 +140,8 @@ async def test_mission_id_kept_only_if_it_points_at_the_item(app, client, sender
     assert first.mission_id == mission_id and second.mission_id is None
 
 
-async def test_never_counts_a_mission(app, client, sender):
-    _, headers = await learner(app, client, sender)
+async def test_never_counts_a_mission(app, client):
+    _, headers = await learner(app, client)
     await seed_items(app, "listening", [listening_row()])
     answers = [{"q_no": n, "answer": "x"} for n in (1, 2, 3)]
     assert (

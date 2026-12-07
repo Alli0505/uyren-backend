@@ -6,7 +6,7 @@ from app.modules.account.purge import purge_user
 from app.modules.identity.models import User
 from app.modules.reminders.job import send_reminders
 from app.modules.reminders.models import PushDevice, ReminderSent, ReminderSetting
-from tests.reminders.helpers import PHONES, RecordingSender, job_ctx, learner_with_device
+from tests.reminders.helpers import ACCOUNTS, RecordingSender, job_ctx, learner_with_device
 
 
 async def rows(app, user_id) -> dict[str, int]:
@@ -24,9 +24,9 @@ async def rows(app, user_id) -> dict[str, int]:
         }
 
 
-async def test_purge_erases_the_three_reminder_tables(app, client, sender):
-    user_id, headers = await learner_with_device(app, client, sender)
-    other, _ = await learner_with_device(app, client, sender, PHONES[1], token="other")
+async def test_purge_erases_the_three_reminder_tables(app, client):
+    user_id, headers = await learner_with_device(app, client)
+    other, _ = await learner_with_device(app, client, ACCOUNTS[1], token="other")
     await client.put("/v1/reminders", json={"enabled": True, "hour": 19}, headers=headers)
     await send_reminders(job_ctx(app, RecordingSender()))
     assert await rows(app, user_id) == {"devices": 1, "settings": 1, "sent": 1}

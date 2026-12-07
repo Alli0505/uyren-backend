@@ -48,20 +48,33 @@ RESCUE_BELOW_ENGLISH_SHARE = 0.5
 MAX_PRONUNCIATION_WORDS = 10
 # Kazakh and Russian notes are drafts for native-speaker review (same tone rules as the other areas).
 PRONUNCIATION_NOTES = (
-    (1.2, "Айтылымыңыз анық, тыңдауға жеңіл.", "Произношение чёткое, вас легко понимать."),
-    (0.7, "Жақсы. Белгіленген сөздерді тағы айтып көріңіз.", "Хорошо. Повторите отмеченные слова ещё раз."),
+    (
+        1.2,
+        "Айтылымыңыз анық, тыңдауға жеңіл.",
+        "Произношение чёткое, вас легко понимать.",
+        "Your pronunciation is clear and easy to understand.",
+    ),
+    (
+        0.7,
+        "Жақсы. Белгіленген сөздерді тағы айтып көріңіз.",
+        "Хорошо. Повторите отмеченные слова ещё раз.",
+        "Good. Say the marked words one more time.",
+    ),
     (
         0.0,
         "Белгіленген сөздерді баяу, анық айтып көріңіз.",
         "Попробуйте медленно и чётко сказать отмеченные слова.",
+        "Try to say the marked words slowly and clearly.",
     ),
 )
 
 
 def pronunciation_area(score: float) -> Area:
     score = round(min(max(score, 0.0), AREA_MAX), 1)
-    _, note_kk, note_ru = next(n for n in PRONUNCIATION_NOTES if score >= n[0])
-    return Area(id="pronunciation", score=score, max=AREA_MAX, note_kk=note_kk, note_ru=note_ru)
+    _, note_kk, note_ru, note_en = next(n for n in PRONUNCIATION_NOTES if score >= n[0])
+    return Area(
+        id="pronunciation", score=score, max=AREA_MAX, note_kk=note_kk, note_ru=note_ru, note_en=note_en
+    )
 
 
 def task_context(script: MissionScript) -> str:
@@ -297,6 +310,7 @@ async def _assess(
             "corrections": graded.corrections,
             "praise_kk": graded.praise_kk,
             "praise_ru": graded.praise_ru,
+            "praise_en": graded.praise_en,
             "practise_words": graded.practise_words,
             "praise": graded.praise,
             "priorities": graded.priorities,
@@ -316,6 +330,7 @@ async def _assess(
             better=c.better,
             why_kk=c.why_kk,
             why_ru=c.why_ru,
+            why_en=c.why_en,
             topic_id=c.topic_id,
             created_at=now,
             next_review_at=now + FIRST_REVIEW_AFTER,

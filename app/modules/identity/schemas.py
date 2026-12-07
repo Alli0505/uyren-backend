@@ -6,16 +6,6 @@ from typing import Literal
 from pydantic import BaseModel, Field
 
 
-class OtpRequestIn(BaseModel):
-    phone: str = Field(min_length=5, max_length=32)
-
-
-class OtpVerifyIn(BaseModel):
-    phone: str = Field(min_length=5, max_length=32)
-    code: str = Field(pattern=r"^\d{6}$")
-    invite_code: str | None = Field(default=None, max_length=32)  # beta mode, new accounts (docs/beta-v1.md)
-
-
 class SocialIn(BaseModel):
     provider: Literal["apple", "google"]
     id_token: str = Field(min_length=20, max_length=8192)

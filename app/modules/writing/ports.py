@@ -18,7 +18,7 @@ class WritingGradeInput:
     level: str
     rubric_d: list[dict[str, Any]]  # the D sub-criteria the grader scores
     topics: list[GrammarTopic] = field(default_factory=list)  # grammar topics a correction may point to
-    lang: str = "ru"  # the report language: kk | ru
+    lang: str = "en"  # the report language: en | kk | ru
 
 
 class WritingGrader(Protocol):

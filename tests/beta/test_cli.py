@@ -56,8 +56,8 @@ async def test_revoke_keeps_the_first_revocation_time(app, clock):
         assert (await session.scalar(select(Invite).where(Invite.code == granted.code))).revoked_at == first
 
 
-async def test_feedback_export_is_csv_without_phone_numbers(app, client, sender, clock):
-    user_id, headers = await signed_in(client, sender)
+async def test_feedback_export_is_csv_without_phone_numbers(app, client, clock):
+    user_id, headers = await signed_in(client)
     await client.post("/v1/feedback", json=BODY, headers=headers)
     out = io.StringIO()
 

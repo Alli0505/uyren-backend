@@ -3,12 +3,17 @@
 Every exercise is markable without AI. `answer_mode` says how it is answered: `choice` (pick an option),
 `tap` (tap the word with the mistake) or `type` (write the missing form). Kazakh text is offered only when the
 item is `kk_ready`; otherwise the app shows the Russian variant and answers are marked against it.
+
+The English variant (`en`) is the base exercise (the same prompt, options and accepted answers as `ru`)
+without the Russian help: title, instruction, explanations and rules are there only when tilmate has them
+in English (`*_en`), else null. An `en` answer is marked against the base.
 """
 
 import re
 from typing import Any, Literal
 
-Lang = Literal["kk", "ru"]
+Lang = Literal["en", "kk", "ru"]
+DEFAULT_LANG: Lang = "en"
 Mode = Literal["choice", "tap", "type"]
 _SPACES = re.compile(r"\s+")
 _EDGE_PUNCT = re.compile(r"^[^\w']+|[^\w']+$")
@@ -34,9 +39,17 @@ def _lang(payload: dict[str, Any], lang: Lang) -> Lang:
 
 
 def _text(payload: dict[str, Any], key: str, lang: Lang) -> str | None:
-    """The kk field when there is one, else the base (ru/en) field."""
+    """The kk field when there is one, else the base (ru/en) field. English: only real English, or None."""
+    if lang == "en":
+        return payload.get(f"{key}_en") or None
     value = payload.get(f"{key}_{lang}") if lang == "kk" else None
     return value if value else payload.get(f"{key}_ru", payload.get(key))
+
+
+def _help(option: dict[str, Any], key: str, lang: Lang) -> str | None:
+    if lang == "en":
+        return option.get(f"{key}_en") or None
+    return option.get(f"{key}_{lang}") or option.get(f"{key}_ru")
 
 
 def _options(payload: dict[str, Any], lang: Lang) -> list[dict[str, Any]]:
@@ -45,8 +58,8 @@ def _options(payload: dict[str, Any], lang: Lang) -> list[dict[str, Any]]:
         {
             "text": str(o.get("text") or ""),
             "correct": bool(o.get("is_correct")),
-            "explanation": o.get(f"explanation_{lang}") or o.get("explanation_ru"),
-            "rule": o.get(f"rule_{lang}") or o.get("rule_ru"),
+            "explanation": _help(o, "explanation", lang),
+            "rule": _help(o, "rule", lang),
         }
         for o in raw
     ]
@@ -78,6 +91,7 @@ def exercise_view(item_id: str, payload: dict[str, Any]) -> dict[str, Any]:
         "format": payload.get("format") or "",
         "mode": mode,
         "correct_sentence": payload.get("correct_sentence"),
+        "en": _variant(payload, "en"),
         "ru": _variant(payload, "ru"),
         "kk": _variant(payload, "kk") if _kk_ready(payload) else None,
     }

@@ -44,16 +44,16 @@ async def level_of(client, headers):
     return (await client.get("/v1/level", headers=headers)).json()["data"]
 
 
-async def test_a_new_learner_has_no_level_and_may_take_the_placement(client, sender):
-    _, headers = await signed_in(client, sender)
+async def test_a_new_learner_has_no_level_and_may_take_the_placement(client):
+    _, headers = await signed_in(client)
 
     data = await level_of(client, headers)
 
     assert data == {"level": None, "source": None, "updated_at": None, "placement_available": True}
 
 
-async def test_a_learner_can_choose_a_level(client, sender):
-    _, headers = await signed_in(client, sender)
+async def test_a_learner_can_choose_a_level(client):
+    _, headers = await signed_in(client)
 
     put = await client.put("/v1/level", json={"level": "B2"}, headers=headers)
 
@@ -62,8 +62,8 @@ async def test_a_learner_can_choose_a_level(client, sender):
     assert data["level"] == "B2" and data["source"] == "chosen" and data["updated_at"]
 
 
-async def test_only_known_levels_can_be_chosen(client, sender):
-    _, headers = await signed_in(client, sender)
+async def test_only_known_levels_can_be_chosen(client):
+    _, headers = await signed_in(client)
 
     assert (await client.put("/v1/level", json={"level": "D1"}, headers=headers)).status_code == 422
 
@@ -79,8 +79,8 @@ async def test_the_catalog_serves_the_placement_call(app):
     assert script is not None and script.task_id == PLACEMENT_TASK_ID and len(script.points) == 5
 
 
-async def test_a_finished_placement_sets_the_level_and_is_never_graded(app, client, sender):
-    user_id, headers = await signed_in(client, sender)
+async def test_a_finished_placement_sets_the_level_and_is_never_graded(app, client):
+    user_id, headers = await signed_in(client)
     await client.put("/v1/level", json={"level": "A1"}, headers=headers)
 
     run_id = await placement_run(app, user_id)
@@ -96,8 +96,8 @@ async def test_a_finished_placement_sets_the_level_and_is_never_graded(app, clie
     assert graded == 0
 
 
-async def test_the_sweeper_never_adopts_a_placement_run(app, client, sender):
-    user_id, _ = await signed_in(client, sender)
+async def test_the_sweeper_never_adopts_a_placement_run(app, client):
+    user_id, _ = await signed_in(client)
     await placement_run(app, user_id)
     app.state.clock.advance(hours=1)
 
@@ -107,21 +107,21 @@ async def test_the_sweeper_never_adopts_a_placement_run(app, client, sender):
     assert adopted == 0
 
 
-async def test_placement_results_are_private_and_only_for_finished_placements(app, client, sender):
+async def test_placement_results_are_private_and_only_for_finished_placements(app, client):
     await seed_tasks(app)
-    user_id, headers = await signed_in(client, sender)
+    user_id, headers = await signed_in(client)
     finished = await placement_run(app, user_id)
     unfinished = await placement_run(app, user_id, finish=False)
     mission = await run_at(app, user_id, app.state.clock(), finished=True)
-    _, stranger = await signed_in(client, sender, phone="+77019998877")
+    _, stranger = await signed_in(client, account="learner-7019998877")
 
     assert (await client.get(f"/v1/runs/{finished}/placement", headers=stranger)).status_code == 404
     assert (await client.get(f"/v1/runs/{unfinished}/placement", headers=headers)).status_code == 404
     assert (await client.get(f"/v1/runs/{mission}/placement", headers=headers)).status_code == 404
 
 
-async def test_placement_runs_stay_out_of_the_history(app, client, sender):
-    user_id, headers = await signed_in(client, sender)
+async def test_placement_runs_stay_out_of_the_history(app, client):
+    user_id, headers = await signed_in(client)
     await placement_run(app, user_id)
 
     items = (await client.get("/v1/runs", headers=headers)).json()["data"]["items"]
@@ -129,9 +129,9 @@ async def test_placement_runs_stay_out_of_the_history(app, client, sender):
     assert items == []
 
 
-async def test_placement_never_uses_the_free_mission_and_has_its_own_daily_limit(app, client, sender):
+async def test_placement_never_uses_the_free_mission_and_has_its_own_daily_limit(app, client):
     await seed_tasks(app)
-    user_id, headers = await signed_in(client, sender)
+    user_id, headers = await signed_in(client)
     gate = DbQuotaGate(app.state.sessionmaker, app.state.clock, daily_limit=1)
     await run_at(app, user_id, app.state.clock(), finished=True)  # today's free mission is used
 
@@ -145,9 +145,9 @@ async def test_placement_never_uses_the_free_mission_and_has_its_own_daily_limit
     assert await gate.allows(user_id, PLACEMENT_TASK_ID) is True
 
 
-async def test_a_placement_does_not_take_the_daily_mission(app, client, sender):
+async def test_a_placement_does_not_take_the_daily_mission(app, client):
     await seed_tasks(app)
-    user_id, _ = await signed_in(client, sender)
+    user_id, _ = await signed_in(client)
     gate = DbQuotaGate(app.state.sessionmaker, app.state.clock, daily_limit=1)
 
     await placement_run(app, user_id)
@@ -155,8 +155,8 @@ async def test_a_placement_does_not_take_the_daily_mission(app, client, sender):
     assert await gate.allows(user_id, TASKS[0]) is True
 
 
-async def test_a_cut_off_placement_can_be_tried_three_times(app, client, sender):
-    user_id, _ = await signed_in(client, sender)
+async def test_a_cut_off_placement_can_be_tried_three_times(app, client):
+    user_id, _ = await signed_in(client)
     gate = DbQuotaGate(app.state.sessionmaker, app.state.clock, daily_limit=1)
 
     for _ in range(3):
@@ -167,8 +167,8 @@ async def test_a_cut_off_placement_can_be_tried_three_times(app, client, sender)
     assert await gate.allows(user_id, PLACEMENT_TASK_ID) is False
 
 
-async def test_account_deletion_erases_the_level(app, client, sender):
-    user_id, headers = await signed_in(client, sender)
+async def test_account_deletion_erases_the_level(app, client):
+    user_id, headers = await signed_in(client)
     await client.put("/v1/level", json={"level": "B1"}, headers=headers)
 
     async with app.state.sessionmaker() as session:
@@ -182,8 +182,8 @@ async def test_account_deletion_erases_the_level(app, client, sender):
     assert left == 0
 
 
-async def test_a_placement_finished_for_a_deleted_learner_sets_nothing(app, client, sender):
-    user_id, _ = await signed_in(client, sender)
+async def test_a_placement_finished_for_a_deleted_learner_sets_nothing(app, client):
+    user_id, _ = await signed_in(client)
     run_id = await placement_run(app, user_id, finish=False)
     async with app.state.sessionmaker() as session:
         await record_finish(session, run_id, 5, [], 5, now=app.state.clock())

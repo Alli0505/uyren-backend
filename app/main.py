@@ -39,7 +39,6 @@ from app.modules.content import writing_models as _writing_content_models  # noq
 from app.modules.curriculum import api as curriculum_api
 from app.modules.curriculum import models as _curriculum_models  # noqa: F401  (register tables)
 from app.modules.identity import api as identity_api
-from app.modules.identity.sender import LogOtpSender, OtpSender
 from app.modules.identity.social import SocialVerifier
 from app.modules.library import models as _library_models  # noqa: F401  (register tables)
 from app.modules.mission import runs as _mission_runs  # noqa: F401  (register tables)
@@ -75,16 +74,12 @@ def create_app(
     settings: Settings | None = None,
     *,
     redis: Redis | None = None,
-    sender: OtpSender | None = None,
     clock: Clock | None = None,
     grading_queue: GradingQueue | None = None,
     purge_queue: PurgeQueue | None = None,
 ) -> FastAPI:
     settings = settings or get_settings()
     quiet_http_logs()
-    sender = sender or LogOtpSender()
-    if settings.env == "prod" and isinstance(sender, LogOtpSender):
-        raise RuntimeError("A real OTP sender must be configured in prod")
     if settings.env == "prod" and settings.revenuecat_accept_sandbox:
         logging.getLogger("uyren.billing").warning(
             "UYREN_REVENUECAT_ACCEPT_SANDBOX is true: TestFlight/App Review purchases grant real Plus. "
@@ -119,7 +114,6 @@ def create_app(
     app.state.engine = engine
     app.state.sessionmaker = make_sessionmaker(engine)
     app.state.redis = redis or Redis.from_url(settings.redis_url, decode_responses=True)
-    app.state.sender = sender
     app.state.clock = clock or system_clock
     app.state.stt = build_stt(settings)
     app.state.tts = build_tts(settings)

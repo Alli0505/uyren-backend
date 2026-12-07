@@ -9,19 +9,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.modules.identity.models import RefreshToken, User
 
 
-async def find_user_by_phone(session: AsyncSession, phone: str) -> User | None:
-    return await session.scalar(select(User).where(User.phone == phone, User.deleted_at.is_(None)))
-
-
 async def get_user(session: AsyncSession, user_id: uuid.UUID) -> User | None:
     return await session.scalar(select(User).where(User.id == user_id, User.deleted_at.is_(None)))
-
-
-async def create_user(session: AsyncSession, phone: str) -> User:
-    user = User(phone=phone)
-    session.add(user)
-    await session.flush()
-    return user
 
 
 async def add_refresh_token(

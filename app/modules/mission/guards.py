@@ -6,7 +6,7 @@ Redis (`RedisSessionSlots`, `RedisMissionGuards`). A slot is a sorted-set member
 process that dies never leaks one for longer than the longest possible run.
 
 These limits protect capacity and cost, not accounts: a Redis outage lets learners through (fail open, logged
-at most once a minute) instead of taking missions down. Sign-in codes stay fail-closed (identity/otp.py).
+at most once a minute) instead of taking missions down. Sign-in limits stay fail-closed (identity/limits.py).
 """
 
 import uuid

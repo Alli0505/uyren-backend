@@ -1,5 +1,5 @@
-# Local smoke test only: runs the production stack in dev mode (sign-in codes go to the log, because there is
-# no SMS provider configured). Never use on a server.
+# Local smoke test only: runs the production stack in dev mode (no production secrets needed; set
+# UYREN_DEV_SOCIAL_SIGN_IN=true in .env.prod to sign in without Apple/Google). Never use on a server.
 #   docker compose -f docker-compose.prod.yml -f docker-compose.smoke.yml up -d postgres redis migrate api worker
 services:
   api:

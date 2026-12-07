@@ -50,6 +50,7 @@ class GradeOutput:
     # Point ids the answer covered, when the grader judges it (one recorded answer); None = from the turns.
     points_covered: tuple[str, ...] | None = None
     praise: list[Praise] = field(default_factory=list)
+    praise_en: str = ""
     priorities: list[Priority] = field(default_factory=list)
 
 

@@ -10,10 +10,10 @@ from tests.practice.helpers import item_row, learner_at, seed_topic
 TOPIC = "G-A2-07"
 
 
-async def _set(app, client, sender, items=None, retired=frozenset(), phone="+77015550101"):
+async def _set(app, client, items=None, retired=frozenset(), account="learner-7015550101"):
     items = items or [item_row(TOPIC, n, "gap_choice", difficulty=1) for n in range(5)]
     await seed_topic(app, TOPIC, "A2", items, retired=retired)
-    user_id, headers = await learner_at(app, client, sender, "A2", phone=phone)
+    user_id, headers = await learner_at(app, client, "A2", account=account)
     data = (await client.get(f"/v1/practice/grammar/{TOPIC}", headers=headers)).json()["data"]
     return user_id, headers, data
 
@@ -37,8 +37,8 @@ async def _attempts(app, user_id):
         ).all()
 
 
-async def test_results_are_marked_on_server_and_stored(app, client, sender):
-    user_id, headers, data = await _set(app, client, sender)
+async def test_results_are_marked_on_server_and_stored(app, client):
+    user_id, headers, data = await _set(app, client)
     answers = _answers(data)
     answers[0]["answer"] = "baking"  # the phone may claim anything; the server marks it
 
@@ -54,8 +54,8 @@ async def test_results_are_marked_on_server_and_stored(app, client, sender):
     assert len(row.recent) == 5
 
 
-async def test_resend_returns_same_summary_and_stores_once(app, client, sender):
-    user_id, headers, data = await _set(app, client, sender)
+async def test_resend_returns_same_summary_and_stores_once(app, client):
+    user_id, headers, data = await _set(app, client)
 
     first = await _post(client, headers, data["set_id"], _answers(data))
     second = await _post(client, headers, data["set_id"], _answers(data, right=False))
@@ -64,8 +64,8 @@ async def test_resend_returns_same_summary_and_stores_once(app, client, sender):
     assert len(await _attempts(app, user_id)) == 5
 
 
-async def test_two_posts_at_once_store_one_set_of_attempts(app, client, sender):
-    user_id, headers, data = await _set(app, client, sender)
+async def test_two_posts_at_once_store_one_set_of_attempts(app, client):
+    user_id, headers, data = await _set(app, client)
 
     responses = await asyncio.gather(
         _post(client, headers, data["set_id"], _answers(data)),
@@ -77,8 +77,8 @@ async def test_two_posts_at_once_store_one_set_of_attempts(app, client, sender):
     assert len(await _attempts(app, user_id)) == 5
 
 
-async def test_retired_item_is_skipped_not_counted(app, client, sender):
-    user_id, headers, data = await _set(app, client, sender)
+async def test_retired_item_is_skipped_not_counted(app, client):
+    user_id, headers, data = await _set(app, client)
     gone = data["items"][0]["id"]
     await seed_topic(
         app, TOPIC, "A2", [item_row(TOPIC, n, "gap_choice", difficulty=1) for n in range(5)], retired={gone}
@@ -90,8 +90,8 @@ async def test_retired_item_is_skipped_not_counted(app, client, sender):
     assert gone not in {a.item_id for a in await _attempts(app, user_id)}
 
 
-async def test_answers_for_items_outside_the_set_are_ignored(app, client, sender):
-    user_id, headers, data = await _set(app, client, sender)
+async def test_answers_for_items_outside_the_set_are_ignored(app, client):
+    user_id, headers, data = await _set(app, client)
     answers = [*_answers(data), {"item_id": "G-A2-07-gap_choice-0999", "lang": "ru", "answer": "baked"}]
 
     summary = (await _post(client, headers, data["set_id"], answers)).json()["data"]
@@ -99,17 +99,17 @@ async def test_answers_for_items_outside_the_set_are_ignored(app, client, sender
     assert summary["total"] == 5
 
 
-async def test_other_learners_set_is_404(app, client, sender):
-    _, _, data = await _set(app, client, sender)
-    _, other = await learner_at(app, client, sender, "A2", phone="+77015550202")
+async def test_other_learners_set_is_404(app, client):
+    _, _, data = await _set(app, client)
+    _, other = await learner_at(app, client, "A2", account="learner-7015550202")
 
     response = await _post(client, other, data["set_id"], _answers(data))
 
     assert response.status_code == 404 and response.json()["error"]["code"] == "set_not_found"
 
 
-async def test_kk_answers_are_marked_in_kazakh(app, client, sender):
-    user_id, headers, data = await _set(app, client, sender)
+async def test_kk_answers_are_marked_in_kazakh(app, client):
+    user_id, headers, data = await _set(app, client)
 
     summary = (await _post(client, headers, data["set_id"], _answers(data, lang="kk"))).json()["data"]
 
@@ -118,10 +118,10 @@ async def test_kk_answers_are_marked_in_kazakh(app, client, sender):
         assert await session.scalar(select(func.count()).select_from(PracticeAttempt)) == 5
 
 
-async def test_item_changed_since_served_is_skipped_not_counted(app, client, sender):
+async def test_item_changed_since_served_is_skipped_not_counted(app, client):
     from app.modules.library.models import LibraryItem
 
-    user_id, headers, data = await _set(app, client, sender)
+    user_id, headers, data = await _set(app, client)
     changed = data["items"][0]["id"]
     async with app.state.sessionmaker() as session:
         item = await session.get(LibraryItem, ("grammar_items", changed))
@@ -134,8 +134,8 @@ async def test_item_changed_since_served_is_skipped_not_counted(app, client, sen
     assert changed not in {a.item_id for a in await _attempts(app, user_id)}
 
 
-async def test_nothing_markable_leaves_the_topic_untouched(app, client, sender):
-    user_id, headers, data = await _set(app, client, sender)
+async def test_nothing_markable_leaves_the_topic_untouched(app, client):
+    user_id, headers, data = await _set(app, client)
 
     summary = (await _post(client, headers, data["set_id"], [])).json()["data"]
 

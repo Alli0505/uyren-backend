@@ -23,8 +23,8 @@ async def detours_for(app, user_id):
         return (await session.scalars(select(Detour).where(Detour.user_id == user_id))).all()
 
 
-async def test_runs_graded_out_of_order_still_make_a_streak(app, client, sender):
-    user_id, _ = await signed_in(client, sender)
+async def test_runs_graded_out_of_order_still_make_a_streak(app, client):
+    user_id, _ = await signed_in(client)
     first = await finished_run(app, user_id, TASKS[0])
     second = await finished_run(app, user_id, TASKS[1])
 
@@ -35,8 +35,8 @@ async def test_runs_graded_out_of_order_still_make_a_streak(app, client, sender)
     assert detour["reason"] == "fluency" and detour["task_id"] == TASKS[1]  # the latest run's task
 
 
-async def test_runs_that_finish_at_the_same_moment_are_ordered_by_id(app, client, sender):
-    user_id, _ = await signed_in(client, sender)
+async def test_runs_that_finish_at_the_same_moment_are_ordered_by_id(app, client):
+    user_id, _ = await signed_in(client)
     await graded_run(app, user_id, TASKS[0])
     a = await finished_run(app, user_id, TASKS[1])
     b = await finished_run(app, user_id, TASKS[2], tick=False)  # same finish time as `a`
@@ -49,8 +49,8 @@ async def test_runs_that_finish_at_the_same_moment_are_ordered_by_id(app, client
     assert detour["reason"] == "fluency" and detour["task_id"] == newest_task
 
 
-async def test_a_late_retry_never_opens_a_detour_for_an_old_run(app, client, sender):
-    user_id, _ = await signed_in(client, sender)
+async def test_a_late_retry_never_opens_a_detour_for_an_old_run(app, client):
+    user_id, _ = await signed_in(client)
     await graded_run(app, user_id, TASKS[0], WEAK_FLUENCY)
     old = await finished_run(app, user_id, TASKS[1])
     app.state.clock.advance(days=2)
@@ -60,8 +60,8 @@ async def test_a_late_retry_never_opens_a_detour_for_an_old_run(app, client, sen
     assert await detour_of(client, fresh_headers(app, user_id)) is None
 
 
-async def test_a_blocked_report_never_opens_a_detour(app, client, sender):
-    user_id, headers = await signed_in(client, sender)
+async def test_a_blocked_report_never_opens_a_detour(app, client):
+    user_id, headers = await signed_in(client)
     rude = [("what the fuck is this", {"en": 1.0}, False, True, 2000)]
     for task_id in TASKS[:2]:
         run_id = await finished_run(app, user_id, task_id, turns=rude)
@@ -71,8 +71,8 @@ async def test_a_blocked_report_never_opens_a_detour(app, client, sender):
     assert await detour_of(client, headers) is None
 
 
-async def test_a_partial_run_on_the_detour_task_completes_it(app, client, sender):
-    user_id, _ = await signed_in(client, sender)
+async def test_a_partial_run_on_the_detour_task_completes_it(app, client):
+    user_id, _ = await signed_in(client)
     await graded_run(app, user_id, TASKS[0], WEAK_FLUENCY)
     await graded_run(app, user_id, TASKS[1], WEAK_FLUENCY)
     retry = await finished_run(app, user_id, TASKS[1])
@@ -84,8 +84,8 @@ async def test_a_partial_run_on_the_detour_task_completes_it(app, client, sender
     assert detour.status == "done" and detour.closed_run_id == retry
 
 
-async def test_skipping_rests_that_reason_for_three_days(app, client, sender):
-    user_id, headers = await signed_in(client, sender)
+async def test_skipping_rests_that_reason_for_three_days(app, client):
+    user_id, headers = await signed_in(client)
     await graded_run(app, user_id, TASKS[0], WEAK_FLUENCY)
     await graded_run(app, user_id, TASKS[1], WEAK_FLUENCY)
     await client.post(f"/v1/detours/{(await detour_of(client, headers))['id']}/skip", headers=headers)
@@ -95,8 +95,8 @@ async def test_skipping_rests_that_reason_for_three_days(app, client, sender):
     assert await detour_of(client, fresh_headers(app, user_id)) is None
 
 
-async def test_nothing_is_written_for_a_deleted_learner(app, client, sender):
-    user_id, _ = await signed_in(client, sender)
+async def test_nothing_is_written_for_a_deleted_learner(app, client):
+    user_id, _ = await signed_in(client)
     await graded_run(app, user_id, TASKS[0], WEAK_FLUENCY)
     run_id = await finished_run(app, user_id, TASKS[1])
     async with app.state.sessionmaker() as session:

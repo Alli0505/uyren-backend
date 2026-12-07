@@ -11,30 +11,24 @@ can send feedback from the app.
   a number of uses and an expiry. Created and listed with the admin CLI:
   `uv run python -m scripts.beta invite create --uses 50 --days 30 [--note "school A"]`,
   `… invite list`, `… invite revoke CODE`.
-- `POST /v1/auth/otp/verify` and `POST /v1/auth/social` take an optional `"invite_code"`. In beta mode, when the
-  phone (or Apple/Google identity) has no live account yet (a deleted account counts as none, so coming back
-  needs an invite too):
-  - the sign-in code is checked first **without using it up**: a wrong, expired or locked code gets the usual
-    `otp_invalid` / `otp_expired` / `otp_locked` (and costs one of the code's 5 attempts), exactly as for a number
-    that has an account — the invite errors appear only with a right code, so they don't reveal which numbers
-    are registered;
-  - without a valid code → `403 invite_required` **before the sign-in code is used**, so the app can ask for the
-    invite and send the same request again with it;
-  - an unknown, revoked, expired or used-up code → `403 invite_invalid` (the sign-in code is not used either);
+- `POST /v1/auth/social` takes an optional `"invite_code"`. In beta mode, when the Apple/Google identity has no
+  live account yet (a deleted account counts as none, so coming back needs an invite too):
+  - without a code → `403 invite_required`, so the app can ask for the invite and send the request again with
+    it (with a fresh ID token if the first one is older than 5 minutes);
+  - an unknown, revoked, expired or used-up code → `403 invite_invalid`;
   - with a valid code → the account is created and one use is taken (atomically, never more uses than allowed);
     the account records which invite it came from (`invite_uses`).
-  - The use is taken under a lock on the invite row in the same transaction that creates the account: a wrong
-    sign-in code (`otp_invalid`) takes no use, and two learners racing for the last use are served one after
-    the other (the second gets `invite_invalid` with their sign-in code still valid). If the account was created
-    by a parallel request in the meantime (or, for Apple/Google, the identity already existed), the learner
-    signs in to it and the use is given back.
+  - The use is taken under a lock on the invite row in the same transaction that creates the account: two
+    learners racing for the last use are served one after the other (the second gets `invite_invalid`). If the
+    identity already got an account from a parallel request in the meantime, the learner signs in to it and
+    the use is given back.
   - If Redis cannot be reached while the invite is checked, sign-up fails closed with `503 signup_unavailable`
     ("try again soon"); existing learners are not affected by the invite gate.
   - The per-address cap on new accounts (`rate_limited`, `docs/api-v1.md`) is checked first, then the invite.
   - An `invite_code` sent by a learner who already has an account is ignored.
 - Invite checks are rate-limited so codes can't be guessed: 20 wrong codes per network (/24, IPv6 /64) per hour
   (`UYREN_INVITE_WRONG_PER_IP_PER_HOUR`) → `429 rate_limited`. A missing code (`invite_required`) does not count
-  as wrong, and it does not use the `otp/verify` per-address budget either (a new learner makes two verify calls:
+  as wrong. It does use one of the address's 30 sign-in token checks per hour (a new learner makes two calls:
   the first answers `invite_required`, the second carries the invite).
 - Shared addresses: Kazakh carriers put many learners behind one address (CGNAT). Someone guessing codes from a
   carrier network can lock sign-up (not sign-in) for that whole /24 for up to an hour; existing learners are never

@@ -11,7 +11,7 @@ from app.modules.reminders.due import due_reminders, message_for
 from app.modules.reminders.models import PushDevice, ReminderSent
 from app.modules.reminders.push import PushMessage
 from tests.billing.helpers import run_at, seed_tasks
-from tests.reminders.helpers import PHONES, learner_with_device
+from tests.reminders.helpers import ACCOUNTS, learner_with_device
 from tests.review.helpers import add_mistakes, fresh_headers
 
 
@@ -20,8 +20,8 @@ async def due_now(app):
         return await due_reminders(session, app.state.clock())
 
 
-async def test_a_learner_with_a_device_gets_the_daily_reminder_at_19_almaty(app, client, sender):
-    user_id, _ = await learner_with_device(app, client, sender, token="tok", lang="ru")
+async def test_a_learner_with_a_device_gets_the_daily_reminder_at_19_almaty(app, client):
+    user_id, _ = await learner_with_device(app, client, token="tok", lang="ru")
 
     [due] = await due_now(app)
 
@@ -29,15 +29,15 @@ async def test_a_learner_with_a_device_gets_the_daily_reminder_at_19_almaty(app,
     assert [(d.token, d.platform, d.lang) for d in due.devices] == [("tok", "android", "ru")]
 
 
-async def test_nobody_is_due_outside_their_hour(app, client, sender):
-    await learner_with_device(app, client, sender)
+async def test_nobody_is_due_outside_their_hour(app, client):
+    await learner_with_device(app, client)
     app.state.clock.advance(hours=-1)
 
     assert await due_now(app) == []
 
 
-async def test_the_chosen_hour_is_used(app, client, sender):
-    user_id, headers = await learner_with_device(app, client, sender)
+async def test_the_chosen_hour_is_used(app, client):
+    user_id, headers = await learner_with_device(app, client)
     await client.put("/v1/reminders", json={"enabled": True, "hour": 9}, headers=headers)
 
     assert await due_now(app) == []
@@ -45,18 +45,18 @@ async def test_the_chosen_hour_is_used(app, client, sender):
     assert [d.user_id for d in await due_now(app)] == [user_id]
 
 
-async def test_disabled_reminders_are_not_sent(app, client, sender):
-    _, headers = await learner_with_device(app, client, sender)
+async def test_disabled_reminders_are_not_sent(app, client):
+    _, headers = await learner_with_device(app, client)
     await client.put("/v1/reminders", json={"enabled": False, "hour": 19}, headers=headers)
 
     assert await due_now(app) == []
 
 
-async def test_learners_without_an_active_device_are_skipped(app, client, sender):
+async def test_learners_without_an_active_device_are_skipped(app, client):
     from tests.assessment.helpers import signed_in
 
-    await signed_in(client, sender, PHONES[1])
-    await learner_with_device(app, client, sender)
+    await signed_in(client, ACCOUNTS[1])
+    await learner_with_device(app, client)
     async with app.state.sessionmaker() as session:
         await session.execute(update(PushDevice).values(disabled_at=app.state.clock()))
         await session.commit()
@@ -64,8 +64,8 @@ async def test_learners_without_an_active_device_are_skipped(app, client, sender
     assert await due_now(app) == []
 
 
-async def test_only_active_devices_are_listed(app, client, sender):
-    user_id, _ = await learner_with_device(app, client, sender, token="a")
+async def test_only_active_devices_are_listed(app, client):
+    user_id, _ = await learner_with_device(app, client, token="a")
     body = {"token": "b", "platform": "android", "lang": "kk"}
     await client.put("/v1/devices", json=body, headers=fresh_headers(app, user_id))
     async with app.state.sessionmaker() as session:
@@ -79,8 +79,8 @@ async def test_only_active_devices_are_listed(app, client, sender):
     assert [d.token for d in due.devices] == ["b"]
 
 
-async def test_deleted_accounts_are_skipped(app, client, sender):
-    user_id, _ = await learner_with_device(app, client, sender)
+async def test_deleted_accounts_are_skipped(app, client):
+    user_id, _ = await learner_with_device(app, client)
     async with app.state.sessionmaker() as session:
         await session.execute(update(User).where(User.id == user_id).values(deleted_at=app.state.clock()))
         await session.commit()
@@ -88,8 +88,8 @@ async def test_deleted_accounts_are_skipped(app, client, sender):
     assert await due_now(app) == []
 
 
-async def test_one_reminder_a_day(app, client, sender):
-    user_id, _ = await learner_with_device(app, client, sender)
+async def test_one_reminder_a_day(app, client):
+    user_id, _ = await learner_with_device(app, client)
     now = app.state.clock()
     async with app.state.sessionmaker() as session:
         session.add(
@@ -104,23 +104,23 @@ async def test_one_reminder_a_day(app, client, sender):
     assert await due_now(app) == []
 
 
-async def test_a_learner_who_spoke_today_is_not_reminded(app, client, sender):
-    user_id, _ = await learner_with_device(app, client, sender)
+async def test_a_learner_who_spoke_today_is_not_reminded(app, client):
+    user_id, _ = await learner_with_device(app, client)
     await seed_tasks(app)
     await run_at(app, user_id, app.state.clock() - timedelta(hours=10))  # 09:00 Almaty, not finished
 
     assert await due_now(app) == []
 
 
-async def test_a_level_check_today_counts_as_speaking(app, client, sender):
-    user_id, _ = await learner_with_device(app, client, sender)
+async def test_a_level_check_today_counts_as_speaking(app, client):
+    user_id, _ = await learner_with_device(app, client)
     await run_at(app, user_id, app.state.clock() - timedelta(hours=1), task_id=PLACEMENT_TASK_ID)
 
     assert await due_now(app) == []
 
 
-async def test_speaking_before_almaty_midnight_was_yesterday(app, client, sender):
-    user_id, _ = await learner_with_device(app, client, sender)
+async def test_speaking_before_almaty_midnight_was_yesterday(app, client):
+    user_id, _ = await learner_with_device(app, client)
     await seed_tasks(app)
     # 18:30 UTC the day before is 23:30 in Almaty: yesterday.
     await run_at(app, user_id, app.state.clock() - timedelta(hours=19, minutes=30))
@@ -129,16 +129,16 @@ async def test_speaking_before_almaty_midnight_was_yesterday(app, client, sender
     assert due.kind == "daily"
 
 
-async def test_a_run_never_spoken_does_not_count(app, client, sender):
-    user_id, _ = await learner_with_device(app, client, sender)
+async def test_a_run_never_spoken_does_not_count(app, client):
+    user_id, _ = await learner_with_device(app, client)
     await seed_tasks(app)
     await run_at(app, user_id, app.state.clock() - timedelta(hours=1), spoke=False)
 
     assert len(await due_now(app)) == 1
 
 
-async def test_due_fixes_ask_for_the_warmup(app, client, sender):
-    user_id, _ = await learner_with_device(app, client, sender)
+async def test_due_fixes_ask_for_the_warmup(app, client):
+    user_id, _ = await learner_with_device(app, client)
     await seed_tasks(app)
     run_id = await run_at(app, user_id, app.state.clock() - timedelta(days=3), finished=True)
     await add_mistakes(app, user_id, run_id, [-1, -0.5, 2])
@@ -148,8 +148,8 @@ async def test_due_fixes_ask_for_the_warmup(app, client, sender):
     assert (due.kind, due.count) == ("warmup", 2)
 
 
-async def test_a_streak_that_would_break_today(app, client, sender):
-    user_id, _ = await learner_with_device(app, client, sender)
+async def test_a_streak_that_would_break_today(app, client):
+    user_id, _ = await learner_with_device(app, client)
     await seed_tasks(app)
     for days in (1, 2, 3):
         await run_at(app, user_id, app.state.clock() - timedelta(days=days), finished=True)
@@ -159,8 +159,8 @@ async def test_a_streak_that_would_break_today(app, client, sender):
     assert (due.kind, due.count) == ("streak", 3)
 
 
-async def test_a_one_day_streak_gets_the_daily_reminder(app, client, sender):
-    user_id, _ = await learner_with_device(app, client, sender)
+async def test_a_one_day_streak_gets_the_daily_reminder(app, client):
+    user_id, _ = await learner_with_device(app, client)
     await seed_tasks(app)
     await run_at(app, user_id, app.state.clock() - timedelta(days=1), finished=True)
     await run_at(app, user_id, app.state.clock() - timedelta(days=3), finished=True)
@@ -170,8 +170,8 @@ async def test_a_one_day_streak_gets_the_daily_reminder(app, client, sender):
     assert due.kind == "daily"
 
 
-async def test_level_checks_do_not_make_a_streak(app, client, sender):
-    user_id, _ = await learner_with_device(app, client, sender)
+async def test_level_checks_do_not_make_a_streak(app, client):
+    user_id, _ = await learner_with_device(app, client)
     for days in (1, 2):
         await run_at(app, user_id, app.state.clock() - timedelta(days=days), PLACEMENT_TASK_ID, finished=True)
 
@@ -180,8 +180,8 @@ async def test_level_checks_do_not_make_a_streak(app, client, sender):
     assert due.kind == "daily"
 
 
-async def test_the_warmup_comes_before_the_streak(app, client, sender):
-    user_id, _ = await learner_with_device(app, client, sender)
+async def test_the_warmup_comes_before_the_streak(app, client):
+    user_id, _ = await learner_with_device(app, client)
     await seed_tasks(app)
     run_id = None
     for days in (1, 2):
@@ -193,9 +193,9 @@ async def test_the_warmup_comes_before_the_streak(app, client, sender):
     assert (due.kind, due.count) == ("warmup", 1)
 
 
-async def test_learners_are_picked_independently(app, client, sender):
-    first, _ = await learner_with_device(app, client, sender, PHONES[0], token="a")
-    second, _ = await learner_with_device(app, client, sender, PHONES[1], token="b")
+async def test_learners_are_picked_independently(app, client):
+    first, _ = await learner_with_device(app, client, ACCOUNTS[0], token="a")
+    second, _ = await learner_with_device(app, client, ACCOUNTS[1], token="b")
     await seed_tasks(app)
     await run_at(app, first, app.state.clock() - timedelta(hours=1))
 
@@ -219,10 +219,10 @@ def test_messages(kind, count, lang, body, route):
     )
 
 
-async def test_learners_come_in_pages_by_id(app, client, sender):
+async def test_learners_come_in_pages_by_id(app, client):
     ids = []
-    for i, phone in enumerate(PHONES):
-        user_id, _ = await learner_with_device(app, client, sender, phone, token=f"t{i}")
+    for i, account in enumerate(ACCOUNTS):
+        user_id, _ = await learner_with_device(app, client, account, token=f"t{i}")
         ids.append(user_id)
 
     async with app.state.sessionmaker() as session:
@@ -233,11 +233,11 @@ async def test_learners_come_in_pages_by_id(app, client, sender):
     assert len(first) == 2 and len(rest) == 1
 
 
-async def test_a_streak_longer_than_the_lookback_is_counted_in_full(app, client, sender, monkeypatch):
+async def test_a_streak_longer_than_the_lookback_is_counted_in_full(app, client, monkeypatch):
     from app.modules.reminders import due as due_module
 
     monkeypatch.setattr(due_module, "STREAK_LOOKBACK_DAYS", 3)
-    user_id, _ = await learner_with_device(app, client, sender)
+    user_id, _ = await learner_with_device(app, client)
     await seed_tasks(app)
     for days in range(1, 7):
         await run_at(app, user_id, app.state.clock() - timedelta(days=days), finished=True)
@@ -247,10 +247,10 @@ async def test_a_streak_longer_than_the_lookback_is_counted_in_full(app, client,
     assert (due.kind, due.count) == ("streak", 6)
 
 
-async def test_fixes_and_streaks_are_read_per_learner_in_bulk(app, client, sender):
-    first, _ = await learner_with_device(app, client, sender, PHONES[0], token="a")
-    second, _ = await learner_with_device(app, client, sender, PHONES[1], token="b")
-    third, _ = await learner_with_device(app, client, sender, PHONES[2], token="c")
+async def test_fixes_and_streaks_are_read_per_learner_in_bulk(app, client):
+    first, _ = await learner_with_device(app, client, ACCOUNTS[0], token="a")
+    second, _ = await learner_with_device(app, client, ACCOUNTS[1], token="b")
+    third, _ = await learner_with_device(app, client, ACCOUNTS[2], token="c")
     await seed_tasks(app)
     run_id = await run_at(app, first, app.state.clock() - timedelta(days=4), finished=True)
     await add_mistakes(app, first, run_id, [-1, -1])

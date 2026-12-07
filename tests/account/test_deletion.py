@@ -1,5 +1,6 @@
 from pathlib import Path
 
+import pytest
 from sqlalchemy import func, select
 
 from app.modules.account.purge import purge_user
@@ -9,64 +10,85 @@ from app.modules.assessment.stub import StubGrader
 from app.modules.consent.models import Consent
 from app.modules.identity.models import RefreshToken, User
 from app.modules.mission.runs import MissionRun, MissionTurn
-from tests.assessment.helpers import GOOD, PHONE, finished_run
+from tests.assessment.helpers import GOOD, finished_run
+from tests.sign_in import ACCOUNT, tokens_for
 
 
-async def sign_in(client, sender, phone=PHONE):
-    await client.post("/v1/auth/otp/request", json={"phone": phone})
-    return (
-        await client.post("/v1/auth/otp/verify", json={"phone": phone, "code": sender.last_code(phone)})
-    ).json()["data"]
+async def sign_in(client, account=ACCOUNT):
+    return await tokens_for(client, account)
 
 
 def bearer(tokens):
     return {"Authorization": f"Bearer {tokens['access_token']}"}
 
 
-async def delete_account(client, sender, tokens):
-    requested = await client.post("/v1/me/delete/request", headers=bearer(tokens))
-    code = sender.last_code(PHONE)
-    confirmed = await client.post("/v1/me/delete/confirm", headers=bearer(tokens), json={"code": code})
-    return requested, confirmed
+async def delete_account(client, tokens):
+    return await client.post("/v1/me/delete", headers=bearer(tokens))
 
 
-async def test_deletion_needs_a_code_sent_to_the_learners_phone(app, client, sender):
-    tokens = await sign_in(client, sender)
+async def test_one_signed_in_request_deletes_the_account(app, client):
+    tokens = await sign_in(client)
 
-    requested = await client.post("/v1/me/delete/request", headers=bearer(tokens))
+    deleted = await delete_account(client, tokens)
 
-    assert requested.status_code == 200 and requested.json()["data"]["method"] == "code"
-    assert sender.sent[-1][0] == PHONE and sender.sent[-1][2].startswith("delete:")
+    assert deleted.status_code == 200 and deleted.json()["data"] == {"status": "deleted"}
 
 
-async def test_a_wrong_code_deletes_nothing(app, client, sender):
-    tokens = await sign_in(client, sender)
-    await client.post("/v1/me/delete/request", headers=bearer(tokens))
+async def test_deletion_needs_a_signed_in_learner(app, client):
+    tokens = await sign_in(client)
 
-    response = await client.post("/v1/me/delete/confirm", headers=bearer(tokens), json={"code": "000000"})
+    response = await client.post("/v1/me/delete")
 
-    assert response.json()["error"]["code"] == "otp_invalid"
+    assert response.status_code == 401 and response.json()["error"]["code"] == "token_invalid"
     assert (await client.get("/v1/me", headers=bearer(tokens))).status_code == 200
 
 
-async def test_confirmed_deletion_signs_out_everywhere_and_queues_the_erase(app, client, sender):
-    tokens = await sign_in(client, sender)
-    _, confirmed = await delete_account(client, sender, tokens)
+async def test_deletion_signs_out_everywhere_and_queues_the_erase(app, client):
+    tokens = await sign_in(client)
 
-    assert confirmed.json()["data"] == {"status": "deleted"}
+    await delete_account(client, tokens)
+
     assert (await client.get("/v1/me", headers=bearer(tokens))).status_code == 401
     refresh = await client.post("/v1/auth/refresh", json={"refresh_token": tokens["refresh_token"]})
     assert refresh.status_code == 401
     assert app.state.purge_queue.enqueued == [__import__("uuid").UUID(tokens["user"]["id"])]
 
 
-async def test_the_number_can_sign_up_again_as_a_new_learner(app, client, sender, redis):
-    tokens = await sign_in(client, sender)
-    await delete_account(client, sender, tokens)
-    for key in await redis.keys("otp:cooldown:*"):
-        await redis.delete(key)
+async def test_a_second_request_finds_no_account(app, client):
+    tokens = await sign_in(client)
+    await delete_account(client, tokens)
 
-    again = await sign_in(client, sender)
+    again = await delete_account(client, tokens)
+
+    assert again.status_code == 401
+    assert len(app.state.purge_queue.enqueued) == 1
+
+
+async def test_deletion_requests_are_limited_per_learner(app, client):
+    tokens = await sign_in(client)
+    app.state.settings = app.state.settings.model_copy(update={"deletion_requests_per_user_per_hour": 0})
+
+    response = await delete_account(client, tokens)
+
+    assert response.status_code == 429 and response.json()["error"]["code"] == "rate_limited"
+    assert (await client.get("/v1/me", headers=bearer(tokens))).status_code == 200
+
+
+@pytest.mark.parametrize("path", ["/v1/me/delete/request", "/v1/me/delete/confirm"])
+async def test_the_two_step_code_endpoints_are_gone(app, client, path):
+    tokens = await sign_in(client)
+
+    response = await client.post(path, headers=bearer(tokens), json={"code": "123456"})
+
+    assert response.status_code == 404
+    assert (await client.get("/v1/me", headers=bearer(tokens))).status_code == 200
+
+
+async def test_the_same_account_can_sign_up_again_as_a_new_learner(app, client):
+    tokens = await sign_in(client)
+    await delete_account(client, tokens)
+
+    again = await sign_in(client)
 
     assert again["user"]["is_new"] is True and again["user"]["id"] != tokens["user"]["id"]
 
@@ -97,10 +119,10 @@ async def counts(app, user_id):
         }
 
 
-async def test_purge_erases_all_learner_data_and_the_phone(app, client, sender):
+async def test_purge_erases_all_learner_data_and_the_phone(app, client):
     import uuid
 
-    tokens = await sign_in(client, sender)
+    tokens = await sign_in(client)
     user_id = uuid.UUID(tokens["user"]["id"])
     version = (await client.get("/v1/consent/current")).json()["data"]["version"]
     await client.post(
@@ -112,7 +134,7 @@ async def test_purge_erases_all_learner_data_and_the_phone(app, client, sender):
         await assess_run(session, run_id, StubGrader(), None, app.state.audio_store, now=app.state.clock())
     audio_dir = Path(app.state.settings.audio_dir) / "runs" / str(run_id)
     assert audio_dir.exists()
-    await delete_account(client, sender, tokens)
+    await delete_account(client, tokens)
 
     async with app.state.sessionmaker() as session:
         await purge_user(session, user_id, app.state.audio_store, now=app.state.clock())
@@ -131,12 +153,10 @@ async def test_purge_erases_all_learner_data_and_the_phone(app, client, sender):
     assert user.phone is None and user.purged_at is not None and user.deleted_at is not None
 
 
-async def test_purge_refuses_a_live_account(app, client, sender):
+async def test_purge_refuses_a_live_account(app, client):
     import uuid
 
-    import pytest
-
-    tokens = await sign_in(client, sender)
+    tokens = await sign_in(client)
     async with app.state.sessionmaker() as session:
         with pytest.raises(ValueError, match="not deleted"):
             await purge_user(
@@ -144,14 +164,14 @@ async def test_purge_refuses_a_live_account(app, client, sender):
             )
 
 
-async def test_sweeper_requeues_deleted_accounts_that_were_never_purged(app, client, sender, clock):
+async def test_sweeper_requeues_deleted_accounts_that_were_never_purged(app, client, clock):
     import uuid
 
     from app.worker import STUCK_QUEUED_AFTER, sweep_stuck
 
-    tokens = await sign_in(client, sender)
+    tokens = await sign_in(client)
     app.state.purge_queue.enqueued.clear()
-    await delete_account(client, sender, tokens)
+    await delete_account(client, tokens)
     clock.advance(seconds=STUCK_QUEUED_AFTER.total_seconds() + 1)
     purges = []
 
@@ -167,13 +187,13 @@ async def test_sweeper_requeues_deleted_accounts_that_were_never_purged(app, cli
     assert purges == [uuid.UUID(tokens["user"]["id"])] and summary["purges"] == 1
 
 
-async def test_purge_erases_practice_rows(app, client, sender):
+async def test_purge_erases_practice_rows(app, client):
     import uuid
     from datetime import date
 
     from app.modules.practice.models import LearnerWord, PracticeAttempt, PracticeSet, TopicProgress
 
-    tokens = await sign_in(client, sender)
+    tokens = await sign_in(client)
     user_id = uuid.UUID(tokens["user"]["id"])
     now = app.state.clock()
     async with app.state.sessionmaker() as session:
@@ -204,7 +224,7 @@ async def test_purge_erases_practice_rows(app, client, sender):
             ]
         )
         await session.commit()
-    await delete_account(client, sender, tokens)
+    await delete_account(client, tokens)
 
     async with app.state.sessionmaker() as session:
         await purge_user(session, user_id, app.state.audio_store, now=app.state.clock())
@@ -217,12 +237,12 @@ async def test_purge_erases_practice_rows(app, client, sender):
             assert left == 0, model.__tablename__
 
 
-async def test_purge_erases_comprehension_runs(app, client, sender):
+async def test_purge_erases_comprehension_runs(app, client):
     import uuid
 
     from app.modules.comprehension.models import ComprehensionRun
 
-    tokens = await sign_in(client, sender)
+    tokens = await sign_in(client)
     user_id = uuid.UUID(tokens["user"]["id"])
     now = app.state.clock()
     async with app.state.sessionmaker() as session:
@@ -239,7 +259,7 @@ async def test_purge_erases_comprehension_runs(app, client, sender):
             )
         )
         await session.commit()
-    await delete_account(client, sender, tokens)
+    await delete_account(client, tokens)
     async with app.state.sessionmaker() as session:
         await purge_user(session, user_id, app.state.audio_store, now=app.state.clock())
     async with app.state.sessionmaker() as session:

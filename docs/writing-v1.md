@@ -114,7 +114,7 @@ server, with tilmate's report.
 ### Attempts and quota
 
 - New table `writing_attempts`: id (client-made UUID, idempotent), user_id, task_id, mission_id (nullable, as
-  comprehension), text (exactly as sent), lang (kk|ru, the report language), pasted_chars, status
+  comprehension), text (exactly as sent), lang (en|kk|ru, the report language; default en), pasted_chars, status
   (`queued | grading | graded | too_short | off_topic | not_english | copied | unsafe | failed`), word_count,
   report JSONB, total, band, grader (e.g. `uyren-prompt-v1`, `stub-v1`), counted_at, tries, created_at, graded_at.
 - When tilmate's prompt replaces ours, old reports stay as they are: no re-grading, still in `history`, best and

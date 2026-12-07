@@ -1,6 +1,6 @@
 """Request and response shapes for the consent endpoints."""
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, StrictBool
 
 
 class ProcessorOut(BaseModel):
@@ -20,11 +20,8 @@ class ConsentTextOut(BaseModel):
 class AcceptIn(BaseModel):
     version: str = Field(min_length=1, max_length=32)
     birth_year: int = Field(ge=1920, le=2026)
-    guardian_phone: str | None = Field(default=None, min_length=5, max_length=32)
-
-
-class GuardianVerifyIn(BaseModel):
-    code: str = Field(pattern=r"^\d{6}$")
+    # A parent or guardian ticked the box on the learner's device. Required when the learner may be under 18.
+    guardian_confirmed: StrictBool = False
 
 
 class ConsentStatusOut(BaseModel):

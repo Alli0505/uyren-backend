@@ -9,7 +9,8 @@ from sqlalchemy.orm import Mapped, mapped_column
 from app.core.db import Base
 
 PLATFORMS = ("ios", "android")
-LANGS = ("kk", "ru")
+LANGS = ("en", "kk", "ru")
+DEFAULT_LANG = "en"
 TOKEN_MAX_LENGTH = 512
 DEFAULT_ENABLED = True
 DEFAULT_HOUR = 19

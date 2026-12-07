@@ -23,6 +23,7 @@ from app.modules.identity.deps import CurrentUser, user_limit
 from app.modules.mission.runs import AccountClosed
 from app.modules.writing.checks import precheck, word_count
 from app.modules.writing.models import GRADED, GRADING, QUEUED, WritingAttempt
+from app.modules.writing.prompt import DEFAULT_LANG
 from app.modules.writing.quota import WritingLimit, claim_attempt
 from app.modules.writing.views import attempt_summary, model_text, model_view, task_card
 
@@ -37,7 +38,7 @@ RECENT_ATTEMPTS = 20
 class AttemptBody(BaseModel):
     attempt_id: uuid.UUID
     text: Annotated[str, Field(min_length=1, max_length=MAX_CHARS)]
-    lang: Literal["kk", "ru"]
+    lang: Literal["en", "kk", "ru"] = DEFAULT_LANG  # the report language (the app's interface language)
     pasted_chars: Annotated[int, Field(ge=0, le=MAX_CHARS)] = 0
     mission_id: uuid.UUID | None = None
 

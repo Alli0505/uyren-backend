@@ -10,16 +10,16 @@ async def _due(app):
         return await due_reminders(session, app.state.clock())
 
 
-async def test_writing_today_means_no_reminder(app, client, sender):
-    user_id, _ = await learner_with_device(app, client, sender)
+async def test_writing_today_means_no_reminder(app, client):
+    user_id, _ = await learner_with_device(app, client)
     async with app.state.sessionmaker() as session:
         await seed_writing(session, app.state.clock())
     await graded_attempt(app, user_id)
     assert await _due(app) == []
 
 
-async def test_writing_yesterday_still_gets_todays_reminder(app, client, sender):
-    user_id, _ = await learner_with_device(app, client, sender)
+async def test_writing_yesterday_still_gets_todays_reminder(app, client):
+    user_id, _ = await learner_with_device(app, client)
     async with app.state.sessionmaker() as session:
         await seed_writing(session, app.state.clock())
     await graded_attempt(app, user_id, days_ago=1)

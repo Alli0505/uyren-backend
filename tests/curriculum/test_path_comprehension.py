@@ -69,8 +69,8 @@ def _states(unit):
     return [m["state"] for m in unit["missions"]]
 
 
-async def test_listening_mission_is_now_after_two_done(app, client, sender, mixed_path):
-    user_id, headers = await user(client, sender)
+async def test_listening_mission_is_now_after_two_done(app, client, mixed_path):
+    user_id, headers = await user(client)
     await _speak(app, user_id, "S-A1-FA-01")
     await _speak(app, user_id, "S-A1-FA-02")
     path = await _path(client, headers)
@@ -88,8 +88,8 @@ async def test_listening_mission_is_now_after_two_done(app, client, sender, mixe
     assert path["next"]["kind"] == "listening" and path["next"]["item_id"] == "L-A1-01"
 
 
-async def test_finishing_it_moves_now_on(app, client, sender, mixed_path):
-    user_id, headers = await user(client, sender)
+async def test_finishing_it_moves_now_on(app, client, mixed_path):
+    user_id, headers = await user(client)
     await _speak(app, user_id, "S-A1-FA-01")
     await _speak(app, user_id, "S-A1-FA-02")
     await _answer(app, user_id, "listening", "L-A1-01")
@@ -98,12 +98,12 @@ async def test_finishing_it_moves_now_on(app, client, sender, mixed_path):
     assert first["done"] == 3 and first["total"] == 7
 
 
-async def test_inserted_missions_before_the_furthest_done_are_open(app, client, sender):
+async def test_inserted_missions_before_the_furthest_done_are_open(app, client):
     # A learner went through unit 1 and started unit 2 on a speaking-only version …
     async with app.state.sessionmaker() as session:
         await sync_speaking(session, StubClient("s1", FAMILY + FOOD), now=app.state.clock())
     await _publish(app, "speaking-only")
-    user_id, headers = await user(client, sender)
+    user_id, headers = await user(client)
     for t in FAMILY + FOOD[:3]:
         await _speak(app, user_id, t["id"])
     # … then a version with listening and reading is published.
@@ -114,8 +114,8 @@ async def test_inserted_missions_before_the_furthest_done_are_open(app, client, 
     assert _states(second) == ["done", "done", "open", "done", "now", "locked", "locked"]
 
 
-async def test_unit_still_passes_by_its_checkpoint(app, client, sender, mixed_path):
-    user_id, headers = await user(client, sender)
+async def test_unit_still_passes_by_its_checkpoint(app, client, mixed_path):
+    user_id, headers = await user(client)
     for t in FAMILY:
         await _speak(app, user_id, t["id"])
     first, second = (await _path(client, headers))["units"]
@@ -123,8 +123,8 @@ async def test_unit_still_passes_by_its_checkpoint(app, client, sender, mixed_pa
     assert _states(second)[0] == "now"
 
 
-async def test_retired_item_leaves_the_path(app, client, sender, mixed_path):
-    _, headers = await user(client, sender)
+async def test_retired_item_leaves_the_path(app, client, mixed_path):
+    _, headers = await user(client)
     async with app.state.sessionmaker() as session:
         item = await session.get(LibraryItem, ("listening", "L-A1-01"))
         item.retired_at = app.state.clock()
@@ -133,8 +133,8 @@ async def test_retired_item_leaves_the_path(app, client, sender, mixed_path):
     assert "listening" not in [m["kind"] for m in first["missions"]] and first["total"] == 6
 
 
-async def test_view_fields_and_kk_title_falls_back_to_ru(app, client, sender, mixed_path):
-    _, headers = await user(client, sender)
+async def test_view_fields_and_kk_title_falls_back_to_ru(app, client, mixed_path):
+    _, headers = await user(client)
     missions = (await _path(client, headers))["units"][0]["missions"]
     listening, reading = missions[2], missions[5]
     async with app.state.sessionmaker() as session:
@@ -153,20 +153,21 @@ async def test_view_fields_and_kk_title_falls_back_to_ru(app, client, sender, mi
         "n_questions": 3,
         "type_name_kk": "Тыңдау",
         "type_name_ru": "Аудирование",
+        "type_name_en": "Listening",
     }
     assert (reading["type_name_kk"], reading["type_name_ru"], reading["n_questions"]) == ("Оқу", "Чтение", 2)
 
 
-async def test_a_learner_with_nothing_done_starts_at_the_first_mission(app, client, sender, mixed_path):
-    _, headers = await user(client, sender)
+async def test_a_learner_with_nothing_done_starts_at_the_first_mission(app, client, mixed_path):
+    _, headers = await user(client)
     first = (await _path(client, headers))["units"][0]
     assert _states(first) == ["now"] + ["locked"] * 6
 
 
-async def test_a_retired_checkpoint_passes_by_the_last_speaking_mission(app, client, sender, mixed_path):
+async def test_a_retired_checkpoint_passes_by_the_last_speaking_mission(app, client, mixed_path):
     from app.modules.content.models import TilmateTask
 
-    user_id, headers = await user(client, sender)
+    user_id, headers = await user(client)
     for t in FAMILY[:-1]:
         await _speak(app, user_id, t["id"])
     async with app.state.sessionmaker() as session:

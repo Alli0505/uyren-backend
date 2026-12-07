@@ -26,22 +26,7 @@ class Settings(BaseSettings):
     access_token_ttl_s: int = 15 * 60
     refresh_token_ttl_s: int = 30 * 24 * 60 * 60
 
-    otp_pepper: str = "dev-only-secret"  # noqa: S105 (refused in prod by the validator below)
-    otp_ttl_s: int = 5 * 60
-    otp_resend_after_s: int = 60
-    otp_max_attempts: int = 5
-    otp_per_phone_per_hour: int = 5
-    # SMS pumping guards (docs/hardening-v1.md). Kazakh carriers put many learners behind one address (CGNAT),
-    # so the per-address limits are coarse; the global breaker is the hard stop.
-    otp_per_ip_per_hour: int = 30
-    otp_per_net_per_hour: int = 150  # per /24 (IPv6 /64)
-    sms_per_hour_global: int = Field(default=1000, ge=1)  # over it: 503 sms_unavailable until the hour ends
-    # Share of the global budget only numbers with an account may use, so returning learners still get codes.
-    sms_reserved_for_known_share: float = Field(default=0.2, ge=0, le=0.9)
-    otp_verify_per_ip_per_hour: int = 20
-    otp_failures_per_phone: int = 10  # wrong codes for one phone from one /24 within an hour …
-    otp_failure_lock_s: int = 15 * 60  # … lock that phone's sign-in from that /24 for this long
-    # Apple/Google token checks (sign-in and deletion) per client address.
+    # Apple/Google token checks (sign-in) per client address.
     social_per_ip_per_hour: int = 30
     # Apple/Google sign-in needs a token issued at most this long ago.
     social_sign_in_max_age_s: int = Field(default=300, ge=30)
@@ -52,7 +37,6 @@ class Settings(BaseSettings):
 
     # Per-learner and per-address request limits (docs/hardening-v1.md, "Rate limits").
     consent_writes_per_user_per_day: int = 10
-    guardian_per_user_per_hour: int = 10
     deletion_requests_per_user_per_hour: int = 5
     profile_writes_per_user_per_hour: int = 30  # devices, reminders, level, profile
     review_writes_per_user_per_hour: int = 120
@@ -80,7 +64,6 @@ class Settings(BaseSettings):
     stt_max_streams: int = Field(default=1000, ge=1)  # speech streams open at once, across all API processes
     daily_audio_minutes: int = Field(default=60, ge=1)  # spoken audio per learner per Almaty day
 
-    allowed_phone_regions: tuple[str, ...] = Field(default=("KZ",))
     # Proxies whose X-Forwarded-For we trust, as CIDRs. Empty = use the TCP peer address.
     trusted_proxies: tuple[str, ...] = ()
     adult_age: int = 18
@@ -184,12 +167,10 @@ class Settings(BaseSettings):
             )
         if self.speech_provider == "fake":
             raise ValueError("The fake speech vendors (UYREN_SPEECH_PROVIDER=fake) are refused in prod")
-        secrets = (self.jwt_secret, self.otp_pepper)
-        weak = any(s in _INSECURE_SECRETS or len(s) < _MIN_SECRET_LENGTH for s in secrets)
-        if weak or self.jwt_secret == self.otp_pepper:
+        if self.jwt_secret in _INSECURE_SECRETS or len(self.jwt_secret) < _MIN_SECRET_LENGTH:
             raise ValueError(
-                f"UYREN_JWT_SECRET and UYREN_OTP_PEPPER must be set to real secrets in prod: "
-                f"at least {_MIN_SECRET_LENGTH} characters each, and different from each other"
+                f"UYREN_JWT_SECRET must be set to a real secret in prod: at least {_MIN_SECRET_LENGTH} "
+                "characters"
             )
         self._require_prod_deployment()
         return self
@@ -204,6 +185,9 @@ class Settings(BaseSettings):
             "UYREN_PUBLIC_BASE_URL must be https": not self.public_base_url.startswith("https://"),
             "UYREN_DATABASE_URL must not be the development database": self.database_url == _DEV_DATABASE_URL,
             "UYREN_TTS_PROVIDER=say only works on a Mac": self.tts_provider == "say",
+            "UYREN_GOOGLE_CLIENT_IDS or UYREN_APPLE_CLIENT_IDS must name an app (else nobody can sign in)": (
+                not self.google_client_ids and not self.apple_client_ids
+            ),
         }
         failed = [message for message, bad in problems.items() if bad]
         if failed:

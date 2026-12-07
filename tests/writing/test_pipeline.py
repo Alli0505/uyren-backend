@@ -37,10 +37,10 @@ class FakeGrader:
 
 
 @pytest.fixture
-async def learner(app, client, sender):
+async def learner(app, client):
     async with app.state.sessionmaker() as session:
         await seed_writing(session, app.state.clock())
-    user_id, _ = await learner_at(app, client, sender, "A1")
+    user_id, _ = await learner_at(app, client, "A1")
     return user_id
 
 

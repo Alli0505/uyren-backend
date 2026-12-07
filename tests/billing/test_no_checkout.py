@@ -3,8 +3,8 @@
 from tests.assessment.helpers import signed_in
 
 
-async def test_orders_are_unavailable_without_a_provider(client, sender):
-    _, headers = await signed_in(client, sender)
+async def test_orders_are_unavailable_without_a_provider(client):
+    _, headers = await signed_in(client)
 
     response = await client.post("/v1/billing/kaspi/orders", json={"product": "plus_month"}, headers=headers)
 

@@ -5,12 +5,12 @@ from app.modules.practice.models import TopicProgress
 from tests.practice.helpers import learner_at, seed_topic
 
 
-async def test_topics_list_order_and_states(app, client, sender):
+async def test_topics_list_order_and_states(app, client):
     await seed_topic(app, "G-A1-01", "A1", ord_=1)
     for n in range(1, 5):
         await seed_topic(app, f"G-A2-0{n}", "A2", ord_=n)
     await seed_topic(app, "G-B1-01", "B1")
-    user_id, headers = await learner_at(app, client, sender, "A2")
+    user_id, headers = await learner_at(app, client, "A2")
     now = app.state.clock()
     async with app.state.sessionmaker() as session:
         session.add(apply_results(None, user_id, "G-A2-03", [True, False], now.date(), now))

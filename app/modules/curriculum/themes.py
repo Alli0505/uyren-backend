@@ -40,5 +40,10 @@ def can_do(theme: str) -> tuple[str, str]:
     return f"«{kk}» тақырыбында ағылшынша сөйлей аласыз", f"Вы говорите по-английски на тему «{ru}»"
 
 
+def can_do_en(theme: str) -> str:
+    """Themes are named in English already (tilmate's own names), so the English title is the theme."""
+    return f"You can speak English about “{theme}”"
+
+
 def theme_rank(theme: str) -> tuple[int, str]:
     return (THEME_ORDER.index(theme), theme) if theme in THEMES else (len(THEME_ORDER), theme)

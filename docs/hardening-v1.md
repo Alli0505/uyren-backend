@@ -110,7 +110,7 @@ See "Results on the development machine" at the end of this document.
 |---|---|---|---|
 | `uyren_http_requests_total` | counter | `method`, `route`, `status` | HTTP requests. `route` is the route template (`/v1/runs/{run_id}/report`), never the raw path; unmatched paths are `<unmatched>`. |
 | `uyren_http_request_duration_seconds` | histogram | `method`, `route` | Time to the end of the response. |
-| `uyren_auth_failures_total` | counter | `reason` | `token_invalid` (not `token_expired`: expiry is normal refresh traffic), `otp_invalid`, `otp_expired`, `otp_locked`, `social_token_invalid`, `unauthorized` (bad webhook/metrics credentials), from HTTP responses and mission socket refusals. |
+| `uyren_auth_failures_total` | counter | `reason` | `token_invalid` (not `token_expired`: expiry is normal refresh traffic), `social_token_invalid`, `unauthorized` (bad webhook/metrics credentials), from HTTP responses and mission socket refusals. |
 | `uyren_mission_sockets_active` | gauge | — | Mission sockets open now. |
 | `uyren_missions_started_total` | counter | — | Missions that sent `mission` (start accepted). |
 | `uyren_missions_finished_total` | counter | — | Missions that reached `mission_end`. |
@@ -149,7 +149,6 @@ a run that crashes writes nothing, which the "not run" alert catches. A failing 
 | `UyrenSocketRefusalSpike` | > 20 socket refusals in 10 min, not counting `quota_exceeded`, `placement_used`, `idle_timeout` | warning |
 | `UyrenSocketInternalErrors` | > 3 `internal_error` refusals in 10 min | critical |
 | `UyrenAuthFailureSpike` | > 100 auth failures in 10 min | warning |
-| `UyrenSignInCodesFailing` | any 503 from `POST /v1/auth/otp/request` in 10 min (`sms_unavailable` breaker or `otp_send_failed`) | critical |
 | `UyrenMetricsSourceDown` | a scrape-time source (db/redis) failed for 5 min | critical |
 
 Wiring Prometheus and Alertmanager: `docs/deploy.md`, "Monitoring".
@@ -161,20 +160,18 @@ production values. Every refusal is `rate_limited` (429) with `retry_after_s` an
 
 ### Rate limits
 
-Fixed windows in Redis (`app/core/ratelimit.py`, one Lua script shared with the OTP counters); per address means
+Fixed windows in Redis (`app/core/ratelimit.py`, one Lua script shared with the sign-in limits in
+`app/modules/identity/limits.py`); per address means
 the client address resolved through `UYREN_TRUSTED_PROXIES` (IPv6 per /64).
 
 | Endpoint | Limit (setting) | Key |
 |---|---|---|
-| `POST /v1/auth/otp/request` | 5/h (`otp_per_phone_per_hour`), 30/h (`otp_per_ip_per_hour`), 150/h per /24 (`otp_per_net_per_hour`); global `sms_per_hour_global` = 1000/h, of which 20 % (`sms_reserved_for_known_share`) only for numbers with an account → `sms_unavailable` 503 | phone, address, /24, service |
-| `POST /v1/auth/otp/verify` | 20/h (`otp_verify_per_ip_per_hour`); 10 wrong codes/h for a phone **from one /24** (`otp_failures_per_phone`) lock that phone from that /24 for 15 min (`otp_failure_lock_s`) → `otp_locked` 423; each code still dies after 5 wrong tries | address, phone + /24 |
 | `POST /v1/auth/refresh` | not limited: it needs a valid, unused refresh token, and the app signs out on 429 | — |
 | `POST /v1/auth/logout` | 600/min (`auth_logout_per_ip_per_minute`), a flood guard only | address |
-| `POST /v1/auth/social` | 30/h (`social_per_ip_per_hour`, unchanged) | address |
-| new accounts (phone or Apple/Google) | 50/day (`new_accounts_per_ip_per_day`); only accounts actually created count, and the check runs before the sign-in code is used | address |
+| `POST /v1/auth/social` | 30/h (`social_per_ip_per_hour`); a refused token counts too | address |
+| new accounts (Apple/Google) | 50/day (`new_accounts_per_ip_per_day`); only accounts actually created count | address |
 | `POST /v1/consent/accept`, `/withdraw` | 10/day (`consent_writes_per_user_per_day`); accept is idempotent | learner |
-| `POST /v1/consent/guardian/verify`, `/resend` | 10/h (`guardian_per_user_per_hour`) | learner |
-| `POST /v1/me/delete/request` | 5/h (`deletion_requests_per_user_per_hour`) | learner |
+| `POST /v1/me/delete` | 5/h (`deletion_requests_per_user_per_hour`) | learner |
 | `PUT /v1/devices`, `POST /v1/devices/unregister`, `PUT /v1/reminders`, `PUT /v1/level`, `PUT /v1/profile` | 30/h (`profile_writes_per_user_per_hour`) | learner |
 | `POST /v1/mistakes/{id}/review`, `/v1/detours/{id}/skip` | 120/h (`review_writes_per_user_per_hour`) | learner |
 | `POST /v1/billing/kaspi/orders` | 20/h coarse (`kaspi_orders_per_user_per_hour`); exact in the database: 10/h and ≤ 3 pending, under a lock on the learner row | learner |
@@ -188,21 +185,27 @@ the client address resolved through `UYREN_TRUSTED_PROXIES` (IPv6 per /64).
 | mission socket | see `docs/mission-ws-v1.md`, "Limits" | address, learner, run |
 
 Kazakh mobile carriers put many learners behind one address (CGNAT), so per-address limits are coarse flood
-guards; per-learner limits and the global SMS breaker do the real work.
+guards; per-learner limits do the real work.
 
-The OTP request, in order: the global SMS breaker (read only — a tripped breaker counts nothing and sets no
-cooldown), the resend cooldown (a double tap is refused here and uses no budget), then the address, /24, phone and
-global counters. A refusal on any of them, or a failed send, gives every counter back and clears the cooldown, so
-only codes actually sent use up budget. The breaker logs an error and the `UyrenSignInCodesFailing` alert fires on
-any 503 from `otp/request`. Before launch an app-attestation check (App Attest / Play Integrity) on
-`otp/request` is still recommended (not built).
+There is no SMS anywhere (decision of 7 Dec 2026): sign-in is Apple/Google only, a parent confirms an
+under-18 learner's consent on the learner's device, and account deletion is one signed-in request. The SMS
+code endpoints, the phone-region allow-list, the SMS pumping guards (per-phone, per-/24 and global budget), the
+`UYREN_OTP_*` / `UYREN_SMS_*` settings, `UYREN_OTP_PEPPER` and the `UyrenSignInCodesFailing` alert were removed
+with it. What is left of the old trade-offs:
+
+- Guardian consent is a tick on the learner's device, not proof that a parent was there. It is recorded
+  (`consents.guardian_verified_at`) but cannot be verified; whether that is enough is for the lawyer.
+- Account deletion no longer asks for a second proof (an SMS code or a fresh Apple/Google sign-in): whoever
+  holds a valid access token can delete the account. The app must ask "are you sure?".
+- Learners who signed up by phone before this change have no way to sign in once their refresh token ends
+  (their rows and `users.phone` are kept; nothing is migrated).
 
 ### When Redis is down
 
 Capacity limits fail **open** (requests go through, a warning is logged at most once a minute per limit):
 authenticated reads and writes, polling, the webhook, logout, socket connects per address and per learner,
-missions per hour, the socket and speech-stream slots, and the daily audio budget. Sign-in codes fail **closed**
-(OTP request/verify, the SMS breaker, new-account counting): without Redis no code can be stored anyway.
+missions per hour, the socket and speech-stream slots, and the daily audio budget. Sign-in limits fail **closed**
+(Apple/Google token checks per address, new-account counting): without Redis `POST /v1/auth/social` answers 500.
 
 ### Mission socket (H1, H2)
 
@@ -253,11 +256,11 @@ stuck row that kept `uyren_assessments_oldest_open_age_seconds` at ≈ 2 h on th
 
 ### Not done (deferred)
 
-- M6 guardian phone can be any number: product decision, documented in the consent flow; not changed.
+- M6 guardian phone can be any number: no longer applies (no guardian phone; see "Rate limits" above).
 - M10 a socket outlives its token: now bounded by the 900 s wall cap.
 - M12 unbounded per-request queries (`/v1/progress` reads all runs): only rate-limited (120/min per learner);
   bounding or caching the query is left for the progress module.
-- App attestation for SMS (H4's last step) needs the app and is not built.
+- App attestation (H4's last step) is no longer needed for SMS (there is none); not built.
 
 ## Results on the development machine
 

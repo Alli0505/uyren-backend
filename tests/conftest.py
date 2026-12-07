@@ -1,4 +1,4 @@
-"""Shared fixtures: a real Postgres test database, fake Redis, a fake OTP sender and a movable clock."""
+"""Shared fixtures: a real Postgres test database, fake Redis, and a movable clock."""
 
 import os
 from collections.abc import AsyncIterator
@@ -20,17 +20,6 @@ TEST_DB_URL = os.environ.get(
 
 
 @dataclass
-class FakeSender:
-    sent: list[tuple[str, str, str]] = field(default_factory=list)
-
-    async def send(self, phone: str, code: str, purpose: str) -> None:
-        self.sent.append((phone, code, purpose))
-
-    def last_code(self, phone: str) -> str:
-        return next(code for p, code, _ in reversed(self.sent) if p == phone)
-
-
-@dataclass
 class MovableClock:
     now: datetime = field(default_factory=lambda: datetime(2026, 11, 18, 9, 0, tzinfo=UTC))
 
@@ -48,7 +37,7 @@ def settings(tmp_path) -> Settings:
         env="test",
         database_url=TEST_DB_URL,
         jwt_secret="test-jwt-secret-that-is-long-enough-123",
-        otp_pepper="test-pepper",
+        dev_social_sign_in=True,  # tests sign in with `dev:<account>` (tests/sign_in.py)
         audio_dir=str(tmp_path / "audio"),
     )
 
@@ -61,11 +50,6 @@ async def _schema() -> AsyncIterator[None]:
         await conn.run_sync(Base.metadata.create_all)
     yield
     await engine.dispose()
-
-
-@pytest.fixture
-def sender() -> FakeSender:
-    return FakeSender()
 
 
 @pytest.fixture
@@ -94,9 +78,9 @@ class FakeQueue:
 
 
 @pytest.fixture
-async def app(_schema, settings, sender, clock, redis):
+async def app(_schema, settings, clock, redis):
     application = create_app(
-        settings, redis=redis, sender=sender, clock=clock, grading_queue=FakeQueue(), purge_queue=FakeQueue()
+        settings, redis=redis, clock=clock, grading_queue=FakeQueue(), purge_queue=FakeQueue()
     )
     yield application
     engine = application.state.engine

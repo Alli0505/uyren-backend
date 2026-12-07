@@ -48,8 +48,8 @@ async def _know(app, user_id, word_ids):
         await session.commit()
 
 
-async def test_card_words_come_first_in_card_order(app, client, sender):
-    user_id, _ = await learner_at(app, client, sender)
+async def test_card_words_come_first_in_card_order(app, client):
+    user_id, _ = await learner_at(app, client)
     await seed_words(
         app,
         [
@@ -65,8 +65,8 @@ async def test_card_words_come_first_in_card_order(app, client, sender):
     assert picked[0] == ReadyWord("w-tea", "tea", "kk:tea", "ru:tea")
 
 
-async def test_card_words_match_through_case_punctuation_and_plurals(app, client, sender):
-    user_id, _ = await learner_at(app, client, sender)
+async def test_card_words_match_through_case_punctuation_and_plurals(app, client):
+    user_id, _ = await learner_at(app, client)
     await seed_words(
         app, [word_row("w-dish", "dish"), word_row("w-drink", "drink"), word_row("w-order", "order")]
     )
@@ -76,8 +76,8 @@ async def test_card_words_match_through_case_punctuation_and_plurals(app, client
     assert [w.id for w in picked] == ["w-dish", "w-drink", "w-order"]
 
 
-async def test_fills_core_then_quizzable_then_level_below(app, client, sender):
-    user_id, _ = await learner_at(app, client, sender)
+async def test_fills_core_then_quizzable_then_level_below(app, client):
+    user_id, _ = await learner_at(app, client)
     await seed_words(
         app,
         [
@@ -101,8 +101,8 @@ async def test_fills_core_then_quizzable_then_level_below(app, client, sender):
     assert picked[5] in {"a1", "a2", "a3"}
 
 
-async def test_other_themes_and_retired_words_are_ignored(app, client, sender):
-    user_id, _ = await learner_at(app, client, sender)
+async def test_other_themes_and_retired_words_are_ignored(app, client):
+    user_id, _ = await learner_at(app, client)
     await seed_words(app, [core("c1", "alpha"), core("sp", "ball", theme="Sport"), core("old", "omega")])
     async with app.state.sessionmaker() as session:
         from app.modules.library.models import LibraryItem
@@ -113,8 +113,8 @@ async def test_other_themes_and_retired_words_are_ignored(app, client, sender):
     assert [w.id for w in await _pick(app, user_id)] == ["c1"]
 
 
-async def test_order_is_stable_per_task(app, client, sender):
-    user_id, _ = await learner_at(app, client, sender)
+async def test_order_is_stable_per_task(app, client):
+    user_id, _ = await learner_at(app, client)
     await seed_words(app, [core(f"c{i:02}", f"word{chr(97 + i)}x") for i in range(20)])
     first = [w.id for w in await _pick(app, user_id)]
     assert first == [w.id for w in await _pick(app, user_id)]
@@ -122,8 +122,8 @@ async def test_order_is_stable_per_task(app, client, sender):
     assert other != first
 
 
-async def test_known_words_are_skipped_until_none_left(app, client, sender):
-    user_id, _ = await learner_at(app, client, sender)
+async def test_known_words_are_skipped_until_none_left(app, client):
+    user_id, _ = await learner_at(app, client)
     await seed_words(app, [core(f"c{i}", f"word{chr(97 + i)}x") for i in range(8)])
     before = [w.id for w in await _pick(app, user_id)]
     await _know(app, user_id, before[:2])
@@ -133,22 +133,22 @@ async def test_known_words_are_skipped_until_none_left(app, client, sender):
     assert await _pick(app, user_id) == []
 
 
-async def test_a1_has_no_level_below(app, client, sender):
-    user_id, _ = await learner_at(app, client, sender)
+async def test_a1_has_no_level_below(app, client):
+    user_id, _ = await learner_at(app, client)
     await seed_words(app, [core("a1", "alpha", level="A1")])
     assert [w.id for w in await _pick(app, user_id, _task("S-A1-PL-09", level="A1"))] == ["a1"]
 
 
-async def test_another_learners_known_words_do_not_count(app, client, sender):
-    user_id, _ = await learner_at(app, client, sender)
+async def test_another_learners_known_words_do_not_count(app, client):
+    user_id, _ = await learner_at(app, client)
     await seed_words(app, [core("c1", "alpha")])
     other = uuid.uuid4()
     assert [w.id for w in await _pick(app, other)] == ["c1"]
     assert [w.id for w in await _pick(app, user_id)] == ["c1"]
 
 
-async def test_one_word_shows_once_whatever_its_form_or_sense(app, client, sender):
-    user_id, _ = await learner_at(app, client, sender)
+async def test_one_word_shows_once_whatever_its_form_or_sense(app, client):
+    user_id, _ = await learner_at(app, client)
     await seed_words(
         app,
         [
@@ -183,8 +183,8 @@ def test_word_forms_share_a_stem():
     assert stems("glass") == ["glass"] and stems("bus") == ["bus"]
 
 
-async def test_card_plural_of_an_e_word_comes_first(app, client, sender):
-    user_id, _ = await learner_at(app, client, sender)
+async def test_card_plural_of_an_e_word_comes_first(app, client):
+    user_id, _ = await learner_at(app, client)
     await seed_words(app, [core("c1", "alpha"), word_row("pl", "place")])
     t = _task(points_en=["name two places"])
     assert [w.id for w in await _pick(app, user_id, t)][0] == "pl"

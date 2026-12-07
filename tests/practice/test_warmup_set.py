@@ -40,15 +40,15 @@ async def _warmup(client, headers):
     return (await client.get("/v1/warmup", headers=headers)).json()["data"]
 
 
-async def _setup(app, client, sender, level="A2"):
+async def _setup(app, client, level="A2"):
     await seed_topic(app, A2_TOPIC, "A2", mixed_items(A2_TOPIC, 9))
     await seed_topic(app, B1_TOPIC, "B1", mixed_items(B1_TOPIC, 9), ord_=2)
     await seed_words(app, [word_row("w-tea", "tea")])
-    return await learner_at(app, client, sender, level)
+    return await learner_at(app, client, level)
 
 
-async def test_warmup_has_fixes_words_and_one_grammar_set(app, client, sender):
-    user_id, headers = await _setup(app, client, sender)
+async def test_warmup_has_fixes_words_and_one_grammar_set(app, client):
+    user_id, headers = await _setup(app, client)
     run_id = await graded_run(app, user_id)
     await add_mistakes(app, user_id, run_id, [-1])
     await _word_due(app, user_id)
@@ -62,8 +62,8 @@ async def test_warmup_has_fixes_words_and_one_grammar_set(app, client, sender):
     assert data["due"] == 3
 
 
-async def test_same_grammar_set_until_posted_then_none_until_tomorrow(app, client, sender, clock):
-    user_id, headers = await _setup(app, client, sender)
+async def test_same_grammar_set_until_posted_then_none_until_tomorrow(app, client, clock):
+    user_id, headers = await _setup(app, client)
     await _practising(app, user_id, A2_TOPIC, [False])
 
     first = (await _warmup(client, headers))["grammar"]
@@ -83,8 +83,8 @@ async def test_same_grammar_set_until_posted_then_none_until_tomorrow(app, clien
     assert tomorrow is not None and tomorrow["set_id"] != first["set_id"]
 
 
-async def test_yesterdays_unposted_set_is_not_served_today(app, client, sender, clock):
-    user_id, headers = await _setup(app, client, sender)
+async def test_yesterdays_unposted_set_is_not_served_today(app, client, clock):
+    user_id, headers = await _setup(app, client)
     await _practising(app, user_id, A2_TOPIC, [False])
     yesterday = (await _warmup(client, headers))["grammar"]
 
@@ -94,8 +94,8 @@ async def test_yesterdays_unposted_set_is_not_served_today(app, client, sender, 
     assert today["set_id"] != yesterday["set_id"]
 
 
-async def test_new_level_picks_topics_from_the_new_level(app, client, sender):
-    user_id, headers = await _setup(app, client, sender, level="B1")
+async def test_new_level_picks_topics_from_the_new_level(app, client):
+    user_id, headers = await _setup(app, client, level="B1")
     await _practising(app, user_id, B1_TOPIC, [False, False])
     await _practising(app, user_id, A2_TOPIC, [True, True, False])
     async with app.state.sessionmaker() as session:
@@ -107,16 +107,16 @@ async def test_new_level_picks_topics_from_the_new_level(app, client, sender):
     assert grammar["topic"]["id"] == A2_TOPIC
 
 
-async def test_weakest_practising_topic_is_chosen(app, client, sender):
-    user_id, headers = await _setup(app, client, sender, level="B1")
+async def test_weakest_practising_topic_is_chosen(app, client):
+    user_id, headers = await _setup(app, client, level="B1")
     await _practising(app, user_id, A2_TOPIC, [True, True, False])
     await _practising(app, user_id, B1_TOPIC, [False, False, True])
 
     assert (await _warmup(client, headers))["grammar"]["topic"]["id"] == B1_TOPIC
 
 
-async def test_newest_fix_topic_when_nothing_is_practised(app, client, sender):
-    user_id, headers = await _setup(app, client, sender)
+async def test_newest_fix_topic_when_nothing_is_practised(app, client):
+    user_id, headers = await _setup(app, client)
     run_id = await graded_run(app, user_id)
     async with app.state.sessionmaker() as session:
         now = app.state.clock()
@@ -137,8 +137,8 @@ async def test_newest_fix_topic_when_nothing_is_practised(app, client, sender):
     assert (await _warmup(client, headers))["grammar"]["topic"]["id"] == A2_TOPIC
 
 
-async def test_due_counts_fixes_words_and_open_set(app, client, sender):
-    user_id, headers = await _setup(app, client, sender)
+async def test_due_counts_fixes_words_and_open_set(app, client):
+    user_id, headers = await _setup(app, client)
     await _word_due(app, user_id)
 
     data = await _warmup(client, headers)
@@ -146,7 +146,7 @@ async def test_due_counts_fixes_words_and_open_set(app, client, sender):
     assert data["items"] == [] and data["grammar"] is None and data["due"] == 1
 
 
-async def test_no_topic_means_no_grammar(app, client, sender):
-    _, headers = await _setup(app, client, sender)
+async def test_no_topic_means_no_grammar(app, client):
+    _, headers = await _setup(app, client)
 
     assert (await _warmup(client, headers))["grammar"] is None

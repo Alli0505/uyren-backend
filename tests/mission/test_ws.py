@@ -6,25 +6,20 @@ from starlette.testclient import TestClient
 
 from app.modules.mission.script import script_from_task
 from app.modules.mission.session import SessionRefused
-from tests.conftest import FakeSender
 from tests.content.fixtures import task
 from tests.mission.fakes import FakeCatalog, FakeRecorder, FakeStt, FakeTts, en
+from tests.sign_in import tokens_for
 
 CAFE = script_from_task(task("S-A1-PL-01"), ref="a1-cafe")
 
-PHONE = "+77011234567"
 
-
-async def signed_in(client, sender):
-    await client.post("/v1/auth/otp/request", json={"phone": PHONE})
-    tokens = (
-        await client.post("/v1/auth/otp/verify", json={"phone": PHONE, "code": sender.last_code(PHONE)})
-    ).json()["data"]
+async def signed_in(client):
+    tokens = await tokens_for(client)
     return tokens["access_token"]
 
 
-async def test_authorizer_refuses_without_consent_then_accepts(app, client, sender):
-    token = await signed_in(client, sender)
+async def test_authorizer_refuses_without_consent_then_accepts(app, client):
+    token = await signed_in(client)
     authorize = app.state.mission_authorizer
 
     with pytest.raises(SessionRefused) as refused:
@@ -49,7 +44,7 @@ def test_socket_route_runs_a_turn_end_to_end(settings):
     from app.main import create_app
     from app.modules.mission.coach import ScriptedDana
 
-    app = create_app(settings, sender=FakeSender(), redis=FakeAsyncRedis(decode_responses=True))
+    app = create_app(settings, redis=FakeAsyncRedis(decode_responses=True))
     app.state.stt = FakeStt([en("Hello, I would like tea")])
     app.state.tts = FakeTts()
     app.state.reply_model = ScriptedDana(chunk_delay_s=0)
@@ -83,7 +78,7 @@ def test_socket_route_runs_a_turn_end_to_end(settings):
 def test_without_a_soniox_key_the_turn_reports_stt_unavailable(settings):
     from app.main import create_app
 
-    app = create_app(settings, sender=FakeSender(), redis=FakeAsyncRedis(decode_responses=True))
+    app = create_app(settings, redis=FakeAsyncRedis(decode_responses=True))
 
     async def allow(token):
         return uuid.uuid4()
@@ -111,7 +106,7 @@ def test_connects_per_address_are_refused_before_the_handshake(settings):
     from app.main import create_app
 
     tight = settings.model_copy(update={"ws_connects_per_ip_per_minute": 1})
-    app = create_app(tight, sender=FakeSender(), redis=FakeAsyncRedis(decode_responses=True))
+    app = create_app(tight, redis=FakeAsyncRedis(decode_responses=True))
 
     async def allow(token):
         return uuid.uuid4()
@@ -134,7 +129,7 @@ def test_the_app_shares_socket_slots_and_guards_through_redis(settings):
     from app.main import create_app
     from app.modules.mission.guards import RedisMissionGuards, RedisSessionSlots
 
-    app = create_app(settings, sender=FakeSender(), redis=FakeAsyncRedis(decode_responses=True))
+    app = create_app(settings, redis=FakeAsyncRedis(decode_responses=True))
 
     assert isinstance(app.state.mission_limiter, RedisSessionSlots)
     assert isinstance(app.state.mission_guards, RedisMissionGuards)

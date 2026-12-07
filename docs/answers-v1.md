@@ -41,7 +41,7 @@ a 30 s time limit and at most 4 conversions at once per process.
 
 ```json
 {"id": "…", "task_id": "S-A1-PL-01", "title": "At the café", "level": "A1",
- "type_name_kk": "…", "type_name_ru": "…", "instruction_kk": "…", "instruction_ru": "…",
+ "type_name_kk": "…", "type_name_ru": "…", "instruction_kk": "…", "instruction_ru": "…", "type_name_en": "…", "instruction_en": "…",
  "card": {"title": "…", "situation": "…", "lines": ["…"], "format": "menu"},
  "points": [{"id": "p1", "goal": "say hello"}],
  "timing": {"prep_s": 60, "speak_min_s": 45, "speak_max_s": 60},
@@ -102,7 +102,7 @@ It marks the mission done on the path and counts for streaks and history exactly
    language share; `rescue` = less than half English. A failure retries the job (3 retries, then `partial`).
 2. **Safety**, as before.
 3. **Pronunciation** (Azure, unscripted, en-US) on the English answer; `not_scored` without a key.
-4. **Grade** (Claude Sonnet): which points were covered, 4 area scores with kk/ru notes, corrections quoted
+4. **Grade** (Claude Sonnet): which points were covered, 4 area scores with kk/ru/en notes, corrections quoted
    from the transcript, praise, words to practise. `StubGrader` without a key.
 5. **Store** the report; corrections go to the mistake bank (warm-ups) as before.
 

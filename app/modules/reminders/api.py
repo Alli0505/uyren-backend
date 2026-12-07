@@ -12,7 +12,7 @@ from app.core.ratelimit import HOUR_S
 from app.modules.identity.deps import CurrentUser, user_limit
 from app.modules.mission.runs import AccountClosed
 from app.modules.reminders import service
-from app.modules.reminders.models import EARLIEST_HOUR, LATEST_HOUR, TOKEN_MAX_LENGTH
+from app.modules.reminders.models import DEFAULT_LANG, EARLIEST_HOUR, LATEST_HOUR, TOKEN_MAX_LENGTH
 
 router = APIRouter(prefix="/v1", tags=["reminders"])
 _writes = [Depends(user_limit("profile", "profile_writes_per_user_per_hour", HOUR_S))]
@@ -28,7 +28,7 @@ TOKEN_PATTERNS = {
 class DeviceBody(BaseModel):
     token: Token
     platform: Literal["ios", "android"]
-    lang: Literal["kk", "ru"]
+    lang: Literal["en", "kk", "ru"] = DEFAULT_LANG  # the app's interface language: reminders come in it
 
     @model_validator(mode="after")
     def _token_fits_platform(self) -> "DeviceBody":

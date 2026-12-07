@@ -10,8 +10,8 @@ from app.modules.curriculum.service import create_draft_from_mirror, publish
 from app.modules.mission.runs import record_finish, record_start
 from tests.content.fixtures import task
 from tests.content.test_sync import StubClient
+from tests.sign_in import tokens_for
 
-PHONE = "+77011234567"
 UNIT_ONE = ["S-A1-FA-01", "S-A1-FA-02", "S-A1-FA-03", "S-A1-FA-04", "S-A1-FA-05"]
 
 
@@ -41,11 +41,8 @@ async def missions_by_task(app):
         return {m.tilmate_task_id: m for m in (await session.scalars(query)).all()}
 
 
-async def user(client, sender):
-    await client.post("/v1/auth/otp/request", json={"phone": PHONE})
-    data = (
-        await client.post("/v1/auth/otp/verify", json={"phone": PHONE, "code": sender.last_code(PHONE)})
-    ).json()["data"]
+async def user(client):
+    data = await tokens_for(client)
     return uuid.UUID(data["user"]["id"]), {"Authorization": f"Bearer {data['access_token']}"}
 
 
@@ -57,8 +54,8 @@ async def finish(app, user_id, mission):
         await record_finish(session, run_id, turns=4, covered=["p1"], total=3, now=app.state.clock())
 
 
-async def test_new_learner_starts_at_the_first_mission(app, client, sender, curriculum):
-    _, headers = await user(client, sender)
+async def test_new_learner_starts_at_the_first_mission(app, client, curriculum):
+    _, headers = await user(client)
 
     response = await client.get("/v1/path?level=A1", headers=headers)
 
@@ -74,8 +71,8 @@ async def test_new_learner_starts_at_the_first_mission(app, client, sender, curr
     assert first["missions"][0]["type_name_kk"] == "Қалада: жағдаят"
 
 
-async def test_finished_missions_are_done_and_next_moves_on(app, client, sender, curriculum):
-    user_id, headers = await user(client, sender)
+async def test_finished_missions_are_done_and_next_moves_on(app, client, curriculum):
+    user_id, headers = await user(client)
     missions = await missions_by_task(app)
     await finish(app, user_id, missions["S-A1-FA-01"])
     await finish(app, user_id, missions["S-A1-FA-03"])
@@ -88,8 +85,8 @@ async def test_finished_missions_are_done_and_next_moves_on(app, client, sender,
     assert path["next"]["task_id"] == "S-A1-FA-02"
 
 
-async def test_checkpoint_unlocks_the_next_unit(app, client, sender, curriculum):
-    user_id, headers = await user(client, sender)
+async def test_checkpoint_unlocks_the_next_unit(app, client, curriculum):
+    user_id, headers = await user(client)
     missions = await missions_by_task(app)
     for task_id in UNIT_ONE:
         await finish(app, user_id, missions[task_id])
@@ -101,8 +98,8 @@ async def test_checkpoint_unlocks_the_next_unit(app, client, sender, curriculum)
     assert path["next"]["id"] == second[0]["id"]
 
 
-async def test_missions_open_strictly_in_order_even_after_the_checkpoint(app, client, sender, curriculum):
-    user_id, headers = await user(client, sender)
+async def test_missions_open_strictly_in_order_even_after_the_checkpoint(app, client, curriculum):
+    user_id, headers = await user(client)
     missions = await missions_by_task(app)
     await finish(app, user_id, missions["S-A1-FA-05"])
 
@@ -112,8 +109,8 @@ async def test_missions_open_strictly_in_order_even_after_the_checkpoint(app, cl
     assert {m["state"] for m in path["units"][1]["missions"]} == {"locked"}
 
 
-async def test_unfinished_run_does_not_count(app, client, sender, curriculum):
-    user_id, headers = await user(client, sender)
+async def test_unfinished_run_does_not_count(app, client, curriculum):
+    user_id, headers = await user(client)
     mission = (await missions_by_task(app))["S-A1-FA-01"]
     async with app.state.sessionmaker() as session:
         await record_start(session, user_id, mission.id, mission.tilmate_task_id, now=app.state.clock())
@@ -123,8 +120,8 @@ async def test_unfinished_run_does_not_count(app, client, sender, curriculum):
     assert path["units"][0]["missions"][0]["state"] == "now"
 
 
-async def test_retired_tasks_drop_out_of_the_path(app, client, sender, curriculum):
-    _, headers = await user(client, sender)
+async def test_retired_tasks_drop_out_of_the_path(app, client, curriculum):
+    _, headers = await user(client)
     async with app.state.sessionmaker() as session:
         retired = await session.get(TilmateTask, "S-A1-FA-02")
         retired.retired_at = app.state.clock()
@@ -135,16 +132,16 @@ async def test_retired_tasks_drop_out_of_the_path(app, client, sender, curriculu
     assert "S-A1-FA-02" not in [m["task_id"] for m in path["units"][0]["missions"]]
 
 
-async def test_path_needs_sign_in_and_a_valid_level(client, sender, curriculum):
+async def test_path_needs_sign_in_and_a_valid_level(client, curriculum):
     assert (await client.get("/v1/path?level=A1")).status_code == 401
-    _, headers = await user(client, sender)
+    _, headers = await user(client)
     assert (await client.get("/v1/path?level=Z9", headers=headers)).json()["error"][
         "code"
     ] == "validation_error"
 
 
-async def test_without_a_published_curriculum_the_path_is_empty(app, client, sender):
-    _, headers = await user(client, sender)
+async def test_without_a_published_curriculum_the_path_is_empty(app, client):
+    _, headers = await user(client)
 
     response = await client.get("/v1/path?level=A1", headers=headers)
 
@@ -172,8 +169,8 @@ async def retire(app, task_id):
         await session.commit()
 
 
-async def test_a_retired_checkpoint_does_not_lock_the_path(app, client, sender, curriculum):
-    user_id, headers = await user(client, sender)
+async def test_a_retired_checkpoint_does_not_lock_the_path(app, client, curriculum):
+    user_id, headers = await user(client)
     missions = await missions_by_task(app)
     await retire(app, "S-A1-FA-05")
     for task_id in UNIT_ONE[:-1]:
@@ -184,10 +181,8 @@ async def test_a_retired_checkpoint_does_not_lock_the_path(app, client, sender, 
     assert [m["state"] for m in path["units"][1]["missions"]][:1] == ["now"]
 
 
-async def test_a_passed_checkpoint_that_is_retired_later_keeps_the_next_unit_open(
-    app, client, sender, curriculum
-):
-    user_id, headers = await user(client, sender)
+async def test_a_passed_checkpoint_that_is_retired_later_keeps_the_next_unit_open(app, client, curriculum):
+    user_id, headers = await user(client)
     missions = await missions_by_task(app)
     for task_id in UNIT_ONE:
         await finish(app, user_id, missions[task_id])
@@ -198,8 +193,8 @@ async def test_a_passed_checkpoint_that_is_retired_later_keeps_the_next_unit_ope
     assert path["units"][1]["missions"][0]["state"] == "now"
 
 
-async def test_progress_survives_a_new_curriculum_version(app, client, sender, curriculum):
-    user_id, headers = await user(client, sender)
+async def test_progress_survives_a_new_curriculum_version(app, client, curriculum):
+    user_id, headers = await user(client)
     await finish(app, user_id, (await missions_by_task(app))["S-A1-FA-01"])
     async with app.state.sessionmaker() as session:
         newer = await create_draft_from_mirror(session, label="v2", now=app.state.clock())

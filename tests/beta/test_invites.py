@@ -12,11 +12,11 @@ from app.modules.beta.invites import ALPHABET, CODE_LENGTH, normalize_code
 from app.modules.beta.models import Invite, InviteUse
 from app.modules.identity.models import User
 from app.modules.identity.social import APPLE, SocialVerifier
-from tests.beta.helpers import beta_on, expired_invite, invite, request_code, verify
+from tests.beta.helpers import beta_on, expired_invite, invite, sign_up
 from tests.identity.social_keys import jwks_transport, token
 
-PHONE = "+77011234567"
-OTHER = "+77017654321"
+ACCOUNT = "learner-7011234567"
+OTHER = "learner-7017654321"
 APPLE_ID = "kz.uyren.uyren"
 
 
@@ -39,21 +39,18 @@ def test_codes_are_eight_unambiguous_characters():
     assert normalize_code(" abcd-2345 ") == "ABCD2345"
 
 
-async def test_outside_beta_mode_no_invite_is_needed(app, client, sender):
-    code = await request_code(client, sender, PHONE)
-
-    response = await verify(client, PHONE, code)
+async def test_outside_beta_mode_no_invite_is_needed(app, client):
+    response = await sign_up(client, ACCOUNT)
 
     assert response.status_code == 200 and response.json()["data"]["user"]["is_new"] is True
 
 
-async def test_a_new_learner_needs_an_invite_and_the_same_sign_in_code_works_after(app, client, sender):
+async def test_a_new_learner_needs_an_invite(app, client):
     beta_on(app)
     granted = await invite(app)
-    code = await request_code(client, sender, PHONE)
 
-    asked = await verify(client, PHONE, code)
-    created = await verify(client, PHONE, code, invite_code=granted.code.lower())
+    asked = await sign_up(client, ACCOUNT)
+    created = await sign_up(client, ACCOUNT, invite_code=granted.code.lower())
 
     assert asked.status_code == 403 and error(asked) == "invite_required"
     assert created.status_code == 200 and created.json()["data"]["user"]["is_new"] is True
@@ -64,7 +61,7 @@ async def test_a_new_learner_needs_an_invite_and_the_same_sign_in_code_works_aft
 
 
 @pytest.mark.parametrize("kind", ["unknown", "malformed", "revoked", "expired", "used_up"])
-async def test_a_bad_invite_is_refused_before_the_sign_in_code_is_used(app, client, sender, kind):
+async def test_a_bad_invite_is_refused_and_a_good_one_still_works(app, client, kind):
     beta_on(app)
     good = await invite(app)
     if kind == "unknown":
@@ -81,53 +78,39 @@ async def test_a_bad_invite_is_refused_before_the_sign_in_code_is_used(app, clie
         bad = (await expired_invite(app)).code
     else:
         bad = (await invite(app, uses=1)).code
-        await verify(client, OTHER, await request_code(client, sender, OTHER), invite_code=bad)
-    code = await request_code(client, sender, PHONE)
+        await sign_up(client, OTHER, invite_code=bad)
 
-    refused = await verify(client, PHONE, code, invite_code=bad)
-    then = await verify(client, PHONE, code, invite_code=good.code)
+    refused = await sign_up(client, ACCOUNT, invite_code=bad)
+    then = await sign_up(client, ACCOUNT, invite_code=good.code)
 
     assert refused.status_code == 403 and error(refused) == "invite_invalid"
     assert then.status_code == 200
 
 
-async def test_existing_learners_sign_in_without_an_invite(app, client, sender):
-    await verify(client, PHONE, await request_code(client, sender, PHONE))
+async def test_existing_learners_sign_in_without_an_invite(app, client):
+    await sign_up(client, ACCOUNT)
     beta_on(app)
-    await app.state.redis.delete(f"otp:cooldown:login:{PHONE}")
 
-    again = await verify(client, PHONE, await request_code(client, sender, PHONE))
+    again = await sign_up(client, ACCOUNT)
 
     assert again.status_code == 200 and again.json()["data"]["user"]["is_new"] is False
 
 
-async def test_a_wrong_sign_in_code_takes_no_use(app, client, sender):
-    beta_on(app)
-    granted = await invite(app)
-    code = await request_code(client, sender, PHONE)
-
-    wrong = await verify(client, PHONE, "000000" if code != "000000" else "111111", invite_code=granted.code)
-
-    assert wrong.status_code == 400 and await uses_of(app, granted.code) == 0
-
-
-async def test_wrong_invite_codes_are_limited_per_address(app, client, sender):
+async def test_wrong_invite_codes_are_limited_per_address(app, client):
     beta_on(app, invite_wrong_per_ip_per_hour=2)
-    code = await request_code(client, sender, PHONE)
 
-    statuses = [(await verify(client, PHONE, code, invite_code="ZZZZZZZZ")).status_code for _ in range(3)]
+    statuses = [(await sign_up(client, ACCOUNT, invite_code="ZZZZZZZZ")).status_code for _ in range(3)]
 
     assert statuses == [403, 403, 429]
 
 
-async def test_a_one_use_invite_makes_exactly_one_account_in_parallel(app, client, sender):
+async def test_a_one_use_invite_makes_exactly_one_account_in_parallel(app, client):
     beta_on(app)
     granted = await invite(app, uses=1)
-    codes = {phone: await request_code(client, sender, phone) for phone in (PHONE, OTHER)}
     before = await users(app)
 
     responses = await asyncio.gather(
-        *(verify(client, phone, code, invite_code=granted.code) for phone, code in codes.items())
+        *(sign_up(client, account, invite_code=granted.code) for account in (ACCOUNT, OTHER))
     )
 
     assert sorted(r.status_code for r in responses) == [200, 403]

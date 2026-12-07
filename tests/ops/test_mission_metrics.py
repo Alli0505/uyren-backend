@@ -7,7 +7,6 @@ from app.main import create_app
 from app.modules.mission.coach import ScriptedDana
 from app.modules.mission.script import script_from_task
 from app.modules.mission.session import SessionRefused
-from tests.conftest import FakeSender
 from tests.content.fixtures import task
 from tests.mission.fakes import FakeCatalog, FakeRecorder, FakeStt, FakeTts, en
 from tests.ops.helpers import value
@@ -17,7 +16,7 @@ ANSWERS = ["Hello, I would like tea", "I would like plov and green tea", "Can I 
 
 
 def mission_app(settings, stt):
-    app = create_app(settings, sender=FakeSender(), redis=FakeAsyncRedis(decode_responses=True))
+    app = create_app(settings, redis=FakeAsyncRedis(decode_responses=True))
     app.state.stt = stt
     app.state.tts = FakeTts()
     app.state.reply_model = ScriptedDana(chunk_delay_s=0)
@@ -86,7 +85,7 @@ def test_refusals_are_counted_by_code_and_token_refusals_as_auth_failures(_schem
 
 def test_a_speech_failure_is_counted(_schema, settings):
     app = create_app(
-        settings, sender=FakeSender(), redis=FakeAsyncRedis(decode_responses=True)
+        settings, redis=FakeAsyncRedis(decode_responses=True)
     )  # no Soniox key: every turn is stt_unavailable
 
     async def authorize(token):

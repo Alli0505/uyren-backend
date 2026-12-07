@@ -13,14 +13,20 @@ def test_env_must_be_set_explicitly(monkeypatch):
 
 
 def test_prod_refuses_default_secrets():
-    with pytest.raises(ValidationError, match="real secrets"):
+    with pytest.raises(ValidationError, match="real secret"):
         Settings(_env_file=None, env="prod")
 
 
-@pytest.mark.parametrize(("jwt_secret", "pepper"), [("short", "y" * 40), ("x" * 40, "x" * 40)])
-def test_prod_refuses_weak_or_shared_secrets(jwt_secret, pepper):
-    with pytest.raises(ValidationError, match="real secrets"):
-        Settings(_env_file=None, env="prod", jwt_secret=jwt_secret, otp_pepper=pepper)
+def test_prod_refuses_a_short_secret():
+    with pytest.raises(ValidationError, match="real secret"):
+        Settings(_env_file=None, env="prod", jwt_secret="short")
+
+
+def test_the_removed_sms_settings_are_gone():
+    fields = set(Settings.model_fields)
+
+    assert not [name for name in fields if name.startswith(("otp_", "sms_"))]
+    assert "allowed_phone_regions" not in fields and "guardian_per_user_per_hour" not in fields
 
 
 def test_prod_accepts_real_secrets():
@@ -31,11 +37,8 @@ def test_prod_accepts_real_secrets():
 
 def test_the_database_pool_is_sized_from_settings(settings):
     from app.main import create_app
-    from tests.conftest import FakeSender
 
-    app = create_app(
-        settings.model_copy(update={"db_pool_size": 7, "db_max_overflow": 3}), sender=FakeSender()
-    )
+    app = create_app(settings.model_copy(update={"db_pool_size": 7, "db_max_overflow": 3}))
 
     assert app.state.engine.pool.size() == 7
     assert app.state.engine.pool._max_overflow == 3
@@ -55,11 +58,19 @@ def test_the_default_pool_is_unchanged():
         ({"public_base_url": "http://api.example.kz"}, "UYREN_PUBLIC_BASE_URL"),
         ({"database_url": "postgresql+asyncpg://uyren:uyren@localhost:5441/uyren"}, "UYREN_DATABASE_URL"),
         ({"tts_provider": "say"}, "UYREN_TTS_PROVIDER"),
+        # Sign-in is Apple/Google only: with neither configured nobody could sign in.
+        ({"google_client_ids": (), "apple_client_ids": ()}, "UYREN_GOOGLE_CLIENT_IDS"),
     ],
 )
 def test_prod_refuses_laptop_settings(override, message):
     with pytest.raises(ValidationError, match=message):
         Settings(**{**PROD, **override})
+
+
+def test_prod_accepts_apple_sign_in_alone():
+    settings = Settings(**{**PROD, "google_client_ids": (), "apple_client_ids": ("kz.uyren.uyren",)})
+
+    assert settings.apple_client_ids == ("kz.uyren.uyren",)
 
 
 def test_sandbox_purchases_are_off_by_default():
@@ -70,16 +81,15 @@ def test_prod_warns_at_startup_when_sandbox_purchases_grant_plus(caplog):
     import logging
 
     from app.main import create_app
-    from tests.conftest import FakeSender
 
     def billing_warnings() -> list[logging.LogRecord]:
         # Other startup warnings (e.g. no ffmpeg on the machine) are not this test's business.
         return [r for r in caplog.records if r.name == "uyren.billing"]
 
     with caplog.at_level(logging.WARNING, logger="uyren.billing"):
-        create_app(Settings(**PROD, revenuecat_accept_sandbox=True), sender=FakeSender())
+        create_app(Settings(**PROD, revenuecat_accept_sandbox=True))
         quiet = billing_warnings()
-        create_app(Settings(**PROD), sender=FakeSender())
+        create_app(Settings(**PROD))
 
     assert len(quiet) == 1 and "UYREN_REVENUECAT_ACCEPT_SANDBOX" in quiet[0].getMessage()
     assert len(billing_warnings()) == 1

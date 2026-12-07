@@ -4,10 +4,10 @@ Base URL (dev): `http://localhost:8100`. All bodies are JSON. Every response use
 
 ```json
 { "success": true,  "data": { ... }, "error": null }
-{ "success": false, "data": null,    "error": { "code": "otp_invalid", "message": "...", "retry_after_s": 42 } }
+{ "success": false, "data": null,    "error": { "code": "rate_limited", "message": "...", "retry_after_s": 42 } }
 ```
 
-`retry_after_s` appears on `rate_limited`, `otp_cooldown`, `otp_locked` (phone lock), `sms_unavailable`,
+`retry_after_s` appears on `rate_limited`,
 `too_many_orders` and `too_many_pending_orders`, with the same value in the `Retry-After` header. Authenticated calls
 send `Authorization: Bearer <access_token>`.
 
@@ -19,8 +19,7 @@ a reason to sign the learner out.
 
 | Method | Path | Body | Success `data` |
 |---|---|---|---|
-| POST | `/v1/auth/otp/request` | `{ "phone": "+77011234567" }` | `{ "expires_in_s": 300, "resend_after_s": 60 }` (HTTP 202) |
-| POST | `/v1/auth/otp/verify` | `{ "phone": "...", "code": "123456", "invite_code": "..." (beta) }` | `TokenPair` |
+| POST | `/v1/auth/social` | `{ provider: apple or google, id_token, nonce?, invite_code? (beta) }` | `TokenPair` (details: "Apple / Google sign-in" below) |
 | POST | `/v1/auth/refresh` | `{ "refresh_token": "..." }` | `TokenPair` (old refresh token is now spent) |
 | POST | `/v1/auth/logout` | `{ "refresh_token": "..." }` | `null` |
 | GET | `/v1/me` | — | `Me` |
@@ -28,61 +27,52 @@ a reason to sign the learner out.
 ```json
 TokenPair = {
   "access_token": "jwt", "refresh_token": "opaque", "token_type": "bearer",
-  "expires_in_s": 900, "user": { "id": "uuid", "phone": "+77011234567", "is_new": true }
+  "expires_in_s": 900, "user": { "id": "uuid", "phone": null, "is_new": true }
 }
 Me = {
-  "id": "uuid", "phone": "+77011234567",
-  "consent": { "status": "none" | "pending_guardian" | "granted" | "withdrawn", "version": "2026-11-v1-draft" | null },
+  "id": "uuid", "phone": null,
+  "consent": { "status": "none" | "granted" | "withdrawn", "version": "2026-12-v2-draft" | null },
   "profile": Profile
 }
 ```
 
-Phones are normalised to E.164; only Kazakhstan numbers (+7 7xx) are accepted at launch.
-In `dev` the OTP code is printed to the API log (no fixed backdoor code).
+Sign-in is Apple or Google only. There is no phone or SMS sign-in: `POST /v1/auth/otp/request` and
+`/v1/auth/otp/verify` are gone (404). `phone` stays in `TokenPair.user` and `Me` for old app builds and is
+`null` for every Apple/Google account.
 
-- `otp/request`: at most 5 codes per phone, 30 per address and 150 per /24 per hour (a second tap inside the
-  60 s cooldown is `otp_cooldown` and uses nothing). When the service has sent its hourly SMS budget the answer
-  is `sms_unavailable` (503) until the hour ends; the last 20 % of the budget is kept for numbers that already
-  have an account.
-- `otp/verify`: 20 tries per address per hour. 10 wrong codes for one phone from one network (/24) within an hour
-  lock that phone's sign-in from that network for 15 minutes (`otp_locked`, 423, with `retry_after_s`), even with
-  the right code; other networks are not affected.
-- At most 50 new accounts per address per day (phone and Apple/Google together; only accounts actually created
-  count): `rate_limited`, checked before the code is used, so the same code works after the limit resets.
-  Existing learners can always sign in.
+- At most 30 Apple/Google token checks per address per hour and 50 new accounts per address per day (only
+  accounts actually created count): `rate_limited`. Existing learners can always sign in.
 - `/auth/refresh` is not rate-limited.
-- Closed beta (`docs/beta-v1.md`): while `UYREN_BETA_MODE=true`, `otp/verify` and `/auth/social` take an optional
-  `"invite_code"`, needed only to create a new account. The sign-in code is checked first (without using it up):
-  a wrong code answers `otp_*` as usual. With a right code and no invite → `invite_required` (403); an unknown,
-  revoked, expired or used-up one → `invite_invalid` (403); the code stays valid, so the app asks for the invite
-  and repeats the same request with it. 20 wrong invite codes per network per hour → `rate_limited`; Redis
-  unavailable during the invite check → `signup_unavailable` (503).
+- Closed beta (`docs/beta-v1.md`): while `UYREN_BETA_MODE=true`, `/auth/social` takes an optional
+  `"invite_code"`, needed only to create a new account. No invite → `invite_required` (403); an unknown,
+  revoked, expired or used-up one → `invite_invalid` (403); the app asks for the invite and repeats the request
+  with it (and a fresh ID token if the first is older than 5 minutes). 20 wrong invite codes per network per
+  hour → `rate_limited`; Redis unavailable during the invite check → `signup_unavailable` (503).
 
 ## Consent (consent module)
 
 | Method | Path | Body | Success `data` |
 |---|---|---|---|
-| GET | `/v1/consent/current?lang=kk` | — | `{ "version", "lang", "title", "body_md", "processors": [ { "name", "purpose", "country" } ] }` |
-| POST | `/v1/consent/accept` | `{ "version": "...", "birth_year": 2008, "guardian_phone": "+7..." }` | `{ "status": "granted" }` or `{ "status": "pending_guardian", "expires_in_s": 300, "resend_after_s": 60 }` |
-| POST | `/v1/consent/guardian/verify` | `{ "code": "123456" }` | `{ "status": "granted" }` |
-| POST | `/v1/consent/guardian/resend` | — | `{ "expires_in_s": 300, "resend_after_s": 60 }` |
+| GET | `/v1/consent/current?lang=en` | — | `{ "version", "lang", "title", "body_md", "processors": [ { "name", "purpose", "country" } ] }` |
+| POST | `/v1/consent/accept` | `{ "version": "...", "birth_year": 2008, "guardian_confirmed": true }` | `{ "status": "granted" }` |
 | POST | `/v1/consent/withdraw` | — | `{ "status": "withdrawn" }` |
 
-- `lang` is `kk` or `ru`.
+- `lang` is `en`, `kk` or `ru`; without it the text is English. The `version` is the same in every language.
 - Only `birth_year` is collected, so anyone whose `current_year - birth_year` is 18 or less is treated as
   possibly under 18 (conservative), and anyone with a difference of 13 or less is refused with `age_not_allowed`.
 - Accepting the same version again while consent is already `granted` changes nothing and answers
   `{ "status": "granted" }` (no new history row). `accept` and `withdraw`: 10 per learner per day.
-- The birth year is fixed once given (`birth_year_locked`); accepting again while a parent's code is pending
-  returns `guardian_pending`. Withdrawing adds a history row; accepting again later is allowed.
-- If the parent's SMS cannot be sent, `accept` returns `otp_send_failed` but the consent stays
-  `pending_guardian`; call `guardian/resend`.
-- A learner who may be under 18 must send `guardian_phone`; their own number returns `guardian_same_phone`; the guardian gets an OTP and the
-  status stays `pending_guardian` until `guardian/verify` succeeds. Recording is allowed only when `granted`.
+- The birth year is fixed once given (`birth_year_locked`). Withdrawing adds a history row; accepting again
+  later is allowed.
+- `guardian_confirmed` (boolean, default `false`): a parent or guardian ticked the box on the learner's own
+  device. A learner who may be under 18 must send `true`; without it the answer is `guardian_required` (422)
+  and nothing is stored. With it consent is `granted` at once and the server records when the guardian
+  confirmed. For an adult the field is ignored. A non-boolean value is `validation_error`.
+- There is no SMS code to the parent and no waiting state: `guardian/verify`, `guardian/resend`, the
+  `guardian_phone` field (ignored if sent) and the `pending_guardian` status are gone. A consent left
+  `pending_guardian` by an older build reads as `none`; the learner accepts again.
+- Recording is allowed only when `granted`.
 - Accepting an old `version` returns `consent_version_mismatch`.
-
-`guardian/verify` and `guardian/resend` return the same OTP errors as sign-in (`otp_invalid`, `otp_expired`,
-`otp_locked`, `otp_cooldown`, `rate_limited`, `otp_send_failed`).
 
 ## Path (curriculum module)
 
@@ -141,8 +131,7 @@ Open a past report with `GET /v1/runs/{id}/report`. All three answer `not_found`
 | Method | Path | Body | Success `data` |
 |---|---|---|---|
 | POST | `/v1/auth/social` | `{ provider: apple or google, id_token, nonce?, invite_code? }` | `TokenPair` (`user.phone` is null) |
-| POST | `/v1/me/delete/request` | none | `{ method: code, expires_in_s, resend_after_s }` or `{ method: provider, provider }` |
-| POST | `/v1/me/delete/confirm` | `{ code }` or `{ provider, id_token, nonce? }` | `{ status: deleted }` |
+| POST | `/v1/me/delete` | none | `{ status: deleted }` |
 
 - Apple needs `nonce`: the app makes a random nonce, gives Apple its sha256, and sends the raw nonce here.
 - A provider with no configured app id answers `provider_disabled` (404); a bad token `social_token_invalid` (401).
@@ -152,11 +141,13 @@ Open a past report with `GET /v1/runs/{id}/report`. All three answer `not_found`
 - The ID token must be issued at most 5 minutes before sign-in (`UYREN_SOCIAL_SIGN_IN_MAX_AGE_S`), so a token
   copied from an old session cannot be replayed. Apple must send `nonce`; Google must too once
   `UYREN_GOOGLE_REQUIRE_NONCE=true` (off until the app passes a nonce to Google sign-in).
-- Deleting with Apple/Google needs a token issued in the last 5 minutes (sign in again right before confirming);
-  an older one is `social_token_invalid`. An Apple/Google account that sends `{ code }` gets `reauth_required` (409).
+- Deleting the account is one signed-in request, `POST /v1/me/delete` (no body, no code, no second sign-in):
+  the app asks "are you sure?" itself. At most 5 per learner per hour (`rate_limited`). The old two-step
+  endpoints `/v1/me/delete/request` and `/v1/me/delete/confirm` are gone (404).
 - Apple/Google token checks are limited per client address (`rate_limited`, 429, with `retry_after_s`).
 - Deletion closes the account at once (every token stops working). A background job then erases all runs,
-  recordings, reports, mistakes and consents (retried by the sweeper); the phone is blanked and may sign up anew.
+  recordings, reports, mistakes and consents (retried by the sweeper); the same Apple/Google account may sign
+  up anew as a new learner.
 
 ## Billing (billing module)
 
@@ -193,14 +184,17 @@ Topic = { "id": "S-A2-PL-07", "level", "theme", "theme_kk", "theme_ru", "title_e
 
 ## Error codes
 
-`validation_error` (422) · `invalid_phone` (422) · `rate_limited` (429) · `otp_cooldown` (429) ·
-`otp_invalid` (400) · `otp_expired` (400) · `otp_locked` (423) · `token_invalid` (401) · `token_expired` (401) ·
-`otp_send_failed` (503) · `content_empty` (409) · `not_draft` (409) ·
-`consent_version_mismatch` (409) · `age_not_allowed` (422) · `birth_year_locked` (409) · `guardian_required` (422) · `guardian_same_phone` (422) ·
-`guardian_pending` (409) · `guardian_not_pending` (409) · `social_token_invalid` (401) · `provider_disabled` (404) ·
-`reauth_required` (409) · `checkout_unavailable` (503) · `too_many_orders` (429) · `too_many_pending_orders` (429) ·
-`sms_unavailable` (503) · `invite_required` (403) · `invite_invalid` (403) · `signup_unavailable` (503) ·
+`validation_error` (422) · `rate_limited` (429) · `token_invalid` (401) · `token_expired` (401) ·
+`content_empty` (409) · `not_draft` (409) ·
+`consent_version_mismatch` (409) · `age_not_allowed` (422) · `birth_year_locked` (409) · `guardian_required` (422) ·
+`social_token_invalid` (401) · `provider_disabled` (404) ·
+`checkout_unavailable` (503) · `too_many_orders` (429) · `too_many_pending_orders` (429) ·
+`invite_required` (403) · `invite_invalid` (403) · `signup_unavailable` (503) ·
 `unauthorized` (401, webhook) · `bad_request` (400, webhook) · `not_found` (404) · `http_error` (other 4xx) · `internal_error` (500)
+
+Removed with the SMS code (older app builds may still reference them): `invalid_phone`, `otp_cooldown`,
+`otp_invalid`, `otp_expired`, `otp_locked`, `otp_send_failed`, `sms_unavailable`, `guardian_same_phone`,
+`guardian_pending`, `guardian_not_pending`, `reauth_required`.
 
 ## Recorded answers
 
@@ -230,7 +224,7 @@ counts a mission).
   `words_max`, `summary_kk/ru`, `phrases`, `type_kk/ru`); `model` (`text_en`, `notes_kk/ru`) only after the learner's
   first graded text on the task; `attempts` newest first (≤ 20).
 - POST: `attempt_id` is made by the phone (a resend returns the stored attempt and never counts twice); `text` ≤
-  4 000 characters and ≤ 3 × `words_max` words (`422 text_too_long`); `lang` `kk` | `ru` is the report language.
+  4 000 characters and ≤ 3 × `words_max` words (`422 text_too_long`); `lang` `en` | `kk` | `ru` is the report language (default `en`).
   `200` with `too_short` | `not_english` | `copied` | `unsafe` when the checks before grading stop it (never
   counted); else `202 queued`, counted as the day's mission (`402 quota_exceeded`) or one of Plus's 10 daily texts
   (`429 writing_limit`). `409 attempt_conflict` for an id used on another task or by another learner.
@@ -246,3 +240,49 @@ Our copy of tilmate grammar, vocabulary, listening and reading: `docs/library-v1
 
 See `docs/practice-v1.md`: exercise sets by grammar topic, results, the topic list, word reviews, and the
 `words`/`grammar` parts of `GET /v1/warmup` and `skills` in `GET /v1/progress`.
+
+## Interface language (`en`, `kk`, `ru`)
+
+The app has three interface languages; English is the default. There is no language header and no stored
+per-account language: the server learns the language only where it has to choose or write text.
+
+**The app sends its language** (each accepts `en` | `kk` | `ru`; left out = `en`; anything else is
+`validation_error`):
+
+| Where | Field | What it picks |
+|---|---|---|
+| `GET /v1/consent/current` | query `lang` | title, body and processor purposes |
+| `PUT /v1/devices` | body `lang` (stored per device) | the language of push reminders to that device; send it again when the learner changes language |
+| `POST /v1/writing/{task_id}/attempts` | body `lang` (stored per attempt) | the language of the writing report (AI feedback and our fixed lines) |
+| `POST /v1/practice/grammar/{set_id}/results` | `answers[].lang` | which exercise variant the learner answered; `en` is marked like `ru` (the base exercise) |
+
+**Everywhere else the response carries every language side by side** and the app shows the one it needs:
+`*_kk`, `*_ru` and, where English exists, `*_en`. New `*_en` fields:
+
+- speaking report (`GET /v1/runs/{id}/report`): `areas[].note_en`, `corrections[].why_en`,
+  `corrections[].topic_name_en`, `praise[].comment_en`, `priorities[].text_en`,
+  `priorities[].topic_name_en`, `praise_en`. English feedback is written in simple (A2) English.
+  They are `""` in reports graded before English was added;
+- warm-up fixes (`GET /v1/warmup`, mistakes): `why_en` (`""` for older fixes);
+- missions (`GET /v1/missions/{ref}`, the socket's `mission` message): `type_name_en`, `instruction_en`;
+- the path (`GET /v1/path`): units `title_en`, `can_do_en`; missions `type_name_en`; writing missions also
+  `text_type_en` (null: tilmate has no English text-type names yet);
+- topics (`GET /v1/topics/random`, `/v1/topics/themes`): `theme_en`, `type_name_en`, `title_en`;
+- detours: `type_name_en`;
+- exercises: an `en` variant next to `ru` and `kk` (below).
+
+**What is null or empty in English** (tilmate's content has Russian and Kazakh help only; the server never
+puts a Russian or Kazakh text into an English field):
+
+- exercise `en` variant: `prompt`, `options[].text`, `options[].correct` and `accepted` are the base
+  exercise's; `instruction`, `explanation`, `rule`, `options[].explanation`, `options[].rule` are `null`
+  and `title` is `""` unless tilmate sends them in English;
+- writing report with `lang: "en"`: `criteria.*[].name` is `null` (sub-criterion names exist in ru/kk only;
+  `code` is always there), `corrections[].topic_name` and `priorities[].topic_name` are the topic's English
+  name or `null`; `band_label` is our own English label;
+- `type_name_en` is `null` (path, detours) or `""` (missions, topics) for a task tilmate did not name in
+  English;
+- there is no English for: word meanings (`meaning_kk`/`meaning_ru`), starters' translations (`kk`/`ru`),
+  writing task `type_kk`/`type_ru`, `summary_kk`/`summary_ru`, model-answer `notes_kk`/`notes_ru`,
+  listening/reading `type_title_kk`/`type_title_ru`, `title_kk`/`title_ru` and `explanation_ru`. These
+  fields are unchanged; in English the app shows the English side only (`en`, `english`, `title_en`).

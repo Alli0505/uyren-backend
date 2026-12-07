@@ -18,10 +18,10 @@ TEXT = (
 
 
 @pytest.fixture
-async def learner(app, client, sender):
+async def learner(app, client):
     async with app.state.sessionmaker() as session:
         await seed_writing(session, app.state.clock())
-    return await learner_at(app, client, sender, "A1")
+    return await learner_at(app, client, "A1")
 
 
 def body(text=TEXT, attempt_id=None, **over):
@@ -146,10 +146,10 @@ async def test_queued_attempt_has_no_report_yet(client, learner):
     assert data == {"attempt_id": attempt_id, "task_id": "W-A1-01", "status": "queued", "report": None}
 
 
-async def test_other_learners_attempt_is_404(client, sender, learner):
+async def test_other_learners_attempt_is_404(client, learner):
     _, headers = learner
     attempt_id = (await send(client, headers)).json()["data"]["attempt_id"]
-    _, other = await learner_at(client._transport.app, client, sender, "A1", phone="+77015550199")
+    _, other = await learner_at(client._transport.app, client, "A1", account="learner-7015550199")
     response = await client.get(f"/v1/writing/attempts/{attempt_id}", headers=other)
     assert response.status_code == 404 and response.json()["error"]["code"] == "attempt_not_found"
 

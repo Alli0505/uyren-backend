@@ -1,6 +1,6 @@
 """Stand-in grader until Claude Sonnet is configured: scores only what can be measured honestly.
 
-Kazakh and Russian notes are drafts for native-speaker review.
+Kazakh and Russian notes are drafts for native-speaker review. English notes use simple (A2) words.
 """
 
 import re
@@ -12,33 +12,50 @@ _WORD = re.compile(r"[A-Za-z']+")
 WORDS_PER_SECOND = {"A1": 0.8, "A2": 1.0, "B1": 1.3, "B2": 1.6, "C1": 2.0}
 DISTINCT_WORDS_PER_TURN = {"A1": 4, "A2": 6, "B1": 8, "B2": 10, "C1": 12}
 
+# (kk, ru, en) per tier, best first.
 NOTES = {
     "task": (
-        ("Барлық тапсырманы орындадыңыз.", "Вы выполнили всё задание."),
+        ("Барлық тапсырманы орындадыңыз.", "Вы выполнили всё задание.", "You did the whole task."),
         (
             "Тапсырманың көп бөлігін орындадыңыз. Келесіде қалған тармақтарды да айтып көріңіз.",
             "Большая часть задания выполнена. В следующий раз скажите и остальные пункты.",
+            "You did most of the task. Next time, say the other points too.",
         ),
         (
             "Келесіде карточкадағы әр тармақты айтып көріңіз.",
             "В следующий раз пройдите каждый пункт карточки.",
+            "Next time, try to say every point on the card.",
         ),
     ),
     "fluency": (
-        ("Еркін, жақсы қарқынмен сөйледіңіз.", "Вы говорили свободно и в хорошем темпе."),
+        (
+            "Еркін, жақсы қарқынмен сөйледіңіз.",
+            "Вы говорили свободно и в хорошем темпе.",
+            "You spoke easily and at a good speed.",
+        ),
         (
             "Жақсы. Келесіде кідірісті азайтып көріңіз.",
             "Хорошо. В следующий раз попробуйте делать меньше пауз.",
+            "Good. Next time, try to stop less often.",
         ),
         (
             "Толық сөйлеммен, ұзағырақ жауап беріп көріңіз.",
             "Попробуйте отвечать длиннее, полными предложениями.",
+            "Try to give longer answers in full sentences.",
         ),
     ),
     "language": (
-        ("Сөз қорыңыз бай.", "Разнообразная лексика."),
-        ("Жақсы. Жаңа сөздерді қосып көріңіз.", "Хорошо. Добавляйте новые слова."),
-        ("Әр жауапқа бір-екі жаңа сөз қосып көріңіз.", "Добавляйте в каждый ответ одно-два новых слова."),
+        ("Сөз қорыңыз бай.", "Разнообразная лексика.", "You used many different words."),
+        (
+            "Жақсы. Жаңа сөздерді қосып көріңіз.",
+            "Хорошо. Добавляйте новые слова.",
+            "Good. Try to add new words.",
+        ),
+        (
+            "Әр жауапқа бір-екі жаңа сөз қосып көріңіз.",
+            "Добавляйте в каждый ответ одно-два новых слова.",
+            "Try to add one or two new words to each answer.",
+        ),
     ),
 }
 
@@ -51,8 +68,8 @@ def _area(area_id: str, ratio: float, tier: int | None = None) -> Area:
     score = round(min(1.0, max(0.0, ratio)) * AREA_MAX, 1)
     if tier is None:
         tier = 0 if score >= 1.2 else 1 if score >= 0.7 else 2
-    note_kk, note_ru = NOTES[area_id][tier]
-    return Area(id=area_id, score=score, note_kk=note_kk, note_ru=note_ru)
+    note_kk, note_ru, note_en = NOTES[area_id][tier]
+    return Area(id=area_id, score=score, note_kk=note_kk, note_ru=note_ru, note_en=note_en)
 
 
 def _estimated_points(data: GradeInput) -> int:
@@ -91,6 +108,7 @@ class StubGrader:
             corrections=[],
             praise_kk="Жарайсыз! Миссияны аяқтадыңыз.",
             praise_ru="Отлично! Вы прошли миссию.",
+            praise_en="Well done! You finished the mission.",
             practise_words=[],
             points_covered=tuple(p.id for p in data.script.points[:covered]) if recorded else None,
         )

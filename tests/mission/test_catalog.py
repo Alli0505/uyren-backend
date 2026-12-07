@@ -10,6 +10,7 @@ from app.modules.mission.catalog import DbCatalog, DbRecorder
 from app.modules.mission.runs import MissionRun
 from tests.content.fixtures import task
 from tests.content.test_sync import StubClient
+from tests.sign_in import tokens_for
 
 
 async def seed(app):
@@ -62,15 +63,9 @@ async def test_unknown_malformed_and_retired_refs_are_none(app):
     assert await catalog.get("S-A1-FO-02") is None
 
 
-async def test_recorder_writes_start_and_finish(app, client, sender):
+async def test_recorder_writes_start_and_finish(app, client):
     mission = await seed(app)
-    phone = "+77011234567"
-    await client.post("/v1/auth/otp/request", json={"phone": phone})
-    user_id = uuid.UUID(
-        (
-            await client.post("/v1/auth/otp/verify", json={"phone": phone, "code": sender.last_code(phone)})
-        ).json()["data"]["user"]["id"]
-    )
+    user_id = uuid.UUID((await tokens_for(client))["user"]["id"])
     await publish_latest(app)
     script = await DbCatalog(app.state.sessionmaker).get(str(mission.id))
     recorder = DbRecorder(app.state.sessionmaker, app.state.clock, app.state.audio_store)
@@ -97,18 +92,12 @@ async def test_draft_tasks_are_hidden_when_drafts_are_not_allowed(app):
     assert await catalog.get("S-A1-FO-03") is None
 
 
-async def test_recorder_stores_turn_text_and_audio(app, client, sender):
+async def test_recorder_stores_turn_text_and_audio(app, client):
     from app.modules.mission.runs import MissionTurn, TurnRecord
 
     mission = await seed(app)
     await publish_latest(app)
-    phone = "+77011234567"
-    await client.post("/v1/auth/otp/request", json={"phone": phone})
-    user_id = uuid.UUID(
-        (
-            await client.post("/v1/auth/otp/verify", json={"phone": phone, "code": sender.last_code(phone)})
-        ).json()["data"]["user"]["id"]
-    )
+    user_id = uuid.UUID((await tokens_for(client))["user"]["id"])
     recorder = DbRecorder(app.state.sessionmaker, app.state.clock, app.state.audio_store)
     run_id = await recorder.start(user_id, await DbCatalog(app.state.sessionmaker).get(str(mission.id)))
 

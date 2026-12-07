@@ -42,6 +42,7 @@ def placement_script() -> MissionScript:
         title=TITLE,
         type_name_kk="Деңгейді тексеру",
         type_name_ru="Проверка уровня",
+        type_name_en="Level check",
         instruction_kk=DIALOGUE_INSTRUCTION_KK,
         instruction_ru=DIALOGUE_INSTRUCTION_RU,
         opening=f"Hi, I'm Dana. Let's find your level. {OPENING_GUIDE} {points[0].ask}",

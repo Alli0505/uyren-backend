@@ -23,7 +23,6 @@ EXPECTED = {
     "UyrenSocketInternalErrors",
     "UyrenAuthFailureSpike",
     "UyrenMetricsSourceDown",
-    "UyrenSignInCodesFailing",
 }
 
 
@@ -68,7 +67,5 @@ def test_the_turn_latency_alert_matches_the_architecture_threshold():
     assert 'stage="reply"' in turn["expr"] and turn["expr"].rstrip().endswith("> 2.5")
 
 
-def test_the_sign_in_code_alert_watches_503s_on_the_otp_route():
-    rule = next(rule for rule in rules() if rule["alert"] == "UyrenSignInCodesFailing")
-
-    assert 'route="/v1/auth/otp/request"' in rule["expr"] and 'status="503"' in rule["expr"]
+def test_no_alert_watches_the_removed_sign_in_code_routes():
+    assert not [rule["alert"] for rule in rules() if "otp" in rule["expr"] or "sms" in rule["expr"].lower()]

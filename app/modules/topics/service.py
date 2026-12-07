@@ -57,11 +57,13 @@ def _topic(task: Any) -> dict[str, Any]:
         "theme": task.theme,
         "theme_kk": theme_kk,
         "theme_ru": theme_ru,
+        "theme_en": task.theme,  # themes are named in English
         "title_en": task.title,
         "situation_en": _text(payload, "situation_en"),
         "type": task.type,
         "type_name_kk": _text(payload, "type_name_kk"),
         "type_name_ru": _text(payload, "type_name_ru"),
+        "type_name_en": _text(payload, "type_name_en"),
         "points": sum(1 for goal in points if isinstance(goal, str) and goal.strip())
         if isinstance(points, list)
         else 0,
@@ -104,6 +106,12 @@ async def themes(session: AsyncSession, level: str, allow_drafts: bool) -> list[
     )
     counts = {theme: count for theme, count in rows}
     return [
-        {"theme": theme, "title_kk": titles(theme)[0], "title_ru": titles(theme)[1], "count": counts[theme]}
+        {
+            "theme": theme,
+            "title_kk": titles(theme)[0],
+            "title_ru": titles(theme)[1],
+            "title_en": theme,
+            "count": counts[theme],
+        }
         for theme in sorted(counts, key=theme_rank)
     ]

@@ -31,18 +31,22 @@ _SENTENCES = re.compile(r"[.!?\n]+")
 
 WHY = {
     "C1": {
+        "en": "Task points covered: {done} of {all}.",
         "ru": "Раскрыто пунктов задания: {done} из {all}.",
         "kk": "Тапсырманың {all} пунктінің {done}-і ашылды.",
     },
     "C5": {
+        "en": "{words} words; the task asks for {lo}–{hi}.",
         "ru": "{words} слов при норме {lo}–{hi}.",
         "kk": "{lo}–{hi} сөз нормасында {words} сөз.",
     },
     "accuracy": {
+        "en": "Sentences without this kind of mistake: {clean} of {all}.",
         "ru": "Предложений без ошибок этого вида: {clean} из {all}.",
         "kk": "Осы түрдегі қатесіз сөйлемдер: {all}-тің {clean}-і.",
     },
     "G4": {
+        "en": "Grammar topics with repeated mistakes: {n}.",
         "ru": "Тем грамматики с повторяющимися ошибками: {n}.",
         "kk": "Қайталанған қателері бар грамматика тақырыптары: {n}.",
     },
@@ -53,13 +57,23 @@ def sentence_count(text: str) -> int:
     return sum(1 for part in _SENTENCES.split(text) if word_count(part))
 
 
-def _name(row: dict[str, Any], lang: str) -> str:
+# tilmate's band labels come in Russian and Kazakh only; these are ours, for an English report.
+BAND_LABELS_EN = {"above": "Above {L}", "at": "Level {L}", "almost": "Almost {L}", "below": "Not yet {L}"}
+
+
+def _name(row: dict[str, Any], lang: str) -> str | None:
+    """A criterion's name. tilmate names them in Russian and Kazakh; an English report shows the English
+    name when the data has one, else the Kazakh one: a row with no label says nothing."""
+    if lang == "en":
+        return str(row.get("name_en") or row.get("name_kk") or row.get("name_ru") or row.get("code") or "")
     return str(row.get(f"name_{lang}") or row.get("name_ru") or row.get("code") or "")
 
 
 def _topic_name(topic: GrammarTopic | None, lang: str) -> str | None:
     if topic is None:
         return None
+    if lang == "en":
+        return topic.name_en or None
     return topic.name_kk if lang == "kk" and topic.name_kk else topic.name_ru
 
 
@@ -137,7 +151,8 @@ def _measured(
 
 def _band_label(ref: WritingReference, band: str, level: str, lang: str) -> str:
     row = next((b for b in ref.bands if b.get("band") == band), {})
-    return str(row.get(f"label_{lang}") or row.get("label_ru") or band).replace("{L}", level)
+    fallback = BAND_LABELS_EN.get(band, band) if lang == "en" else row.get("label_ru") or band
+    return str(row.get(f"label_{lang}") or fallback).replace("{L}", level)
 
 
 def build_report(

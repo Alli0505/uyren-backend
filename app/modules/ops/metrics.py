@@ -13,9 +13,6 @@ UNMATCHED_ROUTE = "<unmatched>"
 AUTH_FAILURE_CODES = frozenset(
     {
         "token_invalid",  # not token_expired: expiry is normal refresh traffic
-        "otp_invalid",
-        "otp_expired",
-        "otp_locked",
         "social_token_invalid",
         "unauthorized",
     }

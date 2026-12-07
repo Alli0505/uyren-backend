@@ -39,10 +39,10 @@ def ctx_for(app, job_try=1, grader=None, queue=None):
 
 
 @pytest.fixture
-async def attempt_id(app, client, sender):
+async def attempt_id(app, client):
     async with app.state.sessionmaker() as session:
         await seed_writing(session, app.state.clock())
-    user_id, _ = await learner_at(app, client, sender, "A1")
+    user_id, _ = await learner_at(app, client, "A1")
     attempt = new_attempt(user_id, text="Hi Dias, I am sorry, my bus is late. I can come at six.\nAsel")
     async with app.state.sessionmaker() as session:
         await claim_attempt(session, attempt, app.state.clock(), free_limit=1, plus_limit=10)

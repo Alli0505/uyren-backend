@@ -4,7 +4,7 @@ One short reminder a day, at the hour the learner chose (Almaty time), only on d
 
 ## Devices
 
-- `PUT /v1/devices` with `{"token": "…", "platform": "ios" | "android", "lang": "kk" | "ru"}` → 204. Registers
+- `PUT /v1/devices` with `{"token": "…", "platform": "ios" | "android", "lang": "en" | "kk" | "ru"}` (default `en`) → 204. Registers
   or refreshes the device push token (APNs token on iOS, FCM token on Android). A token is unique: if it was
   registered by another account on the same phone, it moves to this one. At most 5 devices per learner:
   the learner's disabled devices are dropped first, then the least recently seen. The token must fit the
@@ -39,7 +39,9 @@ The message is the first that applies:
 | `daily` | otherwise | Бүгінгі миссия дайын. Дана сізді күтеді | Миссия дня готова. Дана ждёт вас |
 
 Title: «Uyren». Payload data: `{"kind": "warmup" | "streak" | "daily", "route": "/warmup" | "/home/today"}`.
-The language is the device's `lang`. Kazakh and Russian text are drafts for native review.
+The language is the device's `lang` (`en`, `kk` or `ru`). English: «Say it again: {n} fixes are waiting for you»,
+«{n} days in a row! Talk to Dana today too», «Today's mission is ready. Dana is waiting for you». Kazakh and
+Russian text are drafts for native review.
 
 A reminder counts as sent once at least one device accepted it (`reminders_sent`, one row per learner per day);
 if every device failed, nothing is recorded and nothing is retried that day.
