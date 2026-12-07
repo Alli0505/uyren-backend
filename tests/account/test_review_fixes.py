@@ -44,16 +44,12 @@ def sweep_ctx(app, clock, queue):
     return {"sessionmaker": app.state.sessionmaker, "clock": clock, "queue": queue}
 
 
-async def deleted_learner(app, client, sender, phone="+77011234567", with_run=True):
-    tokens = await sign_in(client, sender, phone)
+async def deleted_learner(app, client, account="learner-7011234567", with_run=True):
+    tokens = await sign_in(client, account)
     user_id = uuid.UUID(tokens["user"]["id"])
     run_id = await finished_run(app, user_id, GOOD) if with_run else None
-    requested = await client.post("/v1/me/delete/request", headers=bearer(tokens))
-    assert requested.status_code == 200
-    confirmed = await client.post(
-        "/v1/me/delete/confirm", headers=bearer(tokens), json={"code": sender.last_code(phone)}
-    )
-    assert confirmed.status_code == 200
+    deleted = await client.post("/v1/me/delete", headers=bearer(tokens))
+    assert deleted.status_code == 200
     return user_id, run_id
 
 
@@ -65,8 +61,8 @@ async def count(app, model, *where):
 # 1. The Apple/Google link is personal data too.
 
 
-async def test_purge_removes_the_apple_or_google_link(app, client, sender):
-    user_id, _ = await deleted_learner(app, client, sender, with_run=False)
+async def test_purge_removes_the_apple_or_google_link(app, client):
+    user_id, _ = await deleted_learner(app, client, with_run=False)
     async with app.state.sessionmaker() as session:
         session.add(AuthIdentity(user_id=user_id, provider="apple", subject="000123.abc"))
         await session.commit()
@@ -80,8 +76,8 @@ async def test_purge_removes_the_apple_or_google_link(app, client, sender):
 # 2. Late writes: an open mission socket or a queued grading job must not write after deletion.
 
 
-async def test_a_deleted_learner_cannot_start_a_run(app, client, sender):
-    user_id, _ = await deleted_learner(app, client, sender, with_run=False)
+async def test_a_deleted_learner_cannot_start_a_run(app, client):
+    user_id, _ = await deleted_learner(app, client, with_run=False)
     recorder = DbRecorder(app.state.sessionmaker, app.state.clock, app.state.audio_store)
 
     with pytest.raises(AccountClosed):
@@ -90,8 +86,8 @@ async def test_a_deleted_learner_cannot_start_a_run(app, client, sender):
     assert await count(app, MissionRun, MissionRun.user_id == user_id) == 0
 
 
-async def test_a_deleted_learners_turn_is_not_saved_nor_its_audio(app, client, sender):
-    user_id, run_id = await deleted_learner(app, client, sender)
+async def test_a_deleted_learners_turn_is_not_saved_nor_its_audio(app, client):
+    user_id, run_id = await deleted_learner(app, client)
     recorder = DbRecorder(app.state.sessionmaker, app.state.clock, app.state.audio_store)
     audio = Path(app.state.settings.audio_dir) / "runs" / str(run_id) / "turn-09.wav"
 
@@ -102,8 +98,8 @@ async def test_a_deleted_learners_turn_is_not_saved_nor_its_audio(app, client, s
     assert not audio.exists()
 
 
-async def test_grading_skips_a_deleted_learners_run(app, client, sender):
-    user_id, run_id = await deleted_learner(app, client, sender)
+async def test_grading_skips_a_deleted_learners_run(app, client):
+    user_id, run_id = await deleted_learner(app, client)
     async with app.state.sessionmaker() as session:
         await queue_assessment(session, run_id, now=app.state.clock())
         with pytest.raises(AccountClosed):
@@ -122,8 +118,8 @@ async def test_grading_skips_a_deleted_learners_run(app, client, sender):
     assert await count(app, Assessment, Assessment.run_id == run_id, Assessment.report.is_not(None)) == 0
 
 
-async def test_sweeper_requeues_a_purge_for_a_purged_learner_who_still_owns_runs(app, client, sender, clock):
-    user_id, _ = await deleted_learner(app, client, sender, with_run=False)
+async def test_sweeper_requeues_a_purge_for_a_purged_learner_who_still_owns_runs(app, client, clock):
+    user_id, _ = await deleted_learner(app, client, with_run=False)
     async with app.state.sessionmaker() as session:
         await purge_user(session, user_id, app.state.audio_store, now=clock())
     async with app.state.sessionmaker() as session:  # a late write that slipped in after the purge
@@ -137,8 +133,8 @@ async def test_sweeper_requeues_a_purge_for_a_purged_learner_who_still_owns_runs
     assert queue.purges == [user_id] and summary["purges"] == 1
 
 
-async def test_sweeper_neither_adopts_nor_regrades_a_deleted_learners_runs(app, client, sender, clock):
-    _, run_id = await deleted_learner(app, client, sender)  # finished, never assessed
+async def test_sweeper_neither_adopts_nor_regrades_a_deleted_learners_runs(app, client, clock):
+    _, run_id = await deleted_learner(app, client)  # finished, never assessed
     clock.advance(seconds=STUCK_QUEUED_AFTER.total_seconds() + 1)
     queue = RecordingQueue()
 
@@ -151,9 +147,9 @@ async def test_sweeper_neither_adopts_nor_regrades_a_deleted_learners_runs(app, 
 # 5. The sweeper's purge re-queue: one job per user per 10 minutes, and one failure does not stop the rest.
 
 
-async def test_purge_requeues_reuse_one_job_id_for_ten_minutes(app, client, sender, clock):
+async def test_purge_requeues_reuse_one_job_id_for_ten_minutes(app, client, clock):
     clock.now = clock.now.replace(minute=0, second=0)
-    await deleted_learner(app, client, sender, with_run=False)
+    await deleted_learner(app, client, with_run=False)
     clock.advance(seconds=STUCK_QUEUED_AFTER.total_seconds() + 1)
     queue = RecordingQueue()
 
@@ -164,9 +160,9 @@ async def test_purge_requeues_reuse_one_job_id_for_ten_minutes(app, client, send
     assert len(queue.tags) == 2 and queue.tags[0] == queue.tags[1]
 
 
-async def test_one_failed_purge_enqueue_does_not_stop_the_others(app, client, sender, clock, redis):
-    first, _ = await deleted_learner(app, client, sender, phone="+77011234567", with_run=False)
-    second, _ = await deleted_learner(app, client, sender, phone="+77011234568", with_run=False)
+async def test_one_failed_purge_enqueue_does_not_stop_the_others(app, client, clock, redis):
+    first, _ = await deleted_learner(app, client, account="learner-7011234567", with_run=False)
+    second, _ = await deleted_learner(app, client, account="learner-7011234568", with_run=False)
     clock.advance(seconds=STUCK_QUEUED_AFTER.total_seconds() + 1)
     queue = RecordingQueue(fail_for={first})
 
@@ -178,12 +174,12 @@ async def test_one_failed_purge_enqueue_does_not_stop_the_others(app, client, se
 # 14. Sweeper and purge edge cases.
 
 
-async def test_sweeper_skips_recent_and_already_purged_deletions(app, client, sender, clock):
-    purged, _ = await deleted_learner(app, client, sender, phone="+77011234567", with_run=False)
+async def test_sweeper_skips_recent_and_already_purged_deletions(app, client, clock):
+    purged, _ = await deleted_learner(app, client, account="learner-7011234567", with_run=False)
     async with app.state.sessionmaker() as session:
         await purge_user(session, purged, app.state.audio_store, now=clock())
     clock.advance(seconds=STUCK_QUEUED_AFTER.total_seconds() + 1)
-    await deleted_learner(app, client, sender, phone="+77011234568", with_run=False)  # deleted just now
+    await deleted_learner(app, client, account="learner-7011234568", with_run=False)  # deleted just now
     queue = RecordingQueue()
 
     summary = await sweep_stuck(sweep_ctx(app, clock, queue))
@@ -198,8 +194,8 @@ async def test_purging_an_unknown_user_does_nothing(app):
         assert await session.scalar(select(func.count()).select_from(User)) == 0
 
 
-async def test_purge_twice_keeps_the_first_purge_time(app, client, sender, clock):
-    user_id, _ = await deleted_learner(app, client, sender)
+async def test_purge_twice_keeps_the_first_purge_time(app, client, clock):
+    user_id, _ = await deleted_learner(app, client)
     async with app.state.sessionmaker() as session:
         await purge_user(session, user_id, app.state.audio_store, now=clock())
     first = clock()
@@ -210,57 +206,3 @@ async def test_purge_twice_keeps_the_first_purge_time(app, client, sender, clock
         user = await session.get(User, user_id)
 
     assert user.purged_at == first and await count(app, MissionRun, MissionRun.user_id == user_id) == 0
-
-
-async def test_delete_confirm_without_a_request_is_expired(app, client, sender):
-    tokens = await sign_in(client, sender)
-
-    response = await client.post("/v1/me/delete/confirm", headers=bearer(tokens), json={"code": "123456"})
-
-    assert response.status_code == 400 and response.json()["error"]["code"] == "otp_expired"
-
-
-async def test_delete_code_locks_after_too_many_wrong_codes(app, client, sender):
-    tokens = await sign_in(client, sender)
-    await client.post("/v1/me/delete/request", headers=bearer(tokens))
-    right = sender.last_code("+77011234567")
-    wrong = "000000" if right != "000000" else "111111"
-
-    codes = []
-    for _ in range(app.state.settings.otp_max_attempts):
-        response = await client.post("/v1/me/delete/confirm", headers=bearer(tokens), json={"code": wrong})
-        codes.append(response.json()["error"]["code"])
-    after = await client.post("/v1/me/delete/confirm", headers=bearer(tokens), json={"code": right})
-
-    assert codes[-1] == "otp_locked" and after.json()["error"]["code"] == "otp_expired"
-    assert (await client.get("/v1/me", headers=bearer(tokens))).status_code == 200
-
-
-async def test_asking_for_a_second_delete_code_at_once_is_cooled_down(app, client, sender):
-    tokens = await sign_in(client, sender)
-    await client.post("/v1/me/delete/request", headers=bearer(tokens))
-
-    again = await client.post("/v1/me/delete/request", headers=bearer(tokens))
-
-    assert again.status_code == 429 and again.json()["error"]["code"] == "otp_cooldown"
-    assert again.json()["error"]["retry_after_s"] >= 1
-
-
-@pytest.mark.parametrize(
-    "body",
-    [
-        {},
-        {"code": "123456", "provider": "apple", "id_token": "x" * 40},
-        {"provider": "apple"},
-        {"id_token": "x" * 40},
-        {"code": "12345"},
-        {"provider": "facebook", "id_token": "x" * 40},
-    ],
-    ids=["empty", "both", "provider without token", "token without provider", "short code", "bad provider"],
-)
-async def test_confirm_body_must_be_one_way_or_the_other(app, client, sender, body):
-    tokens = await sign_in(client, sender)
-
-    response = await client.post("/v1/me/delete/confirm", headers=bearer(tokens), json=body)
-
-    assert response.status_code == 422 and response.json()["error"]["code"] == "validation_error"

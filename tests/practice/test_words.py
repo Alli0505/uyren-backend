@@ -36,7 +36,7 @@ async def _words(app, user_id):
         return (await session.scalars(select(LearnerWord).where(LearnerWord.user_id == user_id))).all()
 
 
-async def test_report_words_join_the_list_once_preferring_the_task_theme(app, client, sender):
+async def test_report_words_join_the_list_once_preferring_the_task_theme(app, client):
     await seed_words(
         app,
         [
@@ -45,7 +45,7 @@ async def test_report_words_join_the_list_once_preferring_the_task_theme(app, cl
             word_row("w-tea", "tea"),
         ],
     )
-    user_id, _ = await learner_at(app, client, sender, "A2")
+    user_id, _ = await learner_at(app, client, "A2")
 
     await _collect(app, user_id, _report(practise=["Menu", "tea"], pronounced=["menu"]))
     await _collect(app, user_id, _report(practise=["menu"]))
@@ -56,20 +56,20 @@ async def test_report_words_join_the_list_once_preferring_the_task_theme(app, cl
     assert all(w.next_review_at == app.state.clock() + timedelta(days=1) for w in words)
 
 
-async def test_unmatched_and_non_quizzable_words_are_skipped(app, client, sender):
+async def test_unmatched_and_non_quizzable_words_are_skipped(app, client):
     await seed_words(app, [word_row("w-is", "is", quizzable=False)])
-    user_id, _ = await learner_at(app, client, sender, "A2")
+    user_id, _ = await learner_at(app, client, "A2")
 
     await _collect(app, user_id, _report(practise=["is", "flibbertigibbet"]))
 
     assert await _words(app, user_id) == []
 
 
-async def test_transcript_marks_used_including_simple_forms(app, client, sender):
+async def test_transcript_marks_used_including_simple_forms(app, client):
     await seed_words(
         app, [word_row("w-veg", "vegetarian"), word_row("w-order", "order"), word_row("w-ice", "ice cream")]
     )
-    user_id, _ = await learner_at(app, client, sender, "A2")
+    user_id, _ = await learner_at(app, client, "A2")
     await _collect(app, user_id, _report(practise=["vegetarian", "order", "ice cream"]))
 
     async with app.state.sessionmaker() as session:
@@ -82,7 +82,7 @@ async def test_transcript_marks_used_including_simple_forms(app, client, sender)
     assert used["w-veg"] is not None and used["w-order"] is not None and used["w-ice"] is not None
 
 
-async def test_card_has_meaning_and_four_choices_with_the_answer(app, client, sender):
+async def test_card_has_meaning_and_four_choices_with_the_answer(app, client):
     row = word_row("w-tea", "tea")
     card = word_card(LearnerWord(word_id="w-tea"), row)
 
@@ -90,9 +90,9 @@ async def test_card_has_meaning_and_four_choices_with_the_answer(app, client, se
     assert sorted(card["choices"]) == sorted(["tea", "churn", "lock", "shove"])
 
 
-async def test_review_moves_steps_and_last_right_marks_known(app, client, sender, clock):
+async def test_review_moves_steps_and_last_right_marks_known(app, client, clock):
     await seed_words(app, [word_row("w-tea", "tea")])
-    user_id, _ = await learner_at(app, client, sender, "A2")
+    user_id, _ = await learner_at(app, client, "A2")
     await _collect(app, user_id, _report(practise=["tea"]))
     (word,) = await _words(app, user_id)
 
@@ -109,9 +109,9 @@ async def test_review_moves_steps_and_last_right_marks_known(app, client, sender
         assert await due_words(session, user_id, clock() + timedelta(days=99)) == []
 
 
-async def test_not_due_word_is_409(app, client, sender):
+async def test_not_due_word_is_409(app, client):
     await seed_words(app, [word_row("w-tea", "tea")])
-    user_id, headers = await learner_at(app, client, sender, "A2")
+    user_id, headers = await learner_at(app, client, "A2")
     await _collect(app, user_id, _report(practise=["tea"]))
     (word,) = await _words(app, user_id)
 
@@ -120,9 +120,9 @@ async def test_not_due_word_is_409(app, client, sender):
     assert response.status_code == 409 and response.json()["error"]["code"] == "not_due"
 
 
-async def test_again_brings_the_word_back_tomorrow(app, client, sender, clock):
+async def test_again_brings_the_word_back_tomorrow(app, client, clock):
     await seed_words(app, [word_row("w-tea", "tea")])
-    user_id, _ = await learner_at(app, client, sender, "A2")
+    user_id, _ = await learner_at(app, client, "A2")
     await _collect(app, user_id, _report(practise=["tea"]))
     (word,) = await _words(app, user_id)
     clock.advance(days=2)  # (past the access token's life: the service is called directly)
@@ -135,14 +135,14 @@ async def test_again_brings_the_word_back_tomorrow(app, client, sender, clock):
     assert word.step == 0 and word.next_review_at == clock() + timedelta(days=1)
 
 
-async def test_graded_answer_fills_the_list(app, client, sender):
+async def test_graded_answer_fills_the_list(app, client):
     from dataclasses import replace
 
     from app.modules.assessment.pipeline import assess_run, queue_assessment
     from app.modules.assessment.stub import StubGrader
 
     await seed_words(app, [word_row("w-tea", "tea")])
-    user_id, _ = await learner_at(app, client, sender, "A2")
+    user_id, _ = await learner_at(app, client, "A2")
 
     class WordGrader:
         async def grade(self, data):
@@ -156,14 +156,14 @@ async def test_graded_answer_fills_the_list(app, client, sender):
     assert [w.word_id for w in await _words(app, user_id)] == ["w-tea"]
 
 
-async def test_a_word_added_by_a_report_is_not_used_by_that_same_answer(app, client, sender):
+async def test_a_word_added_by_a_report_is_not_used_by_that_same_answer(app, client):
     from dataclasses import replace
 
     from app.modules.assessment.pipeline import assess_run, queue_assessment
     from app.modules.assessment.stub import StubGrader
 
     await seed_words(app, [word_row("w-tea", "tea"), word_row("w-bill", "bill")])
-    user_id, _ = await learner_at(app, client, sender, "A2")
+    user_id, _ = await learner_at(app, client, "A2")
 
     class FlaggingGrader:  # flags words the learner said in this very answer
         async def grade(self, data):
@@ -187,7 +187,7 @@ async def test_a_word_added_by_a_report_is_not_used_by_that_same_answer(app, cli
     assert word.used_at is not None  # the next answer that says it does
 
 
-async def test_practice_trouble_never_fails_the_report(app, client, sender, monkeypatch):
+async def test_practice_trouble_never_fails_the_report(app, client, monkeypatch):
     from app.modules.assessment import pipeline
     from app.modules.assessment.models import Assessment
     from app.modules.assessment.stub import StubGrader
@@ -196,7 +196,7 @@ async def test_practice_trouble_never_fails_the_report(app, client, sender, monk
         raise RuntimeError("word list down")
 
     monkeypatch.setattr(pipeline, "collect_from_report", broken)
-    user_id, _ = await learner_at(app, client, sender, "A2")
+    user_id, _ = await learner_at(app, client, "A2")
     run_id = await finished_run(app, user_id, GOOD)
     async with app.state.sessionmaker() as session:
         await pipeline.queue_assessment(session, run_id, now=app.state.clock())

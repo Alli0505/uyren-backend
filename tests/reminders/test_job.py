@@ -13,7 +13,7 @@ from app.modules.reminders.models import PushDevice, ReminderSent
 from app.modules.reminders.push import PushResult
 from app.worker import WorkerSettings
 from tests.billing.helpers import run_at, seed_tasks
-from tests.reminders.helpers import PHONES, RecordingSender, ios_token, job_ctx, learner_with_device
+from tests.reminders.helpers import ACCOUNTS, RecordingSender, ios_token, job_ctx, learner_with_device
 from tests.review.helpers import fresh_headers
 
 NOTHING = {"due": 0, "sent": 0, "failed": 0, "skipped": 0, "errors": 0, "disabled": 0}
@@ -33,8 +33,8 @@ async def device(app, token):
         return await session.scalar(select(PushDevice).where(PushDevice.token == token))
 
 
-async def test_the_reminder_goes_to_every_device_in_its_language(app, client, sender):
-    user_id, _ = await learner_with_device(app, client, sender, token=ios_token(), platform="ios", lang="kk")
+async def test_the_reminder_goes_to_every_device_in_its_language(app, client):
+    user_id, _ = await learner_with_device(app, client, token=ios_token(), platform="ios", lang="kk")
     body = {"token": "ru-tablet", "platform": "android", "lang": "ru"}
     await client.put("/v1/devices", json=body, headers=fresh_headers(app, user_id))
     ios, android = RecordingSender(), RecordingSender()
@@ -52,8 +52,8 @@ async def test_the_reminder_goes_to_every_device_in_its_language(app, client, se
     assert row.sent_at == app.state.clock()
 
 
-async def test_a_second_run_in_the_same_hour_sends_nothing(app, client, sender):
-    await learner_with_device(app, client, sender)
+async def test_a_second_run_in_the_same_hour_sends_nothing(app, client):
+    await learner_with_device(app, client)
     push = RecordingSender()
 
     await send_reminders(job_ctx(app, push))
@@ -62,9 +62,9 @@ async def test_a_second_run_in_the_same_hour_sends_nothing(app, client, sender):
     assert len(push.sent) == 1 and second == NOTHING
 
 
-async def test_overlapping_runs_send_each_reminder_once(app, client, sender):
-    for i, phone in enumerate(PHONES):
-        await learner_with_device(app, client, sender, phone, token=f"t{i}")
+async def test_overlapping_runs_send_each_reminder_once(app, client):
+    for i, account in enumerate(ACCOUNTS):
+        await learner_with_device(app, client, account, token=f"t{i}")
     push = RecordingSender(delay=0.01)
 
     first, second = await asyncio.gather(
@@ -75,8 +75,8 @@ async def test_overlapping_runs_send_each_reminder_once(app, client, sender):
     assert first["sent"] + second["sent"] == 3 and len(await sent_rows(app)) == 3
 
 
-async def test_an_error_after_sending_does_not_send_again_on_the_next_run(app, client, sender, monkeypatch):
-    await learner_with_device(app, client, sender)
+async def test_an_error_after_sending_does_not_send_again_on_the_next_run(app, client, monkeypatch):
+    await learner_with_device(app, client)
     push = RecordingSender()
 
     async def broken(*_args, **_kwargs):
@@ -91,8 +91,8 @@ async def test_an_error_after_sending_does_not_send_again_on_the_next_run(app, c
     assert len(push.sent) == 1 and len(await sent_rows(app)) == 1
 
 
-async def test_an_invalid_token_is_disabled_and_the_others_still_count(app, client, sender):
-    user_id, _ = await learner_with_device(app, client, sender, token="dead")
+async def test_an_invalid_token_is_disabled_and_the_others_still_count(app, client):
+    user_id, _ = await learner_with_device(app, client, token="dead")
     body = {"token": "alive", "platform": "android", "lang": "kk"}
     await client.put("/v1/devices", json=body, headers=fresh_headers(app, user_id))
     push = RecordingSender(results={"dead": PushResult.INVALID})
@@ -105,8 +105,8 @@ async def test_an_invalid_token_is_disabled_and_the_others_still_count(app, clie
     assert len(await sent_rows(app)) == 1
 
 
-async def test_nothing_is_recorded_when_every_device_failed(app, client, sender):
-    await learner_with_device(app, client, sender, token="dead")
+async def test_nothing_is_recorded_when_every_device_failed(app, client):
+    await learner_with_device(app, client, token="dead")
     push = RecordingSender(results={"dead": PushResult.INVALID})
 
     result = await send_reminders(job_ctx(app, push))
@@ -115,9 +115,9 @@ async def test_nothing_is_recorded_when_every_device_failed(app, client, sender)
     assert await sent_rows(app) == []
 
 
-async def test_a_sender_error_counts_as_a_failure_and_others_are_still_sent(app, client, sender):
-    await learner_with_device(app, client, sender, PHONES[0], token="boom")
-    await learner_with_device(app, client, sender, PHONES[1], token="fine")
+async def test_a_sender_error_counts_as_a_failure_and_others_are_still_sent(app, client):
+    await learner_with_device(app, client, ACCOUNTS[0], token="boom")
+    await learner_with_device(app, client, ACCOUNTS[1], token="fine")
     push = RecordingSender(explode={"boom"})
 
     result = await send_reminders(job_ctx(app, push))
@@ -127,8 +127,8 @@ async def test_a_sender_error_counts_as_a_failure_and_others_are_still_sent(app,
     assert len(await sent_rows(app)) == 1
 
 
-async def test_a_temporary_failure_does_not_disable_the_device(app, client, sender):
-    await learner_with_device(app, client, sender, token="busy")
+async def test_a_temporary_failure_does_not_disable_the_device(app, client):
+    await learner_with_device(app, client, token="busy")
     push = RecordingSender(results={"busy": PushResult.FAILED})
 
     result = await send_reminders(job_ctx(app, push))
@@ -149,8 +149,8 @@ def after_picking(monkeypatch, action) -> None:
     monkeypatch.setattr(job, "due_reminders", picked_then)
 
 
-async def test_a_learner_deleted_after_being_picked_gets_nothing(app, client, sender, monkeypatch):
-    user_id, _ = await learner_with_device(app, client, sender)
+async def test_a_learner_deleted_after_being_picked_gets_nothing(app, client, monkeypatch):
+    user_id, _ = await learner_with_device(app, client)
 
     async def delete() -> None:
         async with app.state.sessionmaker() as session:
@@ -165,10 +165,8 @@ async def test_a_learner_deleted_after_being_picked_gets_nothing(app, client, se
     assert result == stats(due=1, skipped=1) and push.sent == [] and await sent_rows(app) == []
 
 
-async def test_a_learner_who_starts_speaking_after_being_picked_gets_nothing(
-    app, client, sender, monkeypatch
-):
-    user_id, _ = await learner_with_device(app, client, sender)
+async def test_a_learner_who_starts_speaking_after_being_picked_gets_nothing(app, client, monkeypatch):
+    user_id, _ = await learner_with_device(app, client)
     await seed_tasks(app)
 
     async def speak() -> None:
@@ -219,10 +217,10 @@ async def test_the_job_runs_at_the_top_of_every_hour_and_may_take_most_of_it():
     assert WorkerSettings.job_timeout < reminders.timeout_s < 60 * 60
 
 
-async def test_each_run_publishes_its_counts_for_the_metrics_endpoint(app, client, sender):
+async def test_each_run_publishes_its_counts_for_the_metrics_endpoint(app, client):
     from app.modules.ops.job_stats import read_reminder_run
 
-    await learner_with_device(app, client, sender)
+    await learner_with_device(app, client)
     ctx = {**job_ctx(app, RecordingSender()), "redis": app.state.redis}
 
     await send_reminders(ctx)
@@ -233,12 +231,12 @@ async def test_each_run_publishes_its_counts_for_the_metrics_endpoint(app, clien
     assert published.counts == stats(due=1, sent=1)
 
 
-async def test_a_failure_to_publish_the_counts_does_not_fail_the_run(app, client, sender):
+async def test_a_failure_to_publish_the_counts_does_not_fail_the_run(app, client):
     class BrokenRedis:
         async def hset(self, *_args, **_kwargs):
             raise ConnectionError("redis down")
 
-    await learner_with_device(app, client, sender)
+    await learner_with_device(app, client)
     ctx = {**job_ctx(app, RecordingSender()), "redis": BrokenRedis()}
 
     assert await send_reminders(ctx) == stats(due=1, sent=1)

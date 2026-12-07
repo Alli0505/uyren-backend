@@ -70,14 +70,6 @@ groups:
           summary: "Mission sockets are failing with internal_error"
           description: "{{ $value }} missions ended with internal_error in 10 minutes; see the API log."
 
-      - alert: UyrenSignInCodesFailing
-        expr: sum(increase(uyren_http_requests_total{route="/v1/auth/otp/request",status="503"}[10m])) > 0
-        labels:
-          severity: critical
-        annotations:
-          summary: "Sign-in codes are not being sent (SMS budget breaker or SMS gateway)"
-          description: "{{ $value }} code requests failed with 503 in 10 minutes: sms_unavailable (the hourly SMS budget is spent: likely SMS pumping) or otp_send_failed (gateway down). New learners cannot sign in."
-
       - alert: UyrenAuthFailureSpike
         expr: sum(increase(uyren_auth_failures_total[10m])) > 100
         labels:

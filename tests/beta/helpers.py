@@ -3,6 +3,7 @@
 from datetime import timedelta
 
 from app.modules.beta.invites import create_invite
+from tests.sign_in import sign_in
 
 
 def beta_on(app, **more) -> None:
@@ -18,14 +19,6 @@ async def expired_invite(app):
     return await invite(app, now=app.state.clock() - timedelta(days=31))
 
 
-async def request_code(client, sender, phone) -> str:
-    response = await client.post("/v1/auth/otp/request", json={"phone": phone})
-    assert response.status_code == 202, response.text
-    return sender.last_code(phone)
-
-
-async def verify(client, phone, code, invite_code=None):
-    body = {"phone": phone, "code": code}
-    if invite_code is not None:
-        body["invite_code"] = invite_code
-    return await client.post("/v1/auth/otp/verify", json=body)
+async def sign_up(client, account, invite_code=None):
+    """One sign-in attempt for `account` (a new learner in most tests); the raw response."""
+    return await sign_in(client, account, invite_code)

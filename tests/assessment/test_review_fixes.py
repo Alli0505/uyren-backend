@@ -24,8 +24,8 @@ async def assessment(app, run_id):
         return await session.scalar(select(Assessment).where(Assessment.run_id == run_id))
 
 
-async def test_a_done_run_is_not_graded_again_and_mistakes_are_not_duplicated(app, client, sender):
-    user_id, _ = await signed_in(client, sender)
+async def test_a_done_run_is_not_graded_again_and_mistakes_are_not_duplicated(app, client):
+    user_id, _ = await signed_in(client)
     run_id = await finished_run(app, user_id, GOOD)
     async with app.state.sessionmaker() as session:
         await queue_assessment(session, run_id, now=app.state.clock())
@@ -41,8 +41,8 @@ async def test_a_done_run_is_not_graded_again_and_mistakes_are_not_duplicated(ap
     assert (await assessment(app, run_id)).attempts == 1
 
 
-async def test_a_late_partial_never_overwrites_a_done_report(app, client, sender):
-    user_id, _ = await signed_in(client, sender)
+async def test_a_late_partial_never_overwrites_a_done_report(app, client):
+    user_id, _ = await signed_in(client)
     run_id = await finished_run(app, user_id, GOOD)
     async with app.state.sessionmaker() as session:
         await queue_assessment(session, run_id, now=app.state.clock())
@@ -53,8 +53,8 @@ async def test_a_late_partial_never_overwrites_a_done_report(app, client, sender
     assert (await assessment(app, run_id)).status == "done"
 
 
-async def test_sweeper_requeues_stuck_rows_and_gives_up_after_the_last_try(app, client, sender, clock):
-    user_id, _ = await signed_in(client, sender)
+async def test_sweeper_requeues_stuck_rows_and_gives_up_after_the_last_try(app, client, clock):
+    user_id, _ = await signed_in(client)
     queued_run = await finished_run(app, user_id, GOOD)
     running_run = await finished_run(app, user_id, GOOD)
     exhausted_run = await finished_run(app, user_id, GOOD)
@@ -85,12 +85,12 @@ async def test_sweeper_requeues_stuck_rows_and_gives_up_after_the_last_try(app, 
     assert summary == {"requeued": 2, "gave_up": 1, "purges": 0, "closed_placement": 0}
 
 
-async def test_enqueue_failure_after_finish_is_logged_and_left_for_the_sweeper(app, client, sender, caplog):
+async def test_enqueue_failure_after_finish_is_logged_and_left_for_the_sweeper(app, client, caplog):
     class DownQueue:
         async def enqueue(self, run_id, retry_tag=None):
             raise ConnectionError("redis down")
 
-    user_id, _ = await signed_in(client, sender)
+    user_id, _ = await signed_in(client)
     run_id = await finished_run(app, user_id, GOOD)
     app.state.grading_queue = DownQueue()
 
@@ -104,12 +104,12 @@ def test_nothing_scored_gives_no_total():
     assert total_for([Area(id="pronunciation", score=None, not_scored=True)]) is None
 
 
-async def test_pronunciation_score_is_clamped_and_keeps_its_max(app, client, sender):
+async def test_pronunciation_score_is_clamped_and_keeps_its_max(app, client):
     class Scorer:
         async def score(self, audio, level):
             return PronunciationResult(score=9.0)
 
-    user_id, _ = await signed_in(client, sender)
+    user_id, _ = await signed_in(client)
     run_id = await finished_run(app, user_id, GOOD)
     async with app.state.sessionmaker() as session:
         await queue_assessment(session, run_id, now=app.state.clock())
@@ -121,10 +121,10 @@ async def test_pronunciation_score_is_clamped_and_keeps_its_max(app, client, sen
     assert pron.score == 1.5 and pron.max == 1.5 and not pron.not_scored
 
 
-async def test_report_of_an_unfinished_run_says_so(app, client, sender):
+async def test_report_of_an_unfinished_run_says_so(app, client):
     from app.modules.mission.runs import record_start
 
-    user_id, headers = await signed_in(client, sender)
+    user_id, headers = await signed_in(client)
     await finished_run(app, user_id, GOOD)
     async with app.state.sessionmaker() as session:
         run_id = await record_start(session, user_id, None, "S-A1-PL-01", now=app.state.clock())
@@ -134,8 +134,8 @@ async def test_report_of_an_unfinished_run_says_so(app, client, sender):
     assert data == {"status": "unfinished", "report": None}
 
 
-async def test_sweeper_grades_finished_runs_that_never_got_an_assessment_row(app, client, sender, clock):
-    user_id, _ = await signed_in(client, sender)
+async def test_sweeper_grades_finished_runs_that_never_got_an_assessment_row(app, client, clock):
+    user_id, _ = await signed_in(client)
     orphan = await finished_run(app, user_id, GOOD)  # finished, but queue_assessment never ran
     clock.advance(seconds=STUCK_QUEUED_AFTER.total_seconds() + 1)
     enqueued = []
@@ -150,8 +150,8 @@ async def test_sweeper_grades_finished_runs_that_never_got_an_assessment_row(app
     assert (await assessment(app, orphan)).status == "queued"
 
 
-async def test_a_run_with_no_stored_turns_gets_a_partial_report_not_a_zero(app, client, sender):
-    user_id, _ = await signed_in(client, sender)
+async def test_a_run_with_no_stored_turns_gets_a_partial_report_not_a_zero(app, client):
+    user_id, _ = await signed_in(client)
     run_id = await finished_run(app, user_id, [])
     async with app.state.sessionmaker() as session:
         await queue_assessment(session, run_id, now=app.state.clock())

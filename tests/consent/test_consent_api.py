@@ -1,16 +1,21 @@
-import pytest
+import uuid
 
-PHONE = "+77011234567"
-PARENT = "+77027654321"
+import pytest
+from sqlalchemy import select
+
+from app.modules.consent.models import Consent
+from tests.sign_in import tokens_for
 
 
 @pytest.fixture
-async def auth(client, sender):
-    await client.post("/v1/auth/otp/request", json={"phone": PHONE})
-    tokens = (
-        await client.post("/v1/auth/otp/verify", json={"phone": PHONE, "code": sender.last_code(PHONE)})
-    ).json()["data"]
+async def auth(client):
+    tokens = await tokens_for(client)
     return {"Authorization": f"Bearer {tokens['access_token']}"}
+
+
+async def latest_row(app) -> Consent:
+    async with app.state.sessionmaker() as session:
+        return await session.scalar(select(Consent).order_by(Consent.seq.desc()).limit(1))
 
 
 async def current_version(client, lang="kk"):
@@ -91,7 +96,7 @@ async def test_birth_year_cannot_change_after_it_is_given(client, auth):
     await client.post(
         "/v1/consent/accept",
         headers=auth,
-        json={"version": version, "birth_year": 2010, "guardian_phone": PARENT},
+        json={"version": version, "birth_year": 2010, "guardian_confirmed": True},
     )
     await client.post("/v1/consent/withdraw", headers=auth)
 
@@ -103,26 +108,94 @@ async def test_birth_year_cannot_change_after_it_is_given(client, auth):
     assert response.json()["error"]["code"] == "birth_year_locked"
 
 
-async def test_accept_while_waiting_for_the_parent_is_refused(client, auth):
-    version = await current_version(client)
-    body = {"version": version, "birth_year": 2010, "guardian_phone": PARENT}
-    await client.post("/v1/consent/accept", headers=auth, json=body)
-
-    response = await client.post("/v1/consent/accept", headers=auth, json=body)
-
-    assert response.status_code == 409
-    assert response.json()["error"]["code"] == "guardian_pending"
-
-
-async def test_minor_must_give_a_parent_phone(client, auth):
+@pytest.mark.parametrize("extra", [{}, {"guardian_confirmed": False}, {"guardian_phone": "+77027654321"}])
+async def test_a_minor_needs_a_parent_to_confirm(client, auth, extra):
     version = await current_version(client)
 
     response = await client.post(
-        "/v1/consent/accept", headers=auth, json={"version": version, "birth_year": 2010}
+        "/v1/consent/accept", headers=auth, json={"version": version, "birth_year": 2010, **extra}
     )
 
     assert response.status_code == 422
     assert response.json()["error"]["code"] == "guardian_required"
+    assert await me_consent(client, auth) == {"status": "none", "version": None}
+
+
+async def test_a_minor_with_a_parents_confirmation_is_granted_at_once(app, client, auth, clock):
+    version = await current_version(client)
+
+    response = await client.post(
+        "/v1/consent/accept",
+        headers=auth,
+        json={"version": version, "birth_year": 2010, "guardian_confirmed": True},
+    )
+
+    assert response.status_code == 200 and response.json()["data"] == {"status": "granted"}
+    assert await me_consent(client, auth) == {"status": "granted", "version": version}
+    row = await latest_row(app)
+    assert row.guardian_verified_at == clock() and row.guardian_phone is None
+
+
+async def test_an_adults_consent_records_no_guardian(app, client, auth):
+    version = await current_version(client)
+
+    await client.post(
+        "/v1/consent/accept",
+        headers=auth,
+        json={"version": version, "birth_year": 2000, "guardian_confirmed": True},
+    )
+
+    assert (await latest_row(app)).guardian_verified_at is None
+
+
+async def test_guardian_confirmed_must_be_a_boolean(client, auth):
+    version = await current_version(client)
+
+    response = await client.post(
+        "/v1/consent/accept",
+        headers=auth,
+        json={"version": version, "birth_year": 2010, "guardian_confirmed": "maybe"},
+    )
+
+    assert response.status_code == 422 and response.json()["error"]["code"] == "validation_error"
+
+
+@pytest.mark.parametrize("path", ["/v1/consent/guardian/verify", "/v1/consent/guardian/resend"])
+async def test_the_parent_code_endpoints_are_gone(client, auth, path):
+    response = await client.post(path, headers=auth, json={"code": "123456"})
+
+    assert response.status_code == 404
+
+
+async def test_a_consent_left_waiting_for_a_parent_code_counts_as_none_and_can_be_given_again(
+    app, client, auth, clock
+):
+    """Rows written before the SMS code was removed: the learner simply accepts again."""
+    version = await current_version(client)
+    user_id = uuid.UUID((await client.get("/v1/me", headers=auth)).json()["data"]["id"])
+    async with app.state.sessionmaker() as session:
+        session.add(
+            Consent(
+                user_id=user_id,
+                version=version,
+                status="pending_guardian",
+                birth_year=2010,
+                guardian_phone="+77027654321",
+                accepted_at=clock(),
+            )
+        )
+        await session.commit()
+
+    before = await me_consent(client, auth)
+    accepted = await client.post(
+        "/v1/consent/accept",
+        headers=auth,
+        json={"version": version, "birth_year": 2010, "guardian_confirmed": True},
+    )
+
+    assert before == {"status": "none", "version": None}
+    assert accepted.json()["data"] == {"status": "granted"}
+    assert await me_consent(client, auth) == {"status": "granted", "version": version}
 
 
 async def test_turning_eighteen_this_year_still_needs_a_parent(client, auth):
@@ -133,70 +206,6 @@ async def test_turning_eighteen_this_year_still_needs_a_parent(client, auth):
     )
 
     assert response.json()["error"]["code"] == "guardian_required"
-
-
-async def test_parent_phone_cannot_be_the_learner_phone(client, auth):
-    version = await current_version(client)
-
-    response = await client.post(
-        "/v1/consent/accept",
-        headers=auth,
-        json={"version": version, "birth_year": 2010, "guardian_phone": PHONE},
-    )
-
-    assert response.json()["error"]["code"] == "guardian_same_phone"
-
-
-async def test_minor_flow_waits_for_the_parent_code(client, auth, sender):
-    version = await current_version(client)
-
-    accepted = await client.post(
-        "/v1/consent/accept",
-        headers=auth,
-        json={"version": version, "birth_year": 2010, "guardian_phone": "8 702 765 43 21"},
-    )
-    assert accepted.json()["data"] == {
-        "status": "pending_guardian",
-        "expires_in_s": 300,
-        "resend_after_s": 60,
-    }
-    assert sender.sent[-1][0] == PARENT
-    assert await me_consent(client, auth) == {"status": "pending_guardian", "version": version}
-
-    wrong = await client.post("/v1/consent/guardian/verify", headers=auth, json={"code": "000000"})
-    assert wrong.json()["error"]["code"] == "otp_invalid"
-
-    ok = await client.post(
-        "/v1/consent/guardian/verify", headers=auth, json={"code": sender.last_code(PARENT)}
-    )
-    assert ok.json()["data"] == {"status": "granted"}
-    assert await me_consent(client, auth) == {"status": "granted", "version": version}
-
-
-async def test_guardian_resend_respects_cooldown_then_sends(client, auth, sender, redis):
-    version = await current_version(client)
-    await client.post(
-        "/v1/consent/accept",
-        headers=auth,
-        json={"version": version, "birth_year": 2010, "guardian_phone": PARENT},
-    )
-
-    early = await client.post("/v1/consent/guardian/resend", headers=auth)
-    assert early.json()["error"]["code"] == "otp_cooldown"
-
-    for key in await redis.keys("otp:cooldown:*"):
-        await redis.delete(key)
-    later = await client.post("/v1/consent/guardian/resend", headers=auth)
-    assert later.status_code == 200
-    assert len([s for s in sender.sent if s[0] == PARENT]) == 2
-
-
-async def test_guardian_actions_need_a_pending_consent(client, auth):
-    verify = await client.post("/v1/consent/guardian/verify", headers=auth, json={"code": "123456"})
-    resend = await client.post("/v1/consent/guardian/resend", headers=auth)
-
-    assert verify.json()["error"]["code"] == "guardian_not_pending"
-    assert resend.json()["error"]["code"] == "guardian_not_pending"
 
 
 async def test_withdraw_then_accept_again(client, auth):
@@ -220,28 +229,6 @@ async def test_withdraw_without_consent_is_not_found(client, auth):
     assert response.json()["error"]["code"] == "not_found"
 
 
-async def test_parent_codes_of_two_learners_do_not_collide(client, sender, redis):
-    headers = []
-    for phone in ("+77011111111", "+77012222222"):
-        await client.post("/v1/auth/otp/request", json={"phone": phone})
-        tokens = (
-            await client.post("/v1/auth/otp/verify", json={"phone": phone, "code": sender.last_code(phone)})
-        ).json()["data"]
-        headers.append({"Authorization": f"Bearer {tokens['access_token']}"})
-    version = await current_version(client)
-
-    for h in headers:
-        await client.post(
-            "/v1/consent/accept",
-            headers=h,
-            json={"version": version, "birth_year": 2010, "guardian_phone": PARENT},
-        )
-    first_code = [code for phone, code, _ in sender.sent if phone == PARENT][0]
-
-    ok = await client.post("/v1/consent/guardian/verify", headers=headers[0], json={"code": first_code})
-    assert ok.json()["data"] == {"status": "granted"}
-
-
 async def test_withdraw_keeps_the_granted_row_in_history(client, auth, app):
     from sqlalchemy import select
 
@@ -254,24 +241,6 @@ async def test_withdraw_keeps_the_granted_row_in_history(client, auth, app):
     async with app.state.sessionmaker() as session:
         statuses = (await session.scalars(select(Consent.status).order_by(Consent.seq))).all()
     assert statuses == ["granted", "withdrawn"]
-
-
-async def test_parent_row_is_kept_when_the_sms_cannot_be_sent(client, auth, app):
-    class BrokenSender:
-        async def send(self, phone, code, purpose):
-            raise ConnectionError("down")
-
-    app.state.sender = BrokenSender()
-    version = await current_version(client)
-
-    response = await client.post(
-        "/v1/consent/accept",
-        headers=auth,
-        json={"version": version, "birth_year": 2010, "guardian_phone": PARENT},
-    )
-
-    assert response.json()["error"]["code"] == "otp_send_failed"
-    assert (await me_consent(client, auth))["status"] == "pending_guardian"
 
 
 async def test_accepting_again_when_already_granted_adds_no_row(app, client, auth):

@@ -8,7 +8,7 @@ from app.modules.reminders.push import PushMessage, PushResult
 from tests.assessment.helpers import signed_in
 from tests.review.helpers import fresh_headers
 
-PHONES = ("+77011234567", "+77017654321", "+77015550000")
+ACCOUNTS = ("learner-7011234567", "learner-7017654321", "learner-7015550000")
 
 
 @dataclass
@@ -44,13 +44,12 @@ def ios_token(n: int = 1) -> str:
 async def learner_with_device(
     app,
     client,
-    sender,
-    phone=PHONES[0],
+    account=ACCOUNTS[0],
     token="tok-1",  # noqa: S107 (a fake push token)
     platform="android",
     lang="kk",
 ) -> tuple[uuid.UUID, dict[str, str]]:
-    user_id, _ = await signed_in(client, sender, phone)
+    user_id, _ = await signed_in(client, account)
     headers = fresh_headers(app, user_id)
     body = {"token": token, "platform": platform, "lang": lang}
     response = await client.put("/v1/devices", json=body, headers=headers)

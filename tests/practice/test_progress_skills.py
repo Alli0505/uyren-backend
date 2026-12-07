@@ -28,9 +28,9 @@ async def _skills(client, headers, level):
     ]
 
 
-async def test_grammar_counts_current_level_only_and_earlier_mastered_apart(app, client, sender):
+async def test_grammar_counts_current_level_only_and_earlier_mastered_apart(app, client):
     await _seed(app)
-    user_id, headers = await learner_at(app, client, sender, "A2")
+    user_id, headers = await learner_at(app, client, "A2")
     await _state(app, user_id, [("G-A1-00", "mastered"), ("G-A2-01", "mastered"), ("G-A2-02", "practising")])
 
     grammar = (await _skills(client, headers, "A2"))["grammar"]
@@ -38,9 +38,9 @@ async def test_grammar_counts_current_level_only_and_earlier_mastered_apart(app,
     assert grammar == {"level": "A2", "mastered": 1, "total": 4, "earlier_mastered": 1}
 
 
-async def test_level_change_recounts_for_the_new_level(app, client, sender):
+async def test_level_change_recounts_for_the_new_level(app, client):
     await _seed(app)
-    user_id, headers = await learner_at(app, client, sender, "A2")
+    user_id, headers = await learner_at(app, client, "A2")
     await _state(app, user_id, [("G-A1-00", "mastered"), ("G-A2-01", "mastered")])
 
     grammar = (await _skills(client, headers, "B1"))["grammar"]
@@ -48,8 +48,8 @@ async def test_level_change_recounts_for_the_new_level(app, client, sender):
     assert grammar == {"level": "B1", "mastered": 0, "total": 1, "earlier_mastered": 2}
 
 
-async def test_vocabulary_seen_used_known(app, client, sender):
-    user_id, headers = await learner_at(app, client, sender, "A2")
+async def test_vocabulary_seen_used_known(app, client):
+    user_id, headers = await learner_at(app, client, "A2")
     now = app.state.clock()
     async with app.state.sessionmaker() as session:
         session.add_all(

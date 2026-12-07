@@ -6,15 +6,11 @@ from app.modules.content.sync import sync_speaking
 from app.modules.mission.runs import TurnRecord, record_finish, record_start, record_turn
 from tests.content.fixtures import task
 from tests.content.test_sync import StubClient
+from tests.sign_in import ACCOUNT, tokens_for
 
-PHONE = "+77011234567"
 
-
-async def signed_in(client, sender, phone=PHONE):
-    await client.post("/v1/auth/otp/request", json={"phone": phone})
-    data = (
-        await client.post("/v1/auth/otp/verify", json={"phone": phone, "code": sender.last_code(phone)})
-    ).json()["data"]
+async def signed_in(client, account=ACCOUNT):
+    data = await tokens_for(client, account)
     return uuid.UUID(data["user"]["id"]), {"Authorization": f"Bearer {data['access_token']}"}
 
 

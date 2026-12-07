@@ -28,16 +28,16 @@ async def close_account(app, user_id) -> None:
         await session.commit()
 
 
-async def test_a_new_learner_has_an_empty_profile(client, sender):
-    _, headers = await signed_in(client, sender)
+async def test_a_new_learner_has_an_empty_profile(client):
+    _, headers = await signed_in(client)
 
     response = await client.get("/v1/profile", headers=headers)
 
     assert response.status_code == 200 and response.json()["data"] == EMPTY
 
 
-async def test_saving_the_profile_returns_and_stores_it(client, sender):
-    _, headers = await signed_in(client, sender)
+async def test_saving_the_profile_returns_and_stores_it(client):
+    _, headers = await signed_in(client)
 
     saved = await put(client, headers)
 
@@ -46,8 +46,8 @@ async def test_saving_the_profile_returns_and_stores_it(client, sender):
     assert (await client.get("/v1/profile", headers=headers)).json()["data"] == expected
 
 
-async def test_saving_again_replaces_the_profile_and_keeps_the_onboarding_moment(app, client, sender):
-    user_id, headers = await signed_in(client, sender)
+async def test_saving_again_replaces_the_profile_and_keeps_the_onboarding_moment(app, client):
+    user_id, headers = await signed_in(client)
     await put(client, headers)
     first_moment = app.state.clock()
     app.state.clock.advance(minutes=10)
@@ -69,8 +69,8 @@ async def test_saving_again_replaces_the_profile_and_keeps_the_onboarding_moment
     assert row.onboarded_at == first_moment and row.updated_at == app.state.clock()
 
 
-async def test_the_name_is_trimmed_and_inner_spaces_collapse(client, sender):
-    _, headers = await signed_in(client, sender)
+async def test_the_name_is_trimmed_and_inner_spaces_collapse(client):
+    _, headers = await signed_in(client)
 
     saved = await put(client, headers, display_name="  Әлия    Нұр  ", bio="  hello  ")
 
@@ -82,8 +82,8 @@ async def test_the_name_is_trimmed_and_inner_spaces_collapse(client, sender):
     "name",
     ["", "   ", "x" * 41, "Ali\x00ya", "Ali\tya", "Ali\nya", "Ali\x7fya", "!!!", "🙂🙂", "​", None, 7],
 )
-async def test_bad_names_are_refused(client, sender, name):
-    _, headers = await signed_in(client, sender)
+async def test_bad_names_are_refused(client, name):
+    _, headers = await signed_in(client)
 
     response = await put(client, headers, display_name=name)
 
@@ -94,14 +94,14 @@ async def test_bad_names_are_refused(client, sender, name):
 
 
 @pytest.mark.parametrize("name", ["A", "x" * 40, "Ali 2", "7", "Айгүл-Ай", "O'Neil 🙂"])
-async def test_good_names_are_accepted(client, sender, name):
-    _, headers = await signed_in(client, sender)
+async def test_good_names_are_accepted(client, name):
+    _, headers = await signed_in(client)
 
     assert (await put(client, headers, display_name=name)).json()["data"]["display_name"] == name
 
 
-async def test_a_name_is_measured_after_trimming(client, sender):
-    _, headers = await signed_in(client, sender)
+async def test_a_name_is_measured_after_trimming(client):
+    _, headers = await signed_in(client)
 
     saved = await put(client, headers, display_name="  " + "x" * 40 + "  ")
 
@@ -109,15 +109,15 @@ async def test_a_name_is_measured_after_trimming(client, sender):
 
 
 @pytest.mark.parametrize("avatar", ["a0", "a9", "A1", "a1 ", "", None, 1])
-async def test_only_the_eight_avatars_are_accepted(client, sender, avatar):
-    _, headers = await signed_in(client, sender)
+async def test_only_the_eight_avatars_are_accepted(client, avatar):
+    _, headers = await signed_in(client)
 
     assert (await put(client, headers, avatar=avatar)).status_code == 422
 
 
 @pytest.mark.parametrize("bio", ["x" * 161, "two\nlines", "tab\there", "nul\x00", "sep arated", 5])
-async def test_bad_bios_are_refused(client, sender, bio):
-    _, headers = await signed_in(client, sender)
+async def test_bad_bios_are_refused(client, bio):
+    _, headers = await signed_in(client)
 
     response = await put(client, headers, bio=bio)
 
@@ -125,8 +125,8 @@ async def test_bad_bios_are_refused(client, sender, bio):
     assert response.json()["error"]["message"].startswith("bio")
 
 
-async def test_the_longest_bio_fits(client, sender):
-    _, headers = await signed_in(client, sender)
+async def test_the_longest_bio_fits(client):
+    _, headers = await signed_in(client)
 
     assert (await put(client, headers, bio="ә" * 160)).json()["data"]["bio"] == "ә" * 160
 
@@ -135,8 +135,8 @@ async def test_the_longest_bio_fits(client, sender):
     "goals",
     [[], ["work", "study", "travel", "exam"], ["work", "work"], ["fame"], ["Work"], "work", None, [1]],
 )
-async def test_goals_are_one_to_three_distinct_known_values(client, sender, goals):
-    _, headers = await signed_in(client, sender)
+async def test_goals_are_one_to_three_distinct_known_values(client, goals):
+    _, headers = await signed_in(client)
 
     response = await put(client, headers, goals=goals)
 
@@ -144,23 +144,23 @@ async def test_goals_are_one_to_three_distinct_known_values(client, sender, goal
     assert response.json()["error"]["message"].startswith("goals")
 
 
-async def test_every_known_goal_is_accepted_in_the_order_sent(client, sender):
-    _, headers = await signed_in(client, sender)
+async def test_every_known_goal_is_accepted_in_the_order_sent(client):
+    _, headers = await signed_in(client)
 
     for goals in (["work", "study", "travel"], ["exam", "move", "people"], ["self", "culture"]):
         assert (await put(client, headers, goals=goals)).json()["data"]["goals"] == goals
 
 
 @pytest.mark.parametrize("missing", ["display_name", "avatar", "goals"])
-async def test_name_avatar_and_goals_are_required(client, sender, missing):
-    _, headers = await signed_in(client, sender)
+async def test_name_avatar_and_goals_are_required(client, missing):
+    _, headers = await signed_in(client)
     body = {key: value for key, value in VALID.items() if key != missing}
 
     assert (await client.put("/v1/profile", json=body, headers=headers)).status_code == 422
 
 
-async def test_a_lone_surrogate_is_refused_not_stored(client, sender):
-    _, headers = await signed_in(client, sender)
+async def test_a_lone_surrogate_is_refused_not_stored(client):
+    _, headers = await signed_in(client)
 
     response = await client.put(
         "/v1/profile",
@@ -171,9 +171,9 @@ async def test_a_lone_surrogate_is_refused_not_stored(client, sender):
     assert response.status_code == 422, response.text
 
 
-async def test_profiles_are_private_to_their_learner(client, sender):
-    _, first = await signed_in(client, sender)
-    _, second = await signed_in(client, sender, phone="+77019998877")
+async def test_profiles_are_private_to_their_learner(client):
+    _, first = await signed_in(client)
+    _, second = await signed_in(client, account="learner-7019998877")
 
     await put(client, first)
 
@@ -185,8 +185,8 @@ async def test_the_profile_needs_a_signed_in_learner(client):
     assert (await client.put("/v1/profile", json=VALID)).status_code == 401
 
 
-async def test_me_carries_the_profile(client, sender):
-    user_id, headers = await signed_in(client, sender)
+async def test_me_carries_the_profile(client):
+    user_id, headers = await signed_in(client)
 
     before = (await client.get("/v1/me", headers=headers)).json()["data"]
     await put(client, headers)
@@ -194,12 +194,12 @@ async def test_me_carries_the_profile(client, sender):
 
     assert before["profile"] == EMPTY
     assert after["profile"] == {**VALID, "onboarded": True}
-    assert after["id"] == str(user_id) and after["phone"] and after["consent"]["status"] == "none"
+    assert after["id"] == str(user_id) and after["phone"] is None and after["consent"]["status"] == "none"
     assert set(after) == {"id", "phone", "consent", "profile"}
 
 
-async def test_no_profile_is_written_for_a_deleted_learner(app, client, sender):
-    user_id, _ = await signed_in(client, sender)
+async def test_no_profile_is_written_for_a_deleted_learner(app, client):
+    user_id, _ = await signed_in(client)
     await close_account(app, user_id)
 
     async with app.state.sessionmaker() as session:
@@ -209,8 +209,8 @@ async def test_no_profile_is_written_for_a_deleted_learner(app, client, sender):
         assert await session.get(LearnerProfile, user_id) is None
 
 
-async def test_a_write_racing_account_deletion_is_answered_as_signed_out(app, client, sender, monkeypatch):
-    user_id, headers = await signed_in(client, sender)
+async def test_a_write_racing_account_deletion_is_answered_as_signed_out(app, client, monkeypatch):
+    user_id, headers = await signed_in(client)
 
     async def closed(*_args, **_kwargs):
         raise AccountClosed("the learner's account is deleted")
@@ -222,8 +222,8 @@ async def test_a_write_racing_account_deletion_is_answered_as_signed_out(app, cl
     assert response.status_code == 401 and response.json()["error"]["code"] == "token_invalid"
 
 
-async def test_account_deletion_erases_the_profile(app, client, sender):
-    user_id, headers = await signed_in(client, sender)
+async def test_account_deletion_erases_the_profile(app, client):
+    user_id, headers = await signed_in(client)
     await put(client, headers)
     await close_account(app, user_id)
 
@@ -236,8 +236,8 @@ async def test_account_deletion_erases_the_profile(app, client, sender):
     assert left == 0
 
 
-async def test_two_saves_at_once_leave_one_row(app, client, sender):
-    user_id, headers = await signed_in(client, sender)
+async def test_two_saves_at_once_leave_one_row(app, client):
+    user_id, headers = await signed_in(client)
 
     results = await asyncio.gather(
         put(client, headers, display_name="One"), put(client, headers, display_name="Two")
@@ -258,8 +258,8 @@ INVISIBLE_CONTROLS = [
 
 
 @pytest.mark.parametrize("char", INVISIBLE_CONTROLS)
-async def test_bidi_and_zero_width_controls_are_refused_in_names_and_bios(client, sender, char):
-    _, headers = await signed_in(client, sender)
+async def test_bidi_and_zero_width_controls_are_refused_in_names_and_bios(client, char):
+    _, headers = await signed_in(client)
 
     name = await put(client, headers, display_name=f"Ali{char}ya")
     bio = await put(client, headers, bio=f"I love{char} tea")
@@ -268,8 +268,8 @@ async def test_bidi_and_zero_width_controls_are_refused_in_names_and_bios(client
     assert bio.status_code == 422 and bio.json()["error"]["message"].startswith("bio")
 
 
-async def test_joined_emoji_are_kept(client, sender):
-    _, headers = await signed_in(client, sender)
+async def test_joined_emoji_are_kept(client):
+    _, headers = await signed_in(client)
     family = "\U0001f468\u200d\U0001f469\u200d\U0001f467"
 
     saved = await put(client, headers, display_name=f"Ali {family}", bio=f"We are {family}")
@@ -281,8 +281,8 @@ async def test_joined_emoji_are_kept(client, sender):
 @pytest.mark.parametrize(
     "name", ["\u3164", "\u115f\u1160", "\uffa0", "\u200d", "\u3164\u200d\u3164", "\u3164 !", "\u0301"]
 )
-async def test_a_name_that_shows_nothing_is_refused(client, sender, name):
-    _, headers = await signed_in(client, sender)
+async def test_a_name_that_shows_nothing_is_refused(client, name):
+    _, headers = await signed_in(client)
 
     response = await put(client, headers, display_name=name)
 
@@ -290,8 +290,8 @@ async def test_a_name_that_shows_nothing_is_refused(client, sender, name):
     assert response.json()["error"]["message"].startswith("display_name")
 
 
-async def test_text_is_normalised_before_it_is_measured(client, sender):
-    _, headers = await signed_in(client, sender)
+async def test_text_is_normalised_before_it_is_measured(client):
+    _, headers = await signed_in(client)
 
     saved = await put(client, headers, display_name="e\u0301" * 40, bio="e\u0301" * 160)
 
@@ -300,8 +300,8 @@ async def test_text_is_normalised_before_it_is_measured(client, sender):
     assert saved.json()["data"]["bio"] == "\u00e9" * 160
 
 
-async def test_at_most_two_combining_marks_may_follow_each_other(client, sender):
-    _, headers = await signed_in(client, sender)
+async def test_at_most_two_combining_marks_may_follow_each_other(client):
+    _, headers = await signed_in(client)
     mark = "\u0336"  # a strike-through overlay: never composes with its base
 
     two = await put(client, headers, display_name=f"A{mark * 2}li", bio=f"te{mark * 2}a")
@@ -315,16 +315,16 @@ async def test_at_most_two_combining_marks_may_follow_each_other(client, sender)
     assert enclosed.status_code == 422
 
 
-async def test_whitespace_runs_in_a_bio_become_single_spaces(client, sender):
-    _, headers = await signed_in(client, sender)
+async def test_whitespace_runs_in_a_bio_become_single_spaces(client):
+    _, headers = await signed_in(client)
 
     saved = await put(client, headers, bio=" I  love \u00a0\u2003 tea\u3000 ")
 
     assert saved.json()["data"]["bio"] == "I love tea"
 
 
-async def test_a_bio_is_measured_after_its_spaces_collapse(client, sender):
-    _, headers = await signed_in(client, sender)
+async def test_a_bio_is_measured_after_its_spaces_collapse(client):
+    _, headers = await signed_in(client)
 
     fits = await put(client, headers, bio="x" * 80 + " \u00a0  " + "x" * 79 + "   ")
     too_long = await put(client, headers, bio="x" * 80 + "  " + "x" * 80)

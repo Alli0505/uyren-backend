@@ -1,5 +1,5 @@
 """A Redis outage must not take the API down: capacity limits fail open (logged at most once a minute),
-sign-in codes fail closed (docs/hardening-v1.md)."""
+sign-in fails closed (docs/hardening-v1.md)."""
 
 import logging
 import uuid
@@ -12,7 +12,8 @@ from starlette.testclient import TestClient
 from app.core import ratelimit
 from app.modules.mission.guards import RedisMissionGuards, RedisSessionSlots
 from tests.assessment.helpers import signed_in
-from tests.conftest import FakeSender, MovableClock
+from tests.conftest import MovableClock
+from tests.sign_in import sign_in
 
 
 class BrokenRedis:
@@ -42,8 +43,8 @@ def fresh_log_throttle():
     ratelimit._last_logged.clear()
 
 
-async def test_reads_and_profile_writes_go_through_when_redis_is_down(app, client, sender):
-    _, headers = await signed_in(client, sender)
+async def test_reads_and_profile_writes_go_through_when_redis_is_down(app, client):
+    _, headers = await signed_in(client)
     app.state.redis = BrokenRedis()
 
     me = await client.get("/v1/me", headers=headers)
@@ -53,12 +54,12 @@ async def test_reads_and_profile_writes_go_through_when_redis_is_down(app, clien
     assert me.status_code == 200 and reminder.status_code == 200 and report.status_code == 404
 
 
-async def test_sign_in_codes_fail_closed_when_redis_is_down(app):
+async def test_sign_in_fails_closed_when_redis_is_down(app):
     app.state.redis = BrokenRedis()
     transport = ASGITransport(app=app, raise_app_exceptions=False)
 
     async with AsyncClient(transport=transport, base_url="http://test") as client:
-        response = await client.post("/v1/auth/otp/request", json={"phone": "+77011234567"})
+        response = await sign_in(client)
 
     assert response.status_code == 500
 
@@ -86,13 +87,13 @@ async def test_an_outage_is_logged_at_most_once_a_minute(caplog):
 
 async def test_a_fail_closed_limit_raises():
     with pytest.raises(RedisConnectionError):
-        await ratelimit.enforce(BrokenRedis(), "rl:otp:x", 1, 60)
+        await ratelimit.enforce(BrokenRedis(), "rl:sign_in:x", 1, 60)
 
 
 def test_the_mission_socket_opens_when_redis_is_down(_schema, settings):
     from app.main import create_app
 
-    app = create_app(settings, sender=FakeSender(), redis=BrokenRedis())
+    app = create_app(settings, redis=BrokenRedis())
 
     async def allow(token):
         return uuid.uuid4()

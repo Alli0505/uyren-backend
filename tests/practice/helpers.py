@@ -83,8 +83,8 @@ def mixed_items(topic_id: str, count: int = 12) -> list[dict[str, Any]]:
     return [item_row(topic_id, n, FORMATS[n % len(FORMATS)], difficulty=1 + n % 3) for n in range(count)]
 
 
-async def learner_at(app, client, sender, level: str = "A2", phone: str = "+77015550101"):
-    user_id, headers = await signed_in(client, sender, phone)
+async def learner_at(app, client, level: str = "A2", account: str = "learner-7015550101"):
+    user_id, headers = await signed_in(client, account)
     async with app.state.sessionmaker() as session:
         await set_level(session, uuid.UUID(str(user_id)), level, "chosen", app.state.clock())
         await session.commit()

@@ -14,10 +14,9 @@ async def test_unknown_route_uses_error_envelope(client):
 
 def test_api_docs_are_off_in_prod(settings):
     from app.main import create_app
-    from tests.conftest import FakeSender
 
-    prod = settings.model_copy(update={"env": "prod", "jwt_secret": "j" * 40, "otp_pepper": "p" * 40})
-    app = create_app(prod, sender=FakeSender())
+    prod = settings.model_copy(update={"env": "prod", "jwt_secret": "j" * 40})
+    app = create_app(prod)
 
     assert app.docs_url is None and app.openapi_url is None
 

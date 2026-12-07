@@ -10,8 +10,8 @@ from tests.assessment.helpers import signed_in
 from tests.progress.test_progress_api import NOW, finish_at
 
 
-async def test_out_of_range_turn_index_is_not_found_not_a_crash(app, client, sender):
-    user_id, headers = await signed_in(client, sender)
+async def test_out_of_range_turn_index_is_not_found_not_a_crash(app, client):
+    user_id, headers = await signed_in(client)
     run_id = await finish_at(app, user_id, NOW, grade=False)
 
     response = await client.get(f"/v1/runs/{run_id}/turns/99999/audio", headers=headers)
@@ -20,8 +20,8 @@ async def test_out_of_range_turn_index_is_not_found_not_a_crash(app, client, sen
     assert response.json()["error"]["code"] in ("not_found", "validation_error")
 
 
-async def test_a_turn_without_audio_is_not_found(app, client, sender):
-    user_id, headers = await signed_in(client, sender)
+async def test_a_turn_without_audio_is_not_found(app, client):
+    user_id, headers = await signed_in(client)
     run_id = await finish_at(app, user_id, NOW, grade=False)
     async with app.state.sessionmaker() as session:
         await session.execute(update(MissionTurn).where(MissionTurn.run_id == run_id).values(audio_key=None))
@@ -30,8 +30,8 @@ async def test_a_turn_without_audio_is_not_found(app, client, sender):
     assert (await client.get(f"/v1/runs/{run_id}/turns/1/audio", headers=headers)).status_code == 404
 
 
-async def test_audio_is_marked_nosniff(app, client, sender):
-    user_id, headers = await signed_in(client, sender)
+async def test_audio_is_marked_nosniff(app, client):
+    user_id, headers = await signed_in(client)
     run_id = await finish_at(app, user_id, NOW, grade=False)
 
     response = await client.get(f"/v1/runs/{run_id}/turns/1/audio", headers=headers)
@@ -40,10 +40,10 @@ async def test_audio_is_marked_nosniff(app, client, sender):
     assert response.headers["content-length"] == "4"
 
 
-async def test_unusable_paging_cursors_are_rejected(app, client, sender):
-    user_id, headers = await signed_in(client, sender)
+async def test_unusable_paging_cursors_are_rejected(app, client):
+    user_id, headers = await signed_in(client)
     await finish_at(app, user_id, NOW)
-    other_id, _ = await signed_in(client, sender, phone="+77019998877")
+    other_id, _ = await signed_in(client, account="learner-7019998877")
     foreign = await finish_at(app, other_id, NOW)
     async with app.state.sessionmaker() as session:
         unfinished = await record_start(session, user_id, None, "S-A1-PL-01", now=NOW)
@@ -54,8 +54,8 @@ async def test_unusable_paging_cursors_are_rejected(app, client, sender):
         assert response.json()["error"]["code"] == "invalid_cursor"
 
 
-async def test_paging_keeps_runs_that_share_a_finish_time(app, client, sender):
-    user_id, headers = await signed_in(client, sender)
+async def test_paging_keeps_runs_that_share_a_finish_time(app, client):
+    user_id, headers = await signed_in(client)
     ids = {await finish_at(app, user_id, NOW, grade=False) for _ in range(3)}
 
     seen, cursor = [], None
@@ -70,8 +70,8 @@ async def test_paging_keeps_runs_that_share_a_finish_time(app, client, sender):
     assert sorted(seen) == sorted(map(str, ids)) and len(seen) == 3
 
 
-async def test_a_run_finished_at_local_midnight_counts_for_the_new_day(app, client, sender):
-    user_id, headers = await signed_in(client, sender)
+async def test_a_run_finished_at_local_midnight_counts_for_the_new_day(app, client):
+    user_id, headers = await signed_in(client)
     local_midnight = NOW.replace(hour=19, minute=0) - timedelta(days=1)  # 2026-11-18 00:00 in Almaty
     await finish_at(app, user_id, local_midnight, grade=False)
 
@@ -80,8 +80,8 @@ async def test_a_run_finished_at_local_midnight_counts_for_the_new_day(app, clie
     assert week[-1] == {"date": "2026-11-18", "missions": 1}
 
 
-async def test_odd_language_tags_do_not_break_progress(app, client, sender):
-    user_id, headers = await signed_in(client, sender)
+async def test_odd_language_tags_do_not_break_progress(app, client):
+    user_id, headers = await signed_in(client)
     run_id = await finish_at(app, user_id, NOW, grade=False)
     async with app.state.sessionmaker() as session:
         await session.execute(

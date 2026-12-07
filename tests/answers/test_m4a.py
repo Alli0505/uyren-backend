@@ -37,8 +37,8 @@ async def _send_m4a(client, headers, body, answer_id=None):
     ), answer_id
 
 
-async def test_m4a_answer_is_stored_as_16khz_wav(app, client, sender, tmp_path):
-    _, headers = await learner(app, client, sender)
+async def test_m4a_answer_is_stored_as_16khz_wav(app, client, tmp_path):
+    _, headers = await learner(app, client)
 
     response, answer_id = await _send_m4a(client, headers, m4a(6, tmp_path))
 
@@ -49,16 +49,16 @@ async def test_m4a_answer_is_stored_as_16khz_wav(app, client, sender, tmp_path):
     assert stored[:4] == b"RIFF" and 5900 <= turn.duration_ms <= 6100
 
 
-async def test_m4a_longer_than_the_task_allows_is_refused(app, client, sender, tmp_path):
-    _, headers = await learner(app, client, sender)  # the task allows 60 s + 30 s
+async def test_m4a_longer_than_the_task_allows_is_refused(app, client, tmp_path):
+    _, headers = await learner(app, client)  # the task allows 60 s + 30 s
 
     response, _ = await _send_m4a(client, headers, m4a(93, tmp_path))
 
     assert (response.status_code, response.json()["error"]["code"]) == (422, "answer_too_long")
 
 
-async def test_garbage_declared_as_m4a_or_unknown_types_are_refused(app, client, sender):
-    _, headers = await learner(app, client, sender)
+async def test_garbage_declared_as_m4a_or_unknown_types_are_refused(app, client):
+    _, headers = await learner(app, client)
 
     garbage, _ = await _send_m4a(client, headers, b"\x00ftypM4A " + b"x" * 5000)
     ogg = await send(client, {**headers}, b"OggS" * 100)
@@ -74,8 +74,8 @@ async def test_garbage_declared_as_m4a_or_unknown_types_are_refused(app, client,
     assert unknown.status_code == 415
 
 
-async def test_no_ffmpeg_means_audio_unavailable(app, client, sender, tmp_path):
-    _, headers = await learner(app, client, sender)
+async def test_no_ffmpeg_means_audio_unavailable(app, client, tmp_path):
+    _, headers = await learner(app, client)
     app.state.transcoder = Transcoder(ffmpeg="")
     app.state.transcoder._ffmpeg = None
 

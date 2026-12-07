@@ -13,7 +13,6 @@ dependencies = [
   "alembic>=1.13",
   "redis>=5.0",
   "pyjwt[crypto]>=2.9",
-  "phonenumbers>=8.13",
   "websockets>=13",
   "httpx[http2]>=0.27",
   "arq>=0.26",

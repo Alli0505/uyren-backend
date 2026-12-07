@@ -25,8 +25,8 @@ async def finish_at(app, user_id, when, turns=GOOD, grade=True):
 NOW = datetime(2026, 11, 18, 9, 0, tzinfo=UTC)  # the clock fixture's time: 14:00 in Almaty
 
 
-async def test_history_lists_finished_runs_newest_first_with_paging(app, client, sender):
-    user_id, headers = await signed_in(client, sender)
+async def test_history_lists_finished_runs_newest_first_with_paging(app, client):
+    user_id, headers = await signed_in(client)
     ids = [await finish_at(app, user_id, NOW - timedelta(days=i)) for i in range(3)]
 
     first = (await client.get("/v1/runs?limit=2", headers=headers)).json()["data"]
@@ -39,14 +39,14 @@ async def test_history_lists_finished_runs_newest_first_with_paging(app, client,
     assert item["report_status"] == "done" and item["total"] is not None and item["band"]
 
 
-async def test_history_hides_unfinished_runs_and_other_learners(app, client, sender):
+async def test_history_hides_unfinished_runs_and_other_learners(app, client):
     from app.modules.mission.runs import record_start
 
-    user_id, headers = await signed_in(client, sender)
+    user_id, headers = await signed_in(client)
     await finish_at(app, user_id, NOW)
     async with app.state.sessionmaker() as session:
         await record_start(session, user_id, None, "S-A1-PL-01", now=NOW)
-    _, stranger = await signed_in(client, sender, phone="+77019998877")
+    _, stranger = await signed_in(client, account="learner-7019998877")
 
     mine = (await client.get("/v1/runs", headers=headers)).json()["data"]["items"]
     theirs = (await client.get("/v1/runs", headers=stranger)).json()["data"]["items"]
@@ -54,10 +54,10 @@ async def test_history_hides_unfinished_runs_and_other_learners(app, client, sen
     assert len(mine) == 1 and theirs == []
 
 
-async def test_turn_audio_is_served_only_to_its_owner(app, client, sender):
-    user_id, headers = await signed_in(client, sender)
+async def test_turn_audio_is_served_only_to_its_owner(app, client):
+    user_id, headers = await signed_in(client)
     run_id = await finish_at(app, user_id, NOW)
-    _, stranger = await signed_in(client, sender, phone="+77019998877")
+    _, stranger = await signed_in(client, account="learner-7019998877")
 
     mine = await client.get(f"/v1/runs/{run_id}/turns/1/audio", headers=headers)
     theirs = await client.get(f"/v1/runs/{run_id}/turns/1/audio", headers=stranger)
@@ -67,8 +67,8 @@ async def test_turn_audio_is_served_only_to_its_owner(app, client, sender):
     assert theirs.status_code == 404 and missing.status_code == 404
 
 
-async def test_progress_counts_streak_week_minutes_trend_and_areas(app, client, sender):
-    user_id, headers = await signed_in(client, sender)
+async def test_progress_counts_streak_week_minutes_trend_and_areas(app, client):
+    user_id, headers = await signed_in(client)
     for days_ago in (0, 1, 2, 5):
         await finish_at(app, user_id, NOW - timedelta(days=days_ago))
 
@@ -82,8 +82,8 @@ async def test_progress_counts_streak_week_minutes_trend_and_areas(app, client, 
     assert data["areas"]["task"] is not None and data["areas"]["pronunciation"] is None
 
 
-async def test_minutes_spoken_sum_turn_durations(app, client, sender):
-    user_id, headers = await signed_in(client, sender)
+async def test_minutes_spoken_sum_turn_durations(app, client):
+    user_id, headers = await signed_in(client)
     long_turns = [("Hello there my friend", {"en": 1.0}, False, True, 90_000)] * 2
     await finish_at(app, user_id, NOW, turns=long_turns, grade=False)
 
@@ -92,8 +92,8 @@ async def test_minutes_spoken_sum_turn_durations(app, client, sender):
     assert data["totals"]["minutes_spoken"] == 3
 
 
-async def test_a_new_learner_gets_empty_progress(app, client, sender):
-    _, headers = await signed_in(client, sender)
+async def test_a_new_learner_gets_empty_progress(app, client):
+    _, headers = await signed_in(client)
 
     data = (await client.get("/v1/progress?level=B1", headers=headers)).json()["data"]
 
@@ -116,13 +116,13 @@ async def _speaking(client, headers):
     return (await client.get("/v1/progress?level=A1", headers=headers)).json()["data"]["skills"]["speaking"]
 
 
-async def test_speaking_skill_before_any_answer(client, sender):
-    _, headers = await signed_in(client, sender)
+async def test_speaking_skill_before_any_answer(client):
+    _, headers = await signed_in(client)
     assert await _speaking(client, headers) == {"done": 0, "recent_total": None}
 
 
-async def test_speaking_skill_counts_graded_answers_only(app, client, sender):
-    user_id, headers = await signed_in(client, sender)
+async def test_speaking_skill_counts_graded_answers_only(app, client):
+    user_id, headers = await signed_in(client)
     for days in (3, 2, 1):
         await finish_at(app, user_id, NOW - timedelta(days=days))
     await finish_at(app, user_id, NOW, grade=False)  # finished, never graded
@@ -133,8 +133,8 @@ async def test_speaking_skill_counts_graded_answers_only(app, client, sender):
     assert data["skills"]["speaking"] == {"done": 1, "recent_total": round(sum(totals) / 3, 2)}
 
 
-async def test_speaking_skill_averages_the_last_five(app, client, sender):
-    user_id, headers = await signed_in(client, sender)
+async def test_speaking_skill_averages_the_last_five(app, client):
+    user_id, headers = await signed_in(client)
     ids = [await finish_at(app, user_id, NOW - timedelta(days=d)) for d in range(6, 0, -1)]
     async with app.state.sessionmaker() as session:  # the oldest answer scored far lower
         row = await session.scalar(select(Assessment).where(Assessment.run_id == ids[0]))
@@ -147,8 +147,8 @@ async def test_speaking_skill_averages_the_last_five(app, client, sender):
     assert data["skills"]["speaking"]["recent_total"] == round(sum(newest_five) / 5, 2)
 
 
-async def test_speaking_skill_skips_a_report_without_a_total(app, client, sender):
-    user_id, headers = await signed_in(client, sender)
+async def test_speaking_skill_skips_a_report_without_a_total(app, client):
+    user_id, headers = await signed_in(client)
     run_id = await finish_at(app, user_id, NOW)
     async with app.state.sessionmaker() as session:
         row = await session.scalar(select(Assessment).where(Assessment.run_id == run_id))

@@ -7,7 +7,6 @@ import pytest
 
 from app.modules.identity.service import AuthService
 from app.modules.identity.social import APPLE, SocialVerifier
-from tests.account.test_deletion import bearer, sign_in
 from tests.identity.social_keys import jwks_transport, token
 
 APPLE_ID = "kz.uyren.uyren"
@@ -61,42 +60,16 @@ async def test_disabled_provider_is_reported(client):
     assert response.status_code == 404 and response.json()["error"]["code"] == "provider_disabled"
 
 
-async def test_a_phone_less_account_is_deleted_by_signing_in_again(app, client):
-    tokens = (await client.post("/v1/auth/social", json=apple_body())).json()["data"]
-    headers = {"Authorization": f"Bearer {tokens['access_token']}"}
-
-    requested = (await client.post("/v1/me/delete/request", headers=headers)).json()["data"]
-    wrong = await client.post("/v1/me/delete/confirm", headers=headers, json=apple_body(sub="someone-else"))
-    right = await client.post("/v1/me/delete/confirm", headers=headers, json=apple_body())
-
-    assert requested == {"method": "provider", "provider": "apple"}
-    assert wrong.json()["error"]["code"] == "social_token_invalid"
-    assert right.json()["data"] == {"status": "deleted"}
-    assert (await client.get("/v1/me", headers=headers)).status_code == 401
-
-
 async def test_a_deleted_social_account_signs_up_fresh(app, client):
     tokens = (await client.post("/v1/auth/social", json=apple_body())).json()["data"]
     headers = {"Authorization": f"Bearer {tokens['access_token']}"}
-    await client.post("/v1/me/delete/request", headers=headers)
-    await client.post("/v1/me/delete/confirm", headers=headers, json=apple_body())
+    deleted = await client.post("/v1/me/delete", headers=headers)
 
     again = (await client.post("/v1/auth/social", json=apple_body())).json()["data"]
 
+    assert deleted.json()["data"] == {"status": "deleted"}
+    assert (await client.get("/v1/me", headers=headers)).status_code == 401
     assert again["user"]["is_new"] is True and again["user"]["id"] != tokens["user"]["id"]
-
-
-async def test_deletion_needs_a_fresh_provider_sign_in(app, client):
-    tokens = (await client.post("/v1/auth/social", json=apple_body())).json()["data"]
-    headers = {"Authorization": f"Bearer {tokens['access_token']}"}
-    await client.post("/v1/me/delete/request", headers=headers)
-
-    stale = await client.post(
-        "/v1/me/delete/confirm", headers=headers, json=apple_body(iat=int(time.time()) - 301)
-    )
-
-    assert stale.status_code == 401 and stale.json()["error"]["code"] == "social_token_invalid"
-    assert (await client.get("/v1/me", headers=headers)).status_code == 200
 
 
 async def test_a_parallel_first_sign_in_gets_the_same_learner(app, client, monkeypatch):
@@ -124,48 +97,6 @@ async def test_social_sign_in_is_rate_limited_per_ip(app, client):
 
     assert codes == [200, 200, 429]
     assert limited.json()["error"]["code"] == "rate_limited" and limited.json()["error"]["retry_after_s"] >= 1
-
-
-async def test_provider_delete_confirm_is_rate_limited_per_ip(app, client):
-    tokens = (await client.post("/v1/auth/social", json=apple_body())).json()["data"]
-    headers = {"Authorization": f"Bearer {tokens['access_token']}"}
-    app.state.settings = app.state.settings.model_copy(update={"social_per_ip_per_hour": 1})
-
-    wrong = await client.post("/v1/me/delete/confirm", headers=headers, json=apple_body(sub="other"))
-
-    assert wrong.status_code == 429 and wrong.json()["error"]["code"] == "rate_limited"
-
-
-async def test_a_phone_account_cannot_be_deleted_with_a_provider_token(app, client, sender):
-    tokens = await sign_in(client, sender)
-
-    response = await client.post("/v1/me/delete/confirm", headers=bearer(tokens), json=apple_body())
-
-    assert response.status_code == 401 and response.json()["error"]["code"] == "social_token_invalid"
-    assert (await client.get("/v1/me", headers=bearer(tokens))).status_code == 200
-
-
-async def test_an_apple_account_cannot_be_deleted_with_a_google_token(app, client):
-    install_verifier(app, google_client_ids=(GOOGLE_ID,))
-    tokens = (await client.post("/v1/auth/social", json=apple_body())).json()["data"]
-    headers = {"Authorization": f"Bearer {tokens['access_token']}"}
-    google = token("https://accounts.google.com", GOOGLE_ID, sub="000123.abc")
-
-    response = await client.post(
-        "/v1/me/delete/confirm", headers=headers, json={"provider": "google", "id_token": google}
-    )
-
-    assert response.status_code == 401 and response.json()["error"]["code"] == "social_token_invalid"
-    assert (await client.get("/v1/me", headers=headers)).status_code == 200
-
-
-async def test_an_apple_account_asked_for_a_code_must_sign_in_again(app, client):
-    tokens = (await client.post("/v1/auth/social", json=apple_body())).json()["data"]
-    headers = {"Authorization": f"Bearer {tokens['access_token']}"}
-
-    response = await client.post("/v1/me/delete/confirm", headers=headers, json={"code": "123456"})
-
-    assert response.status_code == 409 and response.json()["error"]["code"] == "reauth_required"
 
 
 async def test_social_sign_in_needs_a_fresh_token(app, client):

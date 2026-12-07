@@ -72,11 +72,3 @@ def network_bucket(bucket: str) -> str:
         return bucket
     prefix = 24 if address.version == 4 else 64
     return str(ipaddress.ip_network(f"{address}/{prefix}", strict=False))
-
-
-async def refund(redis: Any, key: str) -> None:
-    """Gives back one hit counted with `count`/`enforce` (never fails the request)."""
-    try:
-        await redis.decr(key)
-    except REDIS_DOWN:
-        redis_down(key.split(":")[1] if ":" in key else key)

@@ -9,8 +9,8 @@ from app.modules.practice.models import LearnerWord, PracticeAttempt, PracticeSe
 from tests.answers.helpers import learner
 
 
-async def test_practice_tables_round_trip(app, client, sender):
-    user_id, _ = await learner(app, client, sender)
+async def test_practice_tables_round_trip(app, client):
+    user_id, _ = await learner(app, client)
     now = app.state.clock()
     async with app.state.sessionmaker() as session:
         practice_set = PracticeSet(

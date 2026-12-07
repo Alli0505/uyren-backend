@@ -49,8 +49,8 @@ def test_seven_of_ten_is_still_practising():
     assert row.state == "practising"
 
 
-async def test_speaking_correction_knocks_back_a_mastered_topic_and_restarts_it(app, client, sender):
-    user_id, _ = await learner_at(app, client, sender, "A2")
+async def test_speaking_correction_knocks_back_a_mastered_topic_and_restarts_it(app, client):
+    user_id, _ = await learner_at(app, client, "A2")
     now = app.state.clock()
     async with app.state.sessionmaker() as session:
         session.add(

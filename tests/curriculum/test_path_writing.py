@@ -72,14 +72,14 @@ async def _through_reading(app, user_id):
     await _answer(app, user_id, "reading", "R-A1-01")
 
 
-async def test_path_without_header_has_no_writing_missions(client, sender, writing_path):
-    _, headers = await user(client, sender)
+async def test_path_without_header_has_no_writing_missions(client, writing_path):
+    _, headers = await user(client)
     first = (await _path(client, headers, kinds=False))["units"][0]
     assert "writing" not in [m["kind"] for m in first["missions"]] and first["total"] == 7
 
 
-async def test_path_with_header_shows_writing_now_after_reading(app, client, sender, writing_path):
-    user_id, headers = await user(client, sender)
+async def test_path_with_header_shows_writing_now_after_reading(app, client, writing_path):
+    user_id, headers = await user(client)
     await _through_reading(app, user_id)
     path = await _path(client, headers)
     first = path["units"][0]
@@ -92,8 +92,8 @@ async def test_path_with_header_shows_writing_now_after_reading(app, client, sen
     assert writing["type_name_ru"] and writing["title_en"] and writing["best_total"] is None
 
 
-async def test_graded_attempt_makes_writing_done_with_best_total(app, client, sender, writing_path):
-    user_id, headers = await user(client, sender)
+async def test_graded_attempt_makes_writing_done_with_best_total(app, client, writing_path):
+    user_id, headers = await user(client)
     await _through_reading(app, user_id)
     task_id = (await _path(client, headers))["units"][0]["missions"][-2]["writing_task_id"]
     await _write(app, user_id, task_id, status=OFF_TOPIC)
@@ -105,12 +105,12 @@ async def test_graded_attempt_makes_writing_done_with_best_total(app, client, se
     assert first["missions"][-2]["best_total"] == 4.41
 
 
-async def test_new_version_adding_writing_behind_progress_shows_it_open(app, client, sender):
+async def test_new_version_adding_writing_behind_progress_shows_it_open(app, client):
     async with app.state.sessionmaker() as session:
         await sync_speaking(session, StubClient("s1", FAMILY + FOOD), now=app.state.clock())
     await _items(app)
     await _publish(app, "no-writing")
-    user_id, headers = await user(client, sender)
+    user_id, headers = await user(client)
     await _through_reading(app, user_id)
     await _speak(app, user_id, "S-A1-FA-05")
     await _speak(app, user_id, "S-A1-FO-01")
@@ -141,8 +141,8 @@ async def test_check_constraint_rejects_writing_without_a_task(app):
     await add(kind=WRITING, writing_task_id="W-A1-01")
 
 
-async def test_sending_from_the_path_keeps_the_writing_mission(app, client, sender, writing_path):
-    user_id, headers = await user(client, sender)
+async def test_sending_from_the_path_keeps_the_writing_mission(app, client, writing_path):
+    user_id, headers = await user(client)
     writing = (await _path(client, headers))["units"][0]["missions"][-2]
     body = {
         "attempt_id": str(uuid.uuid4()),

@@ -16,8 +16,8 @@ async def _count(app, model) -> int:
         return await session.scalar(select(func.count()).select_from(model))
 
 
-async def test_mission_view_has_card_points_and_answer_limits(app, client, sender):
-    _, headers = await learner(app, client, sender)
+async def test_mission_view_has_card_points_and_answer_limits(app, client):
+    _, headers = await learner(app, client)
 
     data = (await client.get(f"/v1/missions/{TASK}", headers=headers)).json()["data"]
 
@@ -37,16 +37,16 @@ async def test_mission_view_has_card_points_and_answer_limits(app, client, sende
     }
 
 
-async def test_placement_and_unknown_missions_are_not_answerable(app, client, sender):
-    _, headers = await learner(app, client, sender)
+async def test_placement_and_unknown_missions_are_not_answerable(app, client):
+    _, headers = await learner(app, client)
 
     for ref in ("placement", "S-A1-PL-99", "nonsense"):
         assert (await client.get(f"/v1/missions/{ref}", headers=headers)).status_code == 404
         assert (await send(client, headers, wav(5), mission=ref)).status_code == 404
 
 
-async def test_sent_answer_becomes_a_finished_counted_run_queued_for_grading(app, client, sender):
-    user_id, headers = await learner(app, client, sender)
+async def test_sent_answer_becomes_a_finished_counted_run_queued_for_grading(app, client):
+    user_id, headers = await learner(app, client)
     answer_id = uuid.uuid4()
 
     response = await send(client, headers, wav(5), answer_id)
@@ -67,8 +67,8 @@ async def test_sent_answer_becomes_a_finished_counted_run_queued_for_grading(app
     assert report == {"status": QUEUED, "report": None}
 
 
-async def test_resending_the_same_answer_is_one_run(app, client, sender):
-    _, headers = await learner(app, client, sender)
+async def test_resending_the_same_answer_is_one_run(app, client):
+    _, headers = await learner(app, client)
     answer_id = uuid.uuid4()
 
     first = await send(client, headers, wav(5), answer_id)
@@ -79,8 +79,8 @@ async def test_resending_the_same_answer_is_one_run(app, client, sender):
     assert app.state.grading_queue.enqueued == [answer_id]
 
 
-async def test_concurrent_resends_store_one_run(app, client, sender):
-    _, headers = await learner(app, client, sender)
+async def test_concurrent_resends_store_one_run(app, client):
+    _, headers = await learner(app, client)
     answer_id = uuid.uuid4()
 
     results = await asyncio.gather(*(send(client, headers, wav(5), answer_id) for _ in range(3)))
@@ -92,9 +92,9 @@ async def test_concurrent_resends_store_one_run(app, client, sender):
     assert await app.state.audio_store.read(key) == wav(5)
 
 
-async def test_an_answer_id_of_another_learner_or_mission_conflicts(app, client, sender):
-    _, headers = await learner(app, client, sender)
-    _, other = await learner(app, client, sender, phone="+77017654321")
+async def test_an_answer_id_of_another_learner_or_mission_conflicts(app, client):
+    _, headers = await learner(app, client)
+    _, other = await learner(app, client, account="learner-7017654321")
     answer_id = uuid.uuid4()
     await send(client, headers, wav(5), answer_id)
 
@@ -103,8 +103,8 @@ async def test_an_answer_id_of_another_learner_or_mission_conflicts(app, client,
     assert taken.status_code == 409
 
 
-async def test_free_learner_gets_one_mission_a_day_plus_gets_more(app, client, sender):
-    user_id, headers = await learner(app, client, sender)
+async def test_free_learner_gets_one_mission_a_day_plus_gets_more(app, client):
+    user_id, headers = await learner(app, client)
 
     assert (await send(client, headers, wav(5))).status_code == 202
     refused = await send(client, headers, wav(5), mission=OTHER_TASK)
@@ -116,8 +116,8 @@ async def test_free_learner_gets_one_mission_a_day_plus_gets_more(app, client, s
     assert (await send(client, headers, wav(5), mission=OTHER_TASK)).status_code == 202
 
 
-async def test_two_sends_at_once_never_both_use_the_free_mission(app, client, sender):
-    _, headers = await learner(app, client, sender)
+async def test_two_sends_at_once_never_both_use_the_free_mission(app, client):
+    _, headers = await learner(app, client)
 
     results = await asyncio.gather(
         send(client, headers, wav(5)), send(client, headers, wav(5), mission=OTHER_TASK)
@@ -126,16 +126,16 @@ async def test_two_sends_at_once_never_both_use_the_free_mission(app, client, se
     assert sorted(r.status_code for r in results) == [202, 402]
 
 
-async def test_needs_granted_consent(app, client, sender):
-    _, headers = await learner(app, client, sender, consent=False)
+async def test_needs_granted_consent(app, client):
+    _, headers = await learner(app, client, consent=False)
 
     response = await send(client, headers, wav(5))
 
     assert response.status_code == 403 and response.json()["error"]["code"] == "consent_required"
 
 
-async def test_rejects_wrong_format_too_short_and_too_long(app, client, sender):
-    _, headers = await learner(app, client, sender)
+async def test_rejects_wrong_format_too_short_and_too_long(app, client):
+    _, headers = await learner(app, client)
 
     cases = {
         b"not a wav at all": (415, "answer_format"),
@@ -151,8 +151,8 @@ async def test_rejects_wrong_format_too_short_and_too_long(app, client, sender):
     assert await _count(app, MissionRun) == 0
 
 
-async def test_daily_audio_budget_is_shared_and_charged(app, client, sender, settings):
-    user_id, headers = await learner(app, client, sender)
+async def test_daily_audio_budget_is_shared_and_charged(app, client, settings):
+    user_id, headers = await learner(app, client)
     guards = app.state.mission_guards
     await guards.add_audio(user_id, settings.daily_audio_minutes * 60 - 4)
 
@@ -164,15 +164,15 @@ async def test_daily_audio_budget_is_shared_and_charged(app, client, sender, set
     assert await guards.audio_left_s(user_id) == 9  # 4 left + 10 back - 5 spoken
 
 
-async def test_sends_are_rate_limited_per_learner(app, client, sender, settings):
-    _, headers = await learner(app, client, sender)
+async def test_sends_are_rate_limited_per_learner(app, client, settings):
+    _, headers = await learner(app, client)
     for _ in range(settings.answers_per_user_per_hour):
         await send(client, headers, b"x")
 
     assert (await send(client, headers, wav(5))).status_code == 429
 
 
-async def test_a_recording_stopped_a_moment_after_the_auto_stop_is_accepted(app, client, sender):
-    _, headers = await learner(app, client, sender)  # the task's auto-stop is 60 + 30 s
+async def test_a_recording_stopped_a_moment_after_the_auto_stop_is_accepted(app, client):
+    _, headers = await learner(app, client)  # the task's auto-stop is 60 + 30 s
 
     assert (await send(client, headers, wav(90.6))).status_code == 202

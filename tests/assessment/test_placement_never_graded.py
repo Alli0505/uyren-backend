@@ -55,8 +55,8 @@ class Queue:
         pass
 
 
-async def test_queueing_a_level_check_creates_no_assessment(app, client, sender):
-    user_id, _ = await signed_in(client, sender)
+async def test_queueing_a_level_check_creates_no_assessment(app, client):
+    user_id, _ = await signed_in(client)
     run_id = await placement_run(app, user_id)
 
     async with app.state.sessionmaker() as session:
@@ -65,10 +65,8 @@ async def test_queueing_a_level_check_creates_no_assessment(app, client, sender)
     assert await rows(app, run_id) == []
 
 
-async def test_the_sweeper_closes_an_open_level_check_assessment_instead_of_retrying_it(
-    app, client, sender, clock
-):
-    user_id, _ = await signed_in(client, sender)
+async def test_the_sweeper_closes_an_open_level_check_assessment_instead_of_retrying_it(app, client, clock):
+    user_id, _ = await signed_in(client)
     placement = await placement_run(app, user_id)
     graded = await finished_run(app, user_id, GOOD)
     await stuck_row(app, placement)
@@ -84,8 +82,8 @@ async def test_the_sweeper_closes_an_open_level_check_assessment_instead_of_retr
     assert summary["closed_placement"] == 1 and summary["gave_up"] == 0
 
 
-async def test_mark_partial_and_grading_skip_a_level_check(app, client, sender, clock):
-    user_id, _ = await signed_in(client, sender)
+async def test_mark_partial_and_grading_skip_a_level_check(app, client, clock):
+    user_id, _ = await signed_in(client)
     run_id = await placement_run(app, user_id)
     await stuck_row(app, run_id)
 

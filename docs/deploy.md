@@ -7,9 +7,9 @@ Learner data and recordings stay on this VM (see the architecture doc, "Hosting,
 
 - [ ] A Kazakhstan provider and a VM: Ubuntu 24.04, 4 vCPU / 8 GB to start, a separate data disk for Docker volumes.
 - [ ] A domain for the API (e.g. `api.uyren.kz`) pointing at the VM.
-- [ ] **An SMS provider for sign-in codes.** In `prod` the API refuses to start without one (no codes in logs).
-      A Kazakhstan SMS gateway adapter has to be added behind `OtpSender` once one is chosen.
-- [ ] Keys you choose to enable: Soniox; Apple/Google sign-in app ids. Anthropic and Azure come later.
+- [ ] **Apple and Google sign-in app ids** (`UYREN_APPLE_CLIENT_IDS`, `UYREN_GOOGLE_CLIENT_IDS`): the only way
+      to sign in. There is no SMS, so no SMS provider is needed; with both lists empty nobody can sign in.
+- [ ] Keys you choose to enable: Soniox. Anthropic and Azure come later.
 - [ ] Off-site backup storage (a second provider or bucket in Kazakhstan).
 
 Prod settings are checked at startup: the API refuses to start unless `UYREN_TRUSTED_PROXIES` is set,
@@ -53,8 +53,8 @@ that changes the schema is rolled back by restoring the backup taken just before
 
 Build `uyren-backend:smoke`, create `deploy/.env.prod` with `UYREN_VERSION=smoke`, then in `deploy/` run
 `docker compose -f docker-compose.prod.yml -f docker-compose.smoke.yml up -d postgres redis migrate api worker`
-and `curl -s localhost:8180/health`. The smoke override runs in `dev` mode (codes in the log) because there is
-no SMS provider; never use it on a server. Take it down with the same two files and `down` with volumes.
+and `curl -s localhost:8180/health`. The smoke override runs in `dev` mode, so the laptop needs no
+production secrets (add `UYREN_DEV_SOCIAL_SIGN_IN=true` to sign in without Apple/Google); never use it on a server. Take it down with the same two files and `down` with volumes.
 
 ## Monitoring (Prometheus and Alertmanager)
 

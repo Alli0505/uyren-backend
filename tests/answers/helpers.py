@@ -21,9 +21,9 @@ def wav(seconds: float, rate: int = 16_000, channels: int = 1, width: int = 2) -
     return buffer.getvalue()
 
 
-async def learner(app, client, sender, phone="+77011234567", consent=True):
+async def learner(app, client, account="learner-7011234567", consent=True):
     await seed_tasks(app)
-    user_id, headers = await signed_in(client, sender, phone)
+    user_id, headers = await signed_in(client, account)
     if consent:
         version = (await client.get("/v1/consent/current")).json()["data"]["version"]
         await client.post(

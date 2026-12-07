@@ -21,8 +21,8 @@ async def count(session, model, user_id):
     return await session.scalar(select(func.count()).select_from(model).where(model.user_id == user_id))
 
 
-async def test_purge_erases_plus_and_store_events_but_keeps_kaspi_orders(app, client, sender):
-    user_id, _ = await signed_in(client, sender)
+async def test_purge_erases_plus_and_store_events_but_keeps_kaspi_orders(app, client):
+    user_id, _ = await signed_in(client)
     await grant_plus(app, user_id, NOW)
     async with app.state.sessionmaker() as session:
         session.add(

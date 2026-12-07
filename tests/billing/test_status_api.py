@@ -12,8 +12,8 @@ OFFERS = [
 ]
 
 
-async def test_a_new_learner_is_free_with_one_mission_left_today(client, sender):
-    _, headers = await signed_in(client, sender)
+async def test_a_new_learner_is_free_with_one_mission_left_today(client):
+    _, headers = await signed_in(client)
 
     data = (await client.get("/v1/billing/status", headers=headers)).json()["data"]
 
@@ -33,9 +33,9 @@ async def test_a_new_learner_is_free_with_one_mission_left_today(client, sender)
     }
 
 
-async def test_a_spoken_mission_uses_the_quota(app, client, sender):
+async def test_a_spoken_mission_uses_the_quota(app, client):
     await seed_tasks(app)
-    user_id, headers = await signed_in(client, sender)
+    user_id, headers = await signed_in(client)
     await run_at(app, user_id, NOW - timedelta(hours=1), finished=True)
 
     quota = (await client.get("/v1/billing/status", headers=headers)).json()["data"]["quota"]
@@ -43,8 +43,8 @@ async def test_a_spoken_mission_uses_the_quota(app, client, sender):
     assert quota["used_today"] == 1 and quota["remaining"] == 0
 
 
-async def test_plus_shows_the_longest_entitlement_and_no_limit(app, client, sender):
-    user_id, headers = await signed_in(client, sender)
+async def test_plus_shows_the_longest_entitlement_and_no_limit(app, client):
+    user_id, headers = await signed_in(client)
     await grant_plus(app, user_id, NOW, days=10, source="kaspi")
     await grant_plus(app, user_id, NOW, days=300, source="store", product="plus_year")
 
@@ -65,9 +65,9 @@ async def test_status_needs_sign_in(client):
     assert response.status_code == 401
 
 
-async def test_a_cut_off_mission_leaves_a_retry_open(app, client, sender):
+async def test_a_cut_off_mission_leaves_a_retry_open(app, client):
     await seed_tasks(app)
-    user_id, headers = await signed_in(client, sender)
+    user_id, headers = await signed_in(client)
     await run_at(app, user_id, NOW - timedelta(minutes=5))  # spoken, not finished
 
     quota = (await client.get("/v1/billing/status", headers=headers)).json()["data"]["quota"]
@@ -75,8 +75,8 @@ async def test_a_cut_off_mission_leaves_a_retry_open(app, client, sender):
     assert quota["remaining"] == 0 and quota["retry_open"] is True
 
 
-async def test_a_store_subscription_is_reported_even_behind_longer_kaspi_plus(app, client, sender):
-    user_id, headers = await signed_in(client, sender)
+async def test_a_store_subscription_is_reported_even_behind_longer_kaspi_plus(app, client):
+    user_id, headers = await signed_in(client)
     await grant_plus(app, user_id, NOW, days=20, source="store")
     await grant_plus(app, user_id, NOW, days=300, source="kaspi", product="plus_year")
 

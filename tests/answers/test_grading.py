@@ -26,15 +26,15 @@ class FailingTranscriber:
         raise TranscriptionFailed("vendor down")
 
 
-async def _sent(app, client, sender) -> tuple[uuid.UUID, dict]:
-    _, headers = await learner(app, client, sender)
+async def _sent(app, client) -> tuple[uuid.UUID, dict]:
+    _, headers = await learner(app, client)
     answer_id = uuid.uuid4()
     assert (await send(client, headers, wav(9), answer_id)).status_code == 202
     return answer_id, headers
 
 
-async def test_sent_answer_is_transcribed_with_the_task_as_context_then_graded(app, client, sender):
-    run_id, headers = await _sent(app, client, sender)
+async def test_sent_answer_is_transcribed_with_the_task_as_context_then_graded(app, client):
+    run_id, headers = await _sent(app, client)
     transcriber = FakeTranscriber(ANSWER)
 
     status = await grade_run({**ctx_for(app), "transcriber": transcriber}, str(run_id))
@@ -58,8 +58,8 @@ async def _turn_id(session, run_id):
     return await session.scalar(select(MissionTurn.id).where(MissionTurn.run_id == run_id))
 
 
-async def test_mostly_kazakh_answer_is_marked_rescue(app, client, sender):
-    run_id, headers = await _sent(app, client, sender)
+async def test_mostly_kazakh_answer_is_marked_rescue(app, client):
+    run_id, headers = await _sent(app, client)
 
     class Kazakh:
         async def transcribe(self, wav, context=""):
@@ -71,8 +71,8 @@ async def test_mostly_kazakh_answer_is_marked_rescue(app, client, sender):
     assert report["turns"][0]["rescue"] is True
 
 
-async def test_transcription_failure_retries_then_gives_a_partial_report(app, client, sender):
-    run_id, headers = await _sent(app, client, sender)
+async def test_transcription_failure_retries_then_gives_a_partial_report(app, client):
+    run_id, headers = await _sent(app, client)
     ctx = {**ctx_for(app), "transcriber": FailingTranscriber()}
 
     for attempt in range(1, MAX_TRIES):
@@ -88,8 +88,8 @@ async def test_transcription_failure_retries_then_gives_a_partial_report(app, cl
     assert body["status"] == "partial" and body["report"]["total"] is None
 
 
-async def test_no_transcriber_configured_is_a_retryable_failure(app, client, sender):
-    run_id, _ = await _sent(app, client, sender)
+async def test_no_transcriber_configured_is_a_retryable_failure(app, client):
+    run_id, _ = await _sent(app, client)
 
     try:
         await grade_run({**ctx_for(app), "transcriber": None}, str(run_id))
@@ -111,8 +111,8 @@ class TopicGrader:
         return replace(out, corrections=[fix])
 
 
-async def test_grader_gets_level_topics_mistakes_keep_the_topic_and_reports_show_history(app, client, sender):
-    user_id, headers = await learner(app, client, sender)
+async def test_grader_gets_level_topics_mistakes_keep_the_topic_and_reports_show_history(app, client):
+    user_id, headers = await learner(app, client)
     await grant_plus(app, user_id, app.state.clock())
     async with app.state.sessionmaker() as session:
         await sync_source(session, _Topics(), "grammar_topics", app.state.clock())

@@ -22,8 +22,8 @@ async def stored(app, run_id):
         return await session.scalar(select(Assessment).where(Assessment.run_id == run_id))
 
 
-async def test_a_finished_run_gets_a_done_report(app, client, sender):
-    user_id, _ = await signed_in(client, sender)
+async def test_a_finished_run_gets_a_done_report(app, client):
+    user_id, _ = await signed_in(client)
     run_id = await finished_run(app, user_id, GOOD)
 
     report = await run_pipeline(app, run_id)
@@ -41,8 +41,8 @@ async def test_a_finished_run_gets_a_done_report(app, client, sender):
     assert row.status == "done" and row.attempts == 1 and row.report["total"] == report.total
 
 
-async def test_language_share_is_weighted_by_speaking_time(app, client, sender):
-    user_id, _ = await signed_in(client, sender)
+async def test_language_share_is_weighted_by_speaking_time(app, client):
+    user_id, _ = await signed_in(client)
     run_id = await finished_run(
         app,
         user_id,
@@ -57,8 +57,8 @@ async def test_language_share_is_weighted_by_speaking_time(app, client, sender):
     assert report.languages == {"en": 0.75, "kk": 0.25}
 
 
-async def test_swearing_blocks_the_report_without_repeating_the_word(app, client, sender):
-    user_id, _ = await signed_in(client, sender)
+async def test_swearing_blocks_the_report_without_repeating_the_word(app, client):
+    user_id, _ = await signed_in(client)
     run_id = await finished_run(app, user_id, [("what the fuck is this", {"en": 1.0}, False, True, 2000)])
 
     report = await run_pipeline(app, run_id)
@@ -67,7 +67,7 @@ async def test_swearing_blocks_the_report_without_repeating_the_word(app, client
     assert "fuck" not in report.model_dump_json()
 
 
-async def test_corrections_go_to_the_mistake_bank(app, client, sender):
+async def test_corrections_go_to_the_mistake_bank(app, client):
     class CorrectingGrader:
         name = "test"
 
@@ -90,7 +90,7 @@ async def test_corrections_go_to_the_mistake_bank(app, client, sender):
                 practise_words=["please"],
             )
 
-    user_id, _ = await signed_in(client, sender)
+    user_id, _ = await signed_in(client)
     run_id = await finished_run(app, user_id, GOOD)
 
     report = await run_pipeline(app, run_id, grader=CorrectingGrader())
@@ -101,7 +101,7 @@ async def test_corrections_go_to_the_mistake_bank(app, client, sender):
     assert (mistake.user_id, mistake.turn_index, mistake.better) == (user_id, 2, "I'd like tea, please")
 
 
-async def test_a_pronunciation_scorer_gets_only_english_turn_audio(app, client, sender):
+async def test_a_pronunciation_scorer_gets_only_english_turn_audio(app, client):
     seen = {}
 
     class Scorer:
@@ -109,7 +109,7 @@ async def test_a_pronunciation_scorer_gets_only_english_turn_audio(app, client, 
             seen["clips"], seen["level"] = len(audio), level
             return PronunciationResult(score=1.2)
 
-    user_id, _ = await signed_in(client, sender)
+    user_id, _ = await signed_in(client)
     run_id = await finished_run(app, user_id, [*GOOD[:2], ("мен білмеймін", {"kk": 1.0}, True, False, 1000)])
 
     report = await run_pipeline(app, run_id, scorer=Scorer())
@@ -118,8 +118,8 @@ async def test_a_pronunciation_scorer_gets_only_english_turn_audio(app, client, 
     assert next(a for a in report.areas if a.id == "pronunciation").score == 1.2
 
 
-async def test_partial_report_keeps_the_transcript_but_no_scores(app, client, sender):
-    user_id, _ = await signed_in(client, sender)
+async def test_partial_report_keeps_the_transcript_but_no_scores(app, client):
+    user_id, _ = await signed_in(client)
     run_id = await finished_run(app, user_id, GOOD)
     async with app.state.sessionmaker() as session:
         await queue_assessment(session, run_id, now=app.state.clock())
@@ -129,8 +129,8 @@ async def test_partial_report_keeps_the_transcript_but_no_scores(app, client, se
     assert (await stored(app, run_id)).status == "partial"
 
 
-async def test_queueing_twice_keeps_one_assessment(app, client, sender):
-    user_id, _ = await signed_in(client, sender)
+async def test_queueing_twice_keeps_one_assessment(app, client):
+    user_id, _ = await signed_in(client)
     run_id = await finished_run(app, user_id, GOOD)
     async with app.state.sessionmaker() as session:
         await queue_assessment(session, run_id, now=app.state.clock())

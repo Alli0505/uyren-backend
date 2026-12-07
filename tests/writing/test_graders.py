@@ -119,7 +119,6 @@ def test_build_returns_stub_without_key(tmp_path):
         env="test",
         database_url="postgresql+asyncpg://x/y",
         jwt_secret="test-jwt-secret-that-is-long-enough-123",
-        otp_pepper="p",
     )
     assert isinstance(build_writing_grader(settings), StubWritingGrader)
 

@@ -57,8 +57,8 @@ async def plus(client, headers):
     return (await client.get("/v1/billing/status", headers=headers)).json()["data"]["plus"]
 
 
-async def test_a_purchase_grants_plus_until_the_store_expiry(client, sender):
-    user_id, headers = await signed_in(client, sender)
+async def test_a_purchase_grants_plus_until_the_store_expiry(client):
+    user_id, headers = await signed_in(client)
 
     response = await post(client, event(user_id))
 
@@ -70,16 +70,16 @@ async def test_a_purchase_grants_plus_until_the_store_expiry(client, sender):
     }
 
 
-async def test_a_yearly_product_maps_to_plus_year(client, sender):
-    user_id, headers = await signed_in(client, sender)
+async def test_a_yearly_product_maps_to_plus_year(client):
+    user_id, headers = await signed_in(client)
 
     await post(client, event(user_id, product_id="uyren_plus_annual", expires=NOW + timedelta(days=365)))
 
     assert (await plus(client, headers))["product"] == "plus_year"
 
 
-async def test_a_renewal_extends_the_same_entitlement(client, sender):
-    user_id, headers = await signed_in(client, sender)
+async def test_a_renewal_extends_the_same_entitlement(client):
+    user_id, headers = await signed_in(client)
     await post(client, event(user_id))
 
     await post(
@@ -90,8 +90,8 @@ async def test_a_renewal_extends_the_same_entitlement(client, sender):
     assert (await plus(client, headers))["expires_at"] == (NOW + timedelta(days=60)).isoformat()
 
 
-async def test_a_retried_event_is_stored_once_and_changes_nothing(app, client, sender):
-    user_id, headers = await signed_in(client, sender)
+async def test_a_retried_event_is_stored_once_and_changes_nothing(app, client):
+    user_id, headers = await signed_in(client)
     await post(client, event(user_id))
 
     retry = await post(client, event(user_id, expires=NOW + timedelta(days=999)))
@@ -102,8 +102,8 @@ async def test_a_retried_event_is_stored_once_and_changes_nothing(app, client, s
         assert await session.scalar(select(func.count()).select_from(BillingEvent)) == 1
 
 
-async def test_a_refund_ends_plus_at_once(client, sender):
-    user_id, headers = await signed_in(client, sender)
+async def test_a_refund_ends_plus_at_once(client):
+    user_id, headers = await signed_in(client)
     await post(client, event(user_id))
 
     await post(client, event(user_id, "CANCELLATION", "ev-2", cancel_reason="CUSTOMER_SUPPORT"))
@@ -111,8 +111,8 @@ async def test_a_refund_ends_plus_at_once(client, sender):
     assert await plus(client, headers) is None
 
 
-async def test_turning_off_renewal_keeps_plus_until_the_period_ends(client, sender):
-    user_id, headers = await signed_in(client, sender)
+async def test_turning_off_renewal_keeps_plus_until_the_period_ends(client):
+    user_id, headers = await signed_in(client)
     await post(client, event(user_id))
 
     await post(client, event(user_id, "CANCELLATION", "ev-2", cancel_reason="UNSUBSCRIBE"))
@@ -120,8 +120,8 @@ async def test_turning_off_renewal_keeps_plus_until_the_period_ends(client, send
     assert (await plus(client, headers))["expires_at"] == (NOW + timedelta(days=30)).isoformat()
 
 
-async def test_expiration_ends_plus(client, sender):
-    user_id, headers = await signed_in(client, sender)
+async def test_expiration_ends_plus(client):
+    user_id, headers = await signed_in(client)
     await post(client, event(user_id))
 
     await post(client, event(user_id, "EXPIRATION", "ev-2", expires=NOW - timedelta(minutes=1)))
@@ -129,8 +129,8 @@ async def test_expiration_ends_plus(client, sender):
     assert await plus(client, headers) is None
 
 
-async def test_an_event_older_than_the_last_applied_one_is_ignored(client, sender):
-    user_id, headers = await signed_in(client, sender)
+async def test_an_event_older_than_the_last_applied_one_is_ignored(client):
+    user_id, headers = await signed_in(client)
     await post(client, event(user_id, "RENEWAL", "ev-2", expires=NOW + timedelta(days=60), at=NOW))
 
     await post(
@@ -141,8 +141,8 @@ async def test_an_event_older_than_the_last_applied_one_is_ignored(client, sende
     assert (await plus(client, headers))["expires_at"] == (NOW + timedelta(days=60)).isoformat()
 
 
-async def test_the_learner_is_found_through_an_alias(client, sender):
-    user_id, headers = await signed_in(client, sender)
+async def test_the_learner_is_found_through_an_alias(client):
+    user_id, headers = await signed_in(client)
 
     await post(
         client, event(user_id, app_user_id="$RCAnonymousID:abc", original_app_user_id="$RCAnonymousID:abc")
@@ -162,16 +162,16 @@ async def test_an_unknown_learner_or_a_test_event_is_stored_and_acknowledged(app
         assert await session.scalar(select(func.count()).select_from(BillingEvent)) == 2
 
 
-async def test_a_purchase_without_an_expiry_grants_nothing(client, sender):
-    user_id, headers = await signed_in(client, sender)
+async def test_a_purchase_without_an_expiry_grants_nothing(client):
+    user_id, headers = await signed_in(client)
 
     await post(client, event(user_id, "NON_RENEWING_PURCHASE", expires=None))
 
     assert await plus(client, headers) is None
 
 
-async def test_a_wrong_secret_is_refused(client, sender):
-    user_id, _ = await signed_in(client, sender)
+async def test_a_wrong_secret_is_refused(client):
+    user_id, _ = await signed_in(client)
 
     wrong = await post(client, event(user_id), headers={"Authorization": "Bearer nope"})
     missing = await post(client, event(user_id), headers={})
@@ -185,8 +185,8 @@ async def test_a_body_without_an_event_id_is_a_bad_request(client):
     assert response.status_code == 400
 
 
-async def test_a_refund_that_arrives_before_its_purchase_still_ends_plus(client, sender):
-    user_id, headers = await signed_in(client, sender)
+async def test_a_refund_that_arrives_before_its_purchase_still_ends_plus(client):
+    user_id, headers = await signed_in(client)
     refund = event(
         user_id, "CANCELLATION", "ev-2", at=NOW + timedelta(minutes=5), cancel_reason="CUSTOMER_SUPPORT"
     )
@@ -197,8 +197,8 @@ async def test_a_refund_that_arrives_before_its_purchase_still_ends_plus(client,
     assert await plus(client, headers) is None
 
 
-async def test_an_older_refund_does_not_cancel_a_later_purchase(client, sender):
-    user_id, headers = await signed_in(client, sender)
+async def test_an_older_refund_does_not_cancel_a_later_purchase(client):
+    user_id, headers = await signed_in(client)
     await post(
         client,
         event(user_id, "CANCELLATION", "ev-0", at=NOW - timedelta(days=60), cancel_reason="CUSTOMER_SUPPORT"),
@@ -209,8 +209,8 @@ async def test_an_older_refund_does_not_cancel_a_later_purchase(client, sender):
     assert (await plus(client, headers))["source"] == "store"
 
 
-async def test_only_billing_fields_are_stored_not_user_ids(app, client, sender):
-    user_id, _ = await signed_in(client, sender)
+async def test_only_billing_fields_are_stored_not_user_ids(app, client):
+    user_id, _ = await signed_in(client)
 
     await post(client, event(user_id, subscriber_attributes={"$email": {"value": "a@b.kz"}}))
 
@@ -223,8 +223,8 @@ async def test_only_billing_fields_are_stored_not_user_ids(app, client, sender):
     )
 
 
-async def test_a_purchase_for_a_deleted_learner_grants_nothing(app, client, sender):
-    user_id, headers = await signed_in(client, sender)
+async def test_a_purchase_for_a_deleted_learner_grants_nothing(app, client):
+    user_id, headers = await signed_in(client)
     async with app.state.sessionmaker() as session:
         await session.execute(update(User).where(User.id == user_id).values(deleted_at=NOW))
         await session.commit()
@@ -237,8 +237,8 @@ async def test_a_purchase_for_a_deleted_learner_grants_nothing(app, client, send
         assert (await session.scalar(select(BillingEvent))).user_id is None
 
 
-async def test_strange_values_are_stored_without_failing(app, client, sender):
-    user_id, headers = await signed_in(client, sender)
+async def test_strange_values_are_stored_without_failing(app, client):
+    user_id, headers = await signed_in(client)
 
     huge = await post(client, event(user_id, expiration_at_ms=10**30))
     nul = await post(client, event(user_id, "RENEWAL", "ev-\u0000-2", product_id="plus\u0000month"))
@@ -258,8 +258,8 @@ class TestSandboxOff:
     def settings(self, settings):
         return settings.model_copy(update={"revenuecat_accept_sandbox": False})
 
-    async def test_sandbox_purchases_grant_nothing(self, client, sender):
-        user_id, headers = await signed_in(client, sender)
+    async def test_sandbox_purchases_grant_nothing(self, client):
+        user_id, headers = await signed_in(client)
 
         sandbox = await post(client, event(user_id))
         production = await post(

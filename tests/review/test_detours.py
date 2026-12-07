@@ -18,8 +18,8 @@ async def detour_of(client, headers, level="A1"):
     return (await client.get(f"/v1/path?level={level}", headers=headers)).json()["data"]["detour"]
 
 
-async def test_two_weak_reports_in_a_row_open_a_detour_on_the_latest_task(app, client, sender):
-    user_id, headers = await signed_in(client, sender)
+async def test_two_weak_reports_in_a_row_open_a_detour_on_the_latest_task(app, client):
+    user_id, headers = await signed_in(client)
     await graded_run(app, user_id, TASKS[0], WEAK_FLUENCY)
     after_one = await detour_of(client, headers)
     await graded_run(app, user_id, TASKS[1], WEAK_FLUENCY)
@@ -33,8 +33,8 @@ async def test_two_weak_reports_in_a_row_open_a_detour_on_the_latest_task(app, c
     assert detour["opened_at"].startswith("2026-06-01")
 
 
-async def test_a_strong_report_between_two_weak_ones_breaks_the_streak(app, client, sender):
-    user_id, headers = await signed_in(client, sender)
+async def test_a_strong_report_between_two_weak_ones_breaks_the_streak(app, client):
+    user_id, headers = await signed_in(client)
     await graded_run(app, user_id, TASKS[0], WEAK_FLUENCY)
     await graded_run(app, user_id, TASKS[1])
     await graded_run(app, user_id, TASKS[2], WEAK_FLUENCY)
@@ -42,8 +42,8 @@ async def test_a_strong_report_between_two_weak_ones_breaks_the_streak(app, clie
     assert await detour_of(client, headers) is None
 
 
-async def test_many_corrections_open_a_mistakes_detour_at_once(app, client, sender):
-    user_id, headers = await signed_in(client, sender)
+async def test_many_corrections_open_a_mistakes_detour_at_once(app, client):
+    user_id, headers = await signed_in(client)
     await graded_run(app, user_id, TASKS[0], ScriptedGrader({"task": 0.2}))
 
     await graded_run(app, user_id, TASKS[1], ScriptedGrader({"task": 0.2}, corrections=3))
@@ -52,16 +52,16 @@ async def test_many_corrections_open_a_mistakes_detour_at_once(app, client, send
     assert detour["reason"] == "mistakes" and detour["task_id"] == TASKS[1]
 
 
-async def test_two_corrections_are_not_enough(app, client, sender):
-    user_id, headers = await signed_in(client, sender)
+async def test_two_corrections_are_not_enough(app, client):
+    user_id, headers = await signed_in(client)
 
     await graded_run(app, user_id, TASKS[0], ScriptedGrader(corrections=2))
 
     assert await detour_of(client, headers) is None
 
 
-async def test_task_comes_before_language_before_fluency(app, client, sender):
-    user_id, headers = await signed_in(client, sender)
+async def test_task_comes_before_language_before_fluency(app, client):
+    user_id, headers = await signed_in(client)
     weak = ScriptedGrader({"fluency": 0.1, "language": 0.1, "task": 0.6})
     await graded_run(app, user_id, TASKS[0], weak)
     await graded_run(app, user_id, TASKS[1], weak)
@@ -69,16 +69,16 @@ async def test_task_comes_before_language_before_fluency(app, client, sender):
     assert (await detour_of(client, headers))["reason"] == "task"
 
 
-async def test_an_unscored_area_never_opens_a_detour(app, client, sender):
-    user_id, headers = await signed_in(client, sender)
+async def test_an_unscored_area_never_opens_a_detour(app, client):
+    user_id, headers = await signed_in(client)
     await graded_run(app, user_id, TASKS[0])
     await graded_run(app, user_id, TASKS[1])
 
     assert await detour_of(client, headers) is None  # pronunciation is not_scored (None) in both
 
 
-async def test_finishing_the_detour_task_closes_it_and_the_same_reason_rests_three_days(app, client, sender):
-    user_id, headers = await signed_in(client, sender)
+async def test_finishing_the_detour_task_closes_it_and_the_same_reason_rests_three_days(app, client):
+    user_id, headers = await signed_in(client)
     await graded_run(app, user_id, TASKS[0], WEAK_FLUENCY)
     await graded_run(app, user_id, TASKS[1], WEAK_FLUENCY)
     app.state.clock.advance(hours=2)
@@ -94,8 +94,8 @@ async def test_finishing_the_detour_task_closes_it_and_the_same_reason_rests_thr
     assert reopened["reason"] == "fluency" and reopened["task_id"] == TASKS[2]
 
 
-async def test_another_task_does_not_close_the_detour(app, client, sender):
-    user_id, headers = await signed_in(client, sender)
+async def test_another_task_does_not_close_the_detour(app, client):
+    user_id, headers = await signed_in(client)
     await graded_run(app, user_id, TASKS[0], WEAK_FLUENCY)
     await graded_run(app, user_id, TASKS[1], WEAK_FLUENCY)
 
@@ -104,8 +104,8 @@ async def test_another_task_does_not_close_the_detour(app, client, sender):
     assert (await detour_of(client, headers))["task_id"] == TASKS[1]
 
 
-async def test_only_one_detour_is_open_at_a_time(app, client, sender):
-    user_id, headers = await signed_in(client, sender)
+async def test_only_one_detour_is_open_at_a_time(app, client):
+    user_id, headers = await signed_in(client)
     await graded_run(app, user_id, TASKS[0], WEAK_FLUENCY)
     await graded_run(app, user_id, TASKS[0], WEAK_FLUENCY)
 
@@ -118,8 +118,8 @@ async def test_only_one_detour_is_open_at_a_time(app, client, sender):
     assert open_count == 1 and (await detour_of(client, headers))["reason"] == "fluency"
 
 
-async def test_grading_the_same_run_again_opens_no_second_detour(app, client, sender):
-    user_id, headers = await signed_in(client, sender)
+async def test_grading_the_same_run_again_opens_no_second_detour(app, client):
+    user_id, headers = await signed_in(client)
     await graded_run(app, user_id, TASKS[0], WEAK_FLUENCY)
     run_id = await graded_run(app, user_id, TASKS[1], WEAK_FLUENCY)
     detour = await detour_of(client, headers)
@@ -133,8 +133,8 @@ async def test_grading_the_same_run_again_opens_no_second_detour(app, client, se
     assert await detour_of(client, headers) is None
 
 
-async def test_a_partial_report_neither_opens_nor_breaks_a_streak(app, client, sender):
-    user_id, headers = await signed_in(client, sender)
+async def test_a_partial_report_neither_opens_nor_breaks_a_streak(app, client):
+    user_id, headers = await signed_in(client)
     await graded_run(app, user_id, TASKS[0], WEAK_FLUENCY)
     async with app.state.sessionmaker() as session:
         run_id = await record_start(session, user_id, None, TASKS[2], now=app.state.clock())
@@ -147,12 +147,12 @@ async def test_a_partial_report_neither_opens_nor_breaks_a_streak(app, client, s
     assert (await detour_of(client, headers))["reason"] == "fluency"
 
 
-async def test_skipping_hides_the_detour_and_only_works_once(app, client, sender):
-    user_id, headers = await signed_in(client, sender)
+async def test_skipping_hides_the_detour_and_only_works_once(app, client):
+    user_id, headers = await signed_in(client)
     await graded_run(app, user_id, TASKS[0], WEAK_FLUENCY)
     await graded_run(app, user_id, TASKS[1], WEAK_FLUENCY)
     detour_id = (await detour_of(client, headers))["id"]
-    _, stranger = await signed_in(client, sender, phone="+77019998877")
+    _, stranger = await signed_in(client, account="learner-7019998877")
 
     theirs = await client.post(f"/v1/detours/{detour_id}/skip", headers=stranger)
     skipped = await client.post(f"/v1/detours/{detour_id}/skip", headers=headers)
@@ -167,10 +167,9 @@ async def test_skipping_hides_the_detour_and_only_works_once(app, client, sender
 async def test_the_detour_carries_its_curriculum_mission_and_shows_on_every_level(
     app,
     client,
-    sender,
     curriculum,  # noqa: F811
 ):
-    user_id, headers = await signed_in(client, sender)
+    user_id, headers = await signed_in(client)
     missions = await missions_by_task(app)
     await graded_run(app, user_id, TASKS[0], WEAK_FLUENCY, mission_id=missions[TASKS[0]].id)
     await graded_run(app, user_id, TASKS[1], WEAK_FLUENCY, mission_id=missions[TASKS[1]].id)
@@ -182,8 +181,8 @@ async def test_the_detour_carries_its_curriculum_mission_and_shows_on_every_leve
     assert on_a2 == on_a1
 
 
-async def test_account_deletion_erases_detours(app, client, sender):
-    user_id, _ = await signed_in(client, sender)
+async def test_account_deletion_erases_detours(app, client):
+    user_id, _ = await signed_in(client)
     await graded_run(app, user_id, TASKS[0], WEAK_FLUENCY)
     await graded_run(app, user_id, TASKS[1], WEAK_FLUENCY)
 

@@ -12,7 +12,7 @@ from app.core.config import DatabaseOnlySettings, Settings
 DEPLOY = Path(__file__).resolve().parents[1] / "deploy"
 APP_IMAGE = "uyren-backend:"
 # What an operator must fill in (blank in the example): distinct real-looking secrets.
-FILLED = {"POSTGRES_PASSWORD": "pg-password", "UYREN_JWT_SECRET": "j" * 40, "UYREN_OTP_PEPPER": "p" * 40}
+FILLED = {"POSTGRES_PASSWORD": "pg-password", "UYREN_JWT_SECRET": "j" * 40}
 VARIABLE = re.compile(r"\$\{([A-Z_]+)(?::[?-][^}]*)?\}")
 
 

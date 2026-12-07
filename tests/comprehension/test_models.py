@@ -74,8 +74,8 @@ async def test_library_item_must_exist(app):
         await _add(app, unit_id=unit_id, kind=LISTENING, library_source="listening", library_id="L-NOPE")
 
 
-async def test_comprehension_run_round_trip(app, client, sender):
-    user_id, _ = await learner_at(app, client, sender)
+async def test_comprehension_run_round_trip(app, client):
+    user_id, _ = await learner_at(app, client)
     now = app.state.clock()
     async with app.state.sessionmaker() as session:
         session.add(

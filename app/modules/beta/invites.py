@@ -10,7 +10,7 @@ import uuid
 from datetime import datetime, timedelta
 from typing import Any
 
-from sqlalchemy import select, update
+from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -121,9 +121,6 @@ class InviteGate:
         invite.uses += 1
         await session.flush()
         return invite.id
-
-    async def give_back(self, session: AsyncSession, invite_id: uuid.UUID) -> None:
-        await session.execute(update(Invite).where(Invite.id == invite_id).values(uses=Invite.uses - 1))
 
 
 async def record_use(session: AsyncSession, invite_id: uuid.UUID, user_id: uuid.UUID, now: datetime) -> None:

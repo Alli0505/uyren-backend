@@ -25,8 +25,8 @@ async def rows(app):
         return (await session.scalars(select(Feedback))).all()
 
 
-async def test_feedback_is_stored_for_the_learner(app, client, sender):
-    user_id, headers = await signed_in(client, sender)
+async def test_feedback_is_stored_for_the_learner(app, client):
+    user_id, headers = await signed_in(client)
     run_id = await finished_run(app, user_id, GOOD)
 
     response = await client.post("/v1/feedback", json={**BODY, "run_id": str(run_id)}, headers=headers)
@@ -39,8 +39,8 @@ async def test_feedback_is_stored_for_the_learner(app, client, sender):
     assert row.created_at == app.state.clock()
 
 
-async def test_rating_and_run_are_optional(client, sender):
-    _, headers = await signed_in(client, sender)
+async def test_rating_and_run_are_optional(client):
+    _, headers = await signed_in(client)
     body = {k: v for k, v in BODY.items() if k != "rating"}
 
     response = await client.post(
@@ -62,18 +62,18 @@ async def test_rating_and_run_are_optional(client, sender):
         {"app_version": ""},
     ],
 )
-async def test_bad_feedback_is_a_validation_error(client, sender, change):
-    _, headers = await signed_in(client, sender)
+async def test_bad_feedback_is_a_validation_error(client, change):
+    _, headers = await signed_in(client)
 
     response = await client.post("/v1/feedback", json={**BODY, **change}, headers=headers)
 
     assert response.status_code == 422 and response.json()["error"]["code"] == "validation_error"
 
 
-async def test_someone_elses_run_is_not_found(app, client, sender):
-    other, _ = await signed_in(client, sender, "+77017654321")
+async def test_someone_elses_run_is_not_found(app, client):
+    other, _ = await signed_in(client, "learner-7017654321")
     run_id = await finished_run(app, other, GOOD)
-    _, headers = await signed_in(client, sender)
+    _, headers = await signed_in(client)
 
     theirs = await client.post("/v1/feedback", json={**BODY, "run_id": str(run_id)}, headers=headers)
     missing = await client.post("/v1/feedback", json={**BODY, "run_id": str(uuid.uuid4())}, headers=headers)
@@ -86,8 +86,8 @@ async def test_feedback_needs_sign_in(client):
     assert (await client.post("/v1/feedback", json=BODY)).status_code == 401
 
 
-async def test_feedback_is_limited_per_learner_per_day(app, client, sender):
-    _, headers = await signed_in(client, sender)
+async def test_feedback_is_limited_per_learner_per_day(app, client):
+    _, headers = await signed_in(client)
     app.state.settings = app.state.settings.model_copy(update={"feedback_per_user_per_day": 2})
 
     statuses = [(await client.post("/v1/feedback", json=BODY, headers=headers)).status_code for _ in range(3)]
@@ -95,8 +95,8 @@ async def test_feedback_is_limited_per_learner_per_day(app, client, sender):
     assert statuses == [201, 201, 429]
 
 
-async def test_received_feedback_is_counted(client, sender):
-    _, headers = await signed_in(client, sender)
+async def test_received_feedback_is_counted(client):
+    _, headers = await signed_in(client)
     await client.post("/v1/feedback", json=BODY, headers=headers)
 
     text = (await client.get("/metrics")).text
@@ -104,14 +104,14 @@ async def test_received_feedback_is_counted(client, sender):
     assert value(text, "uyren_feedback_received_total", platform="ios") == 1
 
 
-async def test_deleting_the_account_erases_feedback_and_the_invite_link(app, client, sender, clock):
+async def test_deleting_the_account_erases_feedback_and_the_invite_link(app, client, clock):
     from app.modules.beta.models import InviteUse
-    from tests.beta.helpers import beta_on, invite, request_code, verify
+    from tests.beta.helpers import beta_on, invite, sign_up
 
     beta_on(app)
     granted = await invite(app)
-    phone = "+77015550000"
-    created = await verify(client, phone, await request_code(client, sender, phone), invite_code=granted.code)
+    account = "learner-7015550000"
+    created = await sign_up(client, account, invite_code=granted.code)
     user_id = uuid.UUID(created.json()["data"]["user"]["id"])
     headers = {"Authorization": f"Bearer {created.json()['data']['access_token']}"}
     await client.post("/v1/feedback", json=BODY, headers=headers)

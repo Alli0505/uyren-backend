@@ -10,8 +10,8 @@ def review(client, headers, mistake_id, result):
     return client.post(f"/v1/mistakes/{mistake_id}/review", json={"result": result}, headers=headers)
 
 
-async def test_warmup_gives_at_most_three_due_fixes_longest_due_first(app, client, sender):
-    user_id, headers = await signed_in(client, sender)
+async def test_warmup_gives_at_most_three_due_fixes_longest_due_first(app, client):
+    user_id, headers = await signed_in(client)
     run_id = await graded_run(app, user_id)
     ids = await add_mistakes(app, user_id, run_id, [-1, -5, -3, -2, 2])
 
@@ -24,19 +24,19 @@ async def test_warmup_gives_at_most_three_due_fixes_longest_due_first(app, clien
     assert first["step"] == 0 and first["mastered"] is False
 
 
-async def test_warmup_is_empty_without_due_fixes_and_never_shows_another_learners(app, client, sender):
-    user_id, headers = await signed_in(client, sender)
+async def test_warmup_is_empty_without_due_fixes_and_never_shows_another_learners(app, client):
+    user_id, headers = await signed_in(client)
     run_id = await graded_run(app, user_id)
     await add_mistakes(app, user_id, run_id, [-1])
-    _, stranger = await signed_in(client, sender, phone="+77019998877")
+    _, stranger = await signed_in(client, account="learner-7019998877")
 
     data = (await client.get("/v1/warmup", headers=stranger)).json()["data"]
 
     assert data == {"items": [], "due": 0, "words": [], "grammar": None}
 
 
-async def test_right_moves_a_fix_one_step_and_a_double_tap_is_refused(app, client, sender):
-    user_id, headers = await signed_in(client, sender)
+async def test_right_moves_a_fix_one_step_and_a_double_tap_is_refused(app, client):
+    user_id, headers = await signed_in(client)
     run_id = await graded_run(app, user_id)
     [mistake_id] = await add_mistakes(app, user_id, run_id, [-1])
 
@@ -50,8 +50,8 @@ async def test_right_moves_a_fix_one_step_and_a_double_tap_is_refused(app, clien
     assert again.status_code == 409 and again.json()["error"]["code"] == "not_due"
 
 
-async def test_again_sends_a_fix_back_to_the_start_for_tomorrow(app, client, sender):
-    user_id, headers = await signed_in(client, sender)
+async def test_again_sends_a_fix_back_to_the_start_for_tomorrow(app, client):
+    user_id, headers = await signed_in(client)
     run_id = await graded_run(app, user_id)
     [mistake_id] = await add_mistakes(app, user_id, run_id, [-1])
     await review(client, headers, mistake_id, "right")
@@ -65,8 +65,8 @@ async def test_again_sends_a_fix_back_to_the_start_for_tomorrow(app, client, sen
     assert datetime.fromisoformat(item["next_review_at"]) == app.state.clock() + timedelta(days=1)
 
 
-async def test_four_rights_in_a_row_master_a_fix(app, client, sender):
-    user_id, headers = await signed_in(client, sender)
+async def test_four_rights_in_a_row_master_a_fix(app, client):
+    user_id, headers = await signed_in(client)
     run_id = await graded_run(app, user_id)
     [mistake_id] = await add_mistakes(app, user_id, run_id, [-1])
 
@@ -86,19 +86,19 @@ async def test_four_rights_in_a_row_master_a_fix(app, client, sender):
     assert late.status_code == 409
 
 
-async def test_a_learner_cannot_review_someone_elses_fix(app, client, sender):
-    user_id, _ = await signed_in(client, sender)
+async def test_a_learner_cannot_review_someone_elses_fix(app, client):
+    user_id, _ = await signed_in(client)
     run_id = await graded_run(app, user_id)
     [mistake_id] = await add_mistakes(app, user_id, run_id, [-1])
-    _, stranger = await signed_in(client, sender, phone="+77019998877")
+    _, stranger = await signed_in(client, account="learner-7019998877")
 
     response = await review(client, stranger, mistake_id, "right")
 
     assert response.status_code == 404
 
 
-async def test_review_takes_only_right_or_again(app, client, sender):
-    user_id, headers = await signed_in(client, sender)
+async def test_review_takes_only_right_or_again(app, client):
+    user_id, headers = await signed_in(client)
     run_id = await graded_run(app, user_id)
     [mistake_id] = await add_mistakes(app, user_id, run_id, [-1])
 

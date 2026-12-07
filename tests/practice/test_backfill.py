@@ -15,8 +15,8 @@ from tests.practice.helpers import learner_at, seed_words, word_row
 WORDS = ["tea", "menu", "bill", "plov", "juice", "salad", "soup", "bread"]
 
 
-async def test_backfill_spreads_reviews_over_seven_days_and_is_idempotent(app, client, sender, clock):
-    user_id, _ = await learner_at(app, client, sender, "A2")
+async def test_backfill_spreads_reviews_over_seven_days_and_is_idempotent(app, client, clock):
+    user_id, _ = await learner_at(app, client, "A2")
     # Reports graded before the word list existed: grade them, then forget their words.
     for word in WORDS:
 

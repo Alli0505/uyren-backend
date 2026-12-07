@@ -37,9 +37,9 @@ async def finish(app, user_id, mission, when, texts=("Hello there my friend",), 
     return run_id
 
 
-async def test_path_units_say_whether_they_are_passed(app, client, sender):
+async def test_path_units_say_whether_they_are_passed(app, client):
     missions = await curriculum(app)
-    user_id, headers = await signed_in(client, sender)
+    user_id, headers = await signed_in(client)
     await finish(app, user_id, missions["S-A1-FA-05"], NOW)
 
     path = (await client.get("/v1/path?level=A1", headers=headers)).json()["data"]
@@ -47,9 +47,9 @@ async def test_path_units_say_whether_they_are_passed(app, client, sender):
     assert [u["passed"] for u in path["units"]] == [True, False]
 
 
-async def test_level_progress_counts_passed_units(app, client, sender):
+async def test_level_progress_counts_passed_units(app, client):
     missions = await curriculum(app)
-    user_id, headers = await signed_in(client, sender)
+    user_id, headers = await signed_in(client)
     await finish(app, user_id, missions["S-A1-FA-05"], NOW)
 
     level = (await client.get("/v1/progress?level=A1", headers=headers)).json()["data"]["level"]
@@ -63,9 +63,9 @@ async def test_level_progress_counts_passed_units(app, client, sender):
     assert level["clips"] is None
 
 
-async def test_a_completed_level_offers_first_and_latest_clips(app, client, sender):
+async def test_a_completed_level_offers_first_and_latest_clips(app, client):
     missions = await curriculum(app)
-    user_id, headers = await signed_in(client, sender)
+    user_id, headers = await signed_in(client)
     first = await finish(
         app,
         user_id,
@@ -90,9 +90,9 @@ async def test_a_completed_level_offers_first_and_latest_clips(app, client, send
     assert audio.status_code == 200
 
 
-async def test_clips_skip_non_english_turns(app, client, sender):
+async def test_clips_skip_non_english_turns(app, client):
     missions = await curriculum(app)
-    user_id, headers = await signed_in(client, sender)
+    user_id, headers = await signed_in(client)
     await finish(
         app,
         user_id,

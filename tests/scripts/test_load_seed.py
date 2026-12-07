@@ -71,10 +71,8 @@ async def test_tokens_are_minted_with_the_requested_ttl_only(app, settings, cloc
         mint_tokens(settings, [user_id], ttl_s=MAX_TTL_S + 1, clock=clock)
 
 
-async def test_cleanup_deletes_only_load_learners_with_their_runs_and_audio(
-    app, client, sender, clock, tmp_path
-):
-    real_user, _ = await signed_in(client, sender)
+async def test_cleanup_deletes_only_load_learners_with_their_runs_and_audio(app, client, clock, tmp_path):
+    real_user, _ = await signed_in(client)
     [load_user] = await seed(app.state.sessionmaker, 1, clock())
     load_run = await finished_run(app, load_user, GOOD)
     real_run = await finished_run(app, real_user, GOOD)

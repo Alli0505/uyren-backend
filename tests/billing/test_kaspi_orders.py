@@ -34,8 +34,8 @@ async def plus_of(client, headers):
     return (await client.get("/v1/billing/status", headers=headers)).json()["data"]
 
 
-async def test_an_order_is_pending_with_a_checkout_link(client, sender):
-    _, headers = await signed_in(client, sender)
+async def test_an_order_is_pending_with_a_checkout_link(client):
+    _, headers = await signed_in(client)
 
     created = await order(client, headers)
 
@@ -46,8 +46,8 @@ async def test_an_order_is_pending_with_a_checkout_link(client, sender):
     assert (await plus_of(client, headers))["checkout"] == {"kaspi": True}
 
 
-async def test_paying_grants_thirty_days_of_plus(client, sender):
-    _, headers = await signed_in(client, sender)
+async def test_paying_grants_thirty_days_of_plus(client):
+    _, headers = await signed_in(client)
     created = await order(client, headers)
 
     page = await client.get(f"/v1/billing/dev/checkout/{created['order_id']}")
@@ -67,8 +67,8 @@ async def test_paying_grants_thirty_days_of_plus(client, sender):
     }
 
 
-async def test_a_payment_reported_twice_grants_once(client, sender):
-    _, headers = await signed_in(client, sender)
+async def test_a_payment_reported_twice_grants_once(client):
+    _, headers = await signed_in(client)
     created = await order(client, headers)
 
     await pay(client, created["order_id"])
@@ -77,8 +77,8 @@ async def test_a_payment_reported_twice_grants_once(client, sender):
     assert (await plus_of(client, headers))["plus"]["expires_at"] == (NOW + timedelta(days=30)).isoformat()
 
 
-async def test_a_year_bought_during_prepaid_plus_starts_when_that_plus_ends(app, client, sender):
-    user_id, headers = await signed_in(client, sender)
+async def test_a_year_bought_during_prepaid_plus_starts_when_that_plus_ends(app, client):
+    user_id, headers = await signed_in(client)
     await grant_plus(app, user_id, NOW, days=10, source="kaspi")
     created = await order(client, headers, "plus_year")
 
@@ -90,10 +90,8 @@ async def test_a_year_bought_during_prepaid_plus_starts_when_that_plus_ends(app,
     assert status["plus"]["expires_at"] == (NOW + timedelta(days=10 + 365)).isoformat()
 
 
-async def test_an_unpaid_order_reads_expired_after_thirty_minutes_but_a_late_payment_counts(
-    app, client, sender
-):
-    _, headers = await signed_in(client, sender)
+async def test_an_unpaid_order_reads_expired_after_thirty_minutes_but_a_late_payment_counts(app, client):
+    _, headers = await signed_in(client)
     created = await order(client, headers)
     async with app.state.sessionmaker() as session:
         await session.execute(
@@ -110,9 +108,9 @@ async def test_an_unpaid_order_reads_expired_after_thirty_minutes_but_a_late_pay
     assert (await plus_of(client, headers))["plan"] == "plus"
 
 
-async def test_learners_see_only_their_own_orders(client, sender):
-    _, headers = await signed_in(client, sender)
-    _, stranger = await signed_in(client, sender, phone="+77019998877")
+async def test_learners_see_only_their_own_orders(client):
+    _, headers = await signed_in(client)
+    _, stranger = await signed_in(client, account="learner-7019998877")
     created = await order(client, headers)
 
     response = await client.get(f"/v1/billing/kaspi/orders/{created['order_id']}", headers=stranger)
@@ -120,16 +118,16 @@ async def test_learners_see_only_their_own_orders(client, sender):
     assert response.status_code == 404
 
 
-async def test_an_unknown_product_is_refused(client, sender):
-    _, headers = await signed_in(client, sender)
+async def test_an_unknown_product_is_refused(client):
+    _, headers = await signed_in(client)
 
     response = await client.post("/v1/billing/kaspi/orders", json={"product": "gold"}, headers=headers)
 
     assert response.status_code == 422
 
 
-async def test_more_than_ten_orders_an_hour_are_refused(app, client, sender):
-    _, headers = await signed_in(client, sender)
+async def test_more_than_ten_orders_an_hour_are_refused(app, client):
+    _, headers = await signed_in(client)
     for _ in range(10):
         await pay(client, (await order(client, headers))["order_id"])  # paid: not pending any more
 
@@ -146,8 +144,8 @@ async def test_paying_an_unknown_order_is_not_found(client):
     assert response.status_code == 404
 
 
-async def test_kaspi_time_is_not_queued_behind_a_store_subscription(app, client, sender):
-    user_id, headers = await signed_in(client, sender)
+async def test_kaspi_time_is_not_queued_behind_a_store_subscription(app, client):
+    user_id, headers = await signed_in(client)
     await grant_plus(app, user_id, NOW, days=10, source="store")
     created = await order(client, headers)
 
@@ -158,8 +156,8 @@ async def test_kaspi_time_is_not_queued_behind_a_store_subscription(app, client,
     assert kaspi.starts_at == NOW and kaspi.expires_at == NOW + timedelta(days=30)
 
 
-async def test_at_most_three_orders_wait_for_payment(app, client, sender):
-    _, headers = await signed_in(client, sender)
+async def test_at_most_three_orders_wait_for_payment(app, client):
+    _, headers = await signed_in(client)
     for _ in range(3):
         await order(client, headers)
 
@@ -168,10 +166,10 @@ async def test_at_most_three_orders_wait_for_payment(app, client, sender):
     assert response.status_code == 429 and response.json()["error"]["code"] == "too_many_pending_orders"
 
 
-async def test_parallel_orders_cannot_pass_the_pending_cap(app, client, sender):
+async def test_parallel_orders_cannot_pass_the_pending_cap(app, client):
     import asyncio
 
-    _, headers = await signed_in(client, sender)
+    _, headers = await signed_in(client)
 
     responses = await asyncio.gather(
         *(

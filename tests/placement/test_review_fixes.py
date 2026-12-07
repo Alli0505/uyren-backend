@@ -16,8 +16,8 @@ from tests.placement.test_level_and_finish import placement_run
 from tests.placement.test_session import make, start
 
 
-async def test_a_placement_is_not_a_mission_in_progress(app, client, sender):
-    user_id, headers = await signed_in(client, sender)
+async def test_a_placement_is_not_a_mission_in_progress(app, client):
+    user_id, headers = await signed_in(client)
     await placement_run(app, user_id)
 
     data = (await client.get("/v1/progress?level=A1", headers=headers)).json()["data"]
@@ -27,8 +27,8 @@ async def test_a_placement_is_not_a_mission_in_progress(app, client, sender):
     assert all(day["missions"] == 0 for day in data["week"])
 
 
-async def test_a_placement_has_no_report_and_is_not_a_path_mission(app, client, sender):
-    user_id, headers = await signed_in(client, sender)
+async def test_a_placement_has_no_report_and_is_not_a_path_mission(app, client):
+    user_id, headers = await signed_in(client)
     run_id = await placement_run(app, user_id)
 
     report = await client.get(f"/v1/runs/{run_id}/report", headers=headers)
@@ -38,8 +38,8 @@ async def test_a_placement_has_no_report_and_is_not_a_path_mission(app, client, 
         assert await finished_task_ids(session, user_id) == set()
 
 
-async def test_an_older_placement_never_overwrites_a_newer_level(app, client, sender):
-    user_id, headers = await signed_in(client, sender)
+async def test_an_older_placement_never_overwrites_a_newer_level(app, client):
+    user_id, headers = await signed_in(client)
     run_id = await placement_run(app, user_id)
     app.state.clock.advance(minutes=5)
     await client.put("/v1/level", json={"level": "C1"}, headers=headers)
@@ -52,8 +52,8 @@ async def test_an_older_placement_never_overwrites_a_newer_level(app, client, se
     assert row.level == "C1" and row.source == CHOSEN
 
 
-async def test_the_sweeper_sets_a_level_that_was_lost_at_finish(app, client, sender):
-    user_id, _ = await signed_in(client, sender)
+async def test_the_sweeper_sets_a_level_that_was_lost_at_finish(app, client):
+    user_id, _ = await signed_in(client)
     run_id = await placement_run(app, user_id, finish=False)
     async with app.state.sessionmaker() as session:
         await record_finish(session, run_id, 5, [], 5, now=app.state.clock())  # the level write failed
@@ -70,8 +70,8 @@ async def test_the_sweeper_sets_a_level_that_was_lost_at_finish(app, client, sen
         assert await _rescore_placements(session, app.state.clock()) == 0  # once only
 
 
-async def test_no_level_is_written_for_a_deleted_learner(app, client, sender):
-    user_id, _ = await signed_in(client, sender)
+async def test_no_level_is_written_for_a_deleted_learner(app, client):
+    user_id, _ = await signed_in(client)
     async with app.state.sessionmaker() as session:
         await session.execute(update(User).where(User.id == user_id).values(deleted_at=app.state.clock()))
         await session.commit()

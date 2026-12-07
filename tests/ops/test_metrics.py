@@ -12,7 +12,7 @@ from app.modules.assessment.pipeline import queue_assessment
 from app.modules.ops import scrape
 from app.modules.ops.job_stats import REMINDERS_KEY, publish_reminder_run
 from tests.assessment.helpers import GOOD, finished_run, signed_in
-from tests.conftest import TEST_DB_URL, FakeQueue, FakeSender
+from tests.conftest import TEST_DB_URL, FakeQueue
 from tests.ops.helpers import value
 from tests.prod_settings import PROD
 
@@ -34,9 +34,7 @@ async def test_metrics_are_open_in_dev_and_test_without_a_token(client):
 
 
 def app_with(settings: Settings, redis):
-    return create_app(
-        settings, redis=redis, sender=FakeSender(), grading_queue=FakeQueue(), purge_queue=FakeQueue()
-    )
+    return create_app(settings, redis=redis, grading_queue=FakeQueue(), purge_queue=FakeQueue())
 
 
 async def test_a_metrics_token_is_required_once_set(_schema, settings, redis):
@@ -108,8 +106,8 @@ async def test_an_unhandled_error_counts_as_a_500(app):
     assert value(text, "uyren_http_requests_total", route="/boom", status="500") == 1
 
 
-async def test_the_grading_backlog_is_read_from_the_database(app, client, sender, clock):
-    user_id, _ = await signed_in(client, sender)
+async def test_the_grading_backlog_is_read_from_the_database(app, client, clock):
+    user_id, _ = await signed_in(client)
     run_id = await finished_run(app, user_id, GOOD)
     async with app.state.sessionmaker() as session:
         await queue_assessment(session, run_id, now=clock())
@@ -174,8 +172,8 @@ async def test_publishing_a_reminder_run_tolerates_a_missing_redis(clock):
     await publish_reminder_run(None, clock(), {"sent": 1})
 
 
-async def test_old_finished_assessments_are_not_counted(app, client, sender, clock):
-    user_id, _ = await signed_in(client, sender)
+async def test_old_finished_assessments_are_not_counted(app, client, clock):
+    user_id, _ = await signed_in(client)
     run_id = await finished_run(app, user_id, GOOD)
     async with app.state.sessionmaker() as session:
         await queue_assessment(session, run_id, now=clock() - timedelta(hours=3))

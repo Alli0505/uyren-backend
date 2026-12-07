@@ -70,8 +70,7 @@ def test_prod_refuses_dev_sign_in():
 
 def test_the_app_wires_the_switch_into_the_verifier(settings):
     from app.main import create_app
-    from tests.conftest import FakeSender
 
-    app = create_app(settings.model_copy(update={"dev_social_sign_in": True}), sender=FakeSender())
+    app = create_app(settings.model_copy(update={"dev_social_sign_in": True}))
 
     assert app.state.social_verifier.accepts_dev_tokens is True
