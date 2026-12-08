@@ -116,7 +116,7 @@ def test_the_stub_grader_writes_english_notes_too():
 
 
 def test_the_pronunciation_note_has_english():
-    assert all(english(pronunciation_area(score).note_en) for score in (1.5, 0.9, 0.2))
+    assert all(english(pronunciation_area(score).note_en) for score in (2.5, 1.5, 0.3))
 
 
 def test_the_grading_prompt_asks_for_simple_english_feedback():

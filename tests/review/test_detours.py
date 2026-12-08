@@ -1,9 +1,12 @@
 """Detours: one optional extra mission when the reports show the same weak spot (docs/detours-v1.md)."""
 
+import pytest
 from sqlalchemy import func, select, update
 
 from app.modules.account.purge import purge_user
+from app.modules.assessment.models import Assessment
 from app.modules.assessment.pipeline import assess_run, mark_partial
+from app.modules.assessment.report import Area, is_weak
 from app.modules.identity.models import User
 from app.modules.mission.runs import record_finish, record_start
 from app.modules.review.models import Detour
@@ -193,3 +196,31 @@ async def test_account_deletion_erases_detours(app, client):
         left = await session.scalar(select(func.count()).select_from(Detour).where(Detour.user_id == user_id))
 
     assert left == 0
+
+
+def test_weak_is_judged_against_each_areas_own_maximum():
+    """Below 0.7 of 1.5 on an old report is below 1.17 of 2.5 on a new one."""
+    assert [is_weak(Area(id="task", score=s, max=1.5)) for s in (0.6, 0.7)] == [True, False]
+    assert [is_weak(Area(id="task", score=s, max=2.5)) for s in (1.1, 1.2)] == [True, False]
+    assert not is_weak(Area(id="pronunciation", score=None, not_scored=True))
+
+
+@pytest.mark.parametrize(("old_fluency", "opens"), [(0.6, True), (1.0, False)])
+async def test_an_old_report_and_a_new_one_are_compared_fairly(app, client, old_fluency, opens):
+    """A fluency of 1.0 was fine out of 1.5 and is weak out of 2.5: the same number, read by its own scale."""
+    user_id, headers = await signed_in(client)
+    old = await graded_run(app, user_id, TASKS[0])
+    async with app.state.sessionmaker() as session:  # as graded before the scale changed
+        row = await session.scalar(select(Assessment).where(Assessment.run_id == old))
+        areas = [
+            {**a, "max": 1.5, "score": old_fluency if a["id"] == "fluency" else a["score"] and 1.5}
+            for a in row.report["areas"]
+        ]
+        row.report = {**row.report, "areas": areas, "total": 5.0, "max_total": 6.0}
+        await session.commit()
+    await graded_run(app, user_id, TASKS[1], ScriptedGrader({"fluency": 1.0}))
+
+    detour = await detour_of(client, headers)
+
+    assert (detour is not None) is opens
+    assert detour is None or detour["reason"] == "fluency"

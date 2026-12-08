@@ -4,6 +4,7 @@ The grammar headline counts the learner's current level only: a reachable goal p
 topics are never assumed known (owner, 1 Dec 2026)."""
 
 import uuid
+from collections import Counter
 from typing import Any
 
 from sqlalchemy import func, select
@@ -13,6 +14,7 @@ from app.modules.assessment.skills import speaking_skill
 from app.modules.comprehension.skills import comprehension_skill
 from app.modules.library.models import LibraryItem
 from app.modules.library.repository import LEVEL_ORDER
+from app.modules.practice.groups import Group, group_for, sort_key
 from app.modules.practice.mastery import MASTERED, NEW, PRACTISING
 from app.modules.practice.models import LearnerWord, TopicProgress
 from app.modules.writing.skills import writing_skill
@@ -82,10 +84,14 @@ def _share_right(row: TopicProgress | None) -> float:
 
 async def topic_list(session: AsyncSession, user_id: uuid.UUID, level: str) -> dict[str, Any]:
     """Current level first, then lower levels (nearest first). Within a level: practising (weakest first),
-    new (tilmate order), mastered."""
+    new (tilmate order), mastered. `groups` are the main parts the topics fall under (each topic names its
+    own in `group_id`), with how many of the listed topics each has and how many of those are mastered."""
     progress = await _progress(session, user_id)
     rank = {PRACTISING: 0, NEW: 1, MASTERED: 2}
     out: list[dict[str, Any]] = []
+    found: dict[str, Group] = {}
+    totals: Counter[str] = Counter()
+    mastered: Counter[str] = Counter()
     for lvl in [level, *reversed(_below(level))]:
         rows = []
         for order, topic in enumerate(await _topics(session, [lvl])):
@@ -95,6 +101,10 @@ async def topic_list(session: AsyncSession, user_id: uuid.UUID, level: str) -> d
             rows.append((rank.get(state, 1), weak, order, topic, state))
         for _, _, _, topic, state in sorted(rows, key=lambda r: r[:3]):
             p = topic.payload
+            group = group_for(p.get("category") if isinstance(p.get("category"), str) else None)
+            found[group.id] = group
+            totals[group.id] += 1
+            mastered[group.id] += state == MASTERED
             out.append(
                 {
                     "id": topic.id,
@@ -102,7 +112,21 @@ async def topic_list(session: AsyncSession, user_id: uuid.UUID, level: str) -> d
                     "category": p.get("category") or "",
                     "name_kk": p.get("topic_name_kk") or "",
                     "name_ru": p.get("topic_name_ru") or "",
+                    "name_en": p.get("topic_name_en") or "",
                     "state": state,
+                    "group_id": group.id,
                 }
             )
-    return {"level": level, "topics": out}
+    groups = [
+        {
+            "id": group.id,
+            "title_en": group.title_en,
+            "title_kk": group.title_kk,
+            "title_ru": group.title_ru,
+            "order": order,
+            "total": totals[group.id],
+            "mastered": mastered[group.id],
+        }
+        for order, group in enumerate(sorted(found.values(), key=sort_key), start=1)
+    ]
+    return {"level": level, "topics": out, "groups": groups}

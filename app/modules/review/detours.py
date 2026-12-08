@@ -11,7 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import AppError
 from app.modules.assessment.models import DONE, Assessment
-from app.modules.assessment.report import Report
+from app.modules.assessment.report import Report, is_weak, stored_report
 from app.modules.content.models import TilmateTask
 from app.modules.curriculum.models import Mission, Unit
 from app.modules.curriculum.service import published_version
@@ -23,7 +23,6 @@ logger = logging.getLogger("uyren.review")
 
 MISTAKES = "mistakes"
 AREA_ORDER = ("task", "language", "fluency", "pronunciation")  # first weak one wins
-WEAK_BELOW = 0.7  # of 1.5
 MISTAKES_FOR_DETOUR = 3
 REASON_REST = timedelta(days=3)
 OPEN_WITHIN = timedelta(days=1)  # only a run finished this recently may open a detour
@@ -111,11 +110,13 @@ async def _latest_done_reports(session: AsyncSession, user_id: uuid.UUID) -> lis
             .limit(2)
         )
     ).all()
-    return [(Report.model_validate(raw), task_id) for raw, task_id in rows if raw]
+    return [(stored_report(raw), task_id) for raw, task_id in rows if raw]
 
 
 def _weak_areas(report: Report) -> set[str]:
-    return {a.id for a in report.areas if a.score is not None and a.score < WEAK_BELOW}
+    """Areas scored below 0.7 of 1.5 (1.17 of 2.5), each judged against its own maximum: an old report and
+    a new one are compared fairly."""
+    return {a.id for a in report.areas if is_weak(a)}
 
 
 def _reasons(report: Report, latest: list[tuple[Report, str]]) -> list[tuple[str, str | None]]:

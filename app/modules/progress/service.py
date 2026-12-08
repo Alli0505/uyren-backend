@@ -11,12 +11,20 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import AppError
 from app.modules.assessment.models import DONE, Assessment
+from app.modules.assessment.report import (
+    AREA_MAX,
+    LEGACY_MAX_TOTAL,
+    MAX_TOTAL,
+    normalised_area_score,
+    normalised_total,
+)
 from app.modules.comprehension.models import ComprehensionRun
 from app.modules.content.models import TilmateTask
 from app.modules.curriculum.builder import LEVELS
 from app.modules.curriculum.service import path_for
 from app.modules.mission.runs import MissionRun, MissionTurn
 from app.modules.mission.script import PLACEMENT_TASK_ID
+from app.modules.placement.levelup import path_completed
 from app.modules.practice.skills import skills
 from app.modules.progress.days import Streak, local_day, streaks, week
 from app.modules.writing.models import GRADED, WritingAttempt
@@ -66,6 +74,8 @@ def _history_item(run: MissionRun, task: TilmateTask, assessment: Assessment | N
         "finished_at": run.finished_at.isoformat() if run.finished_at else None,
         "report_status": assessment.status if assessment is not None else "queued",
         "total": report.get("total") if report else None,
+        # What `total` is out of: 6 for reports graded before 8 Dec 2026, 10 since.
+        "max_total": (report.get("max_total") or LEGACY_MAX_TOTAL) if report else None,
         "band": report.get("band") if report else None,
     }
 
@@ -151,6 +161,7 @@ async def progress(session: AsyncSession, user_id: uuid.UUID, level: str, now: d
         "totals": {"missions": counts.total(), "minutes_spoken": int(spoken_ms) // 60_000},
         "trend": trend,
         "areas": areas,
+        "scale": {"max_total": MAX_TOTAL, "area_max": AREA_MAX},  # what `trend` and `areas` are out of
         "level": await _level(session, user_id, level),
         "skills": await skills(session, user_id, level),  # grammar and vocabulary (docs/practice-v1.md)
     }
@@ -172,23 +183,25 @@ async def _trend_and_areas(
     ).all()
     rows = list(reversed(rows))
     trend = [
-        {"run_id": str(run_id), "finished_at": finished_at.isoformat(), "total": report.get("total")}
+        {"run_id": str(run_id), "finished_at": finished_at.isoformat(), "total": normalised_total(report)}
         for run_id, finished_at, report in rows
     ]
     scores: dict[str, list[float]] = {area: [] for area in AREAS}
     for _, _, report in rows:
         for area in report.get("areas", []):
-            if area.get("id") in scores and area.get("score") is not None and not area.get("not_scored"):
-                scores[area["id"]].append(area["score"])
+            score = None if area.get("not_scored") else normalised_area_score(area)
+            if area.get("id") in scores and score is not None:
+                scores[area["id"]].append(score)
     areas = {area: (round(sum(v) / len(v), 2) if v else None) for area, v in scores.items()}
     return trend, areas
 
 
 async def _level(session: AsyncSession, user_id: uuid.UUID, level: str) -> dict[str, Any]:
-    path = await path_for(session, user_id, level)
+    path = await path_for(session, user_id, level, writing=True)
     units = path["units"]
     passed = sum(1 for unit in units if unit["passed"])
-    completed = bool(units) and passed == len(units)
+    # The same rule that moves the learner up: «complete» only when every mission of the level is done.
+    completed = path_completed(path)
     index = LEVELS.index(level)
     return {
         "code": level,

@@ -5,13 +5,35 @@ Dana or chosen by hand, and the app opens the path at that level.
 
 ## Learner level
 
-- `GET /v1/level` → `{"level": "B1" | null, "source": "placement" | "chosen" | null, "updated_at": … | null,
-  "placement_available": true}`. `level: null` means never set: the app offers the placement call (or A1).
-  `placement_available` is false once today's placement is used (see limits).
-- `PUT /v1/level` with `{"level": "A2"}` → the same object, `source: "chosen"`. Any of A1, A2, B1, B2, C1.
+- `GET /v1/level` → `{"level": "B1" | null, "source": "placement" | "chosen" | "path_completed" | null,
+  "updated_at": … | null, "placement_available": true, "can_choose": false}`. `level: null` means never set: the
+  app offers the placement call (or a choice). `placement_available` is false once today's placement is used (see
+  limits). `can_choose` is true only while there is no level.
+- `PUT /v1/level` with `{"level": "A2"}` → the same object, `source: "chosen"`. Any of A1, A2, B1, B2, C1. **Only
+  the first choice** (onboarding): once the learner has a level, a different one is refused with `409
+  level_locked`. Sending the level they already have changes nothing and answers `200`.
 - A finished placement sets the level with `source: "placement"`, replacing any earlier level: taking the
   check is an explicit request.
 - Account deletion erases the level.
+
+### How a level changes (owner, 8 Dec 2026)
+
+"Level should be upgraded only by level check or by finishing all the tasks of previous level."
+
+1. **The level check** sets it (as before), up or down.
+2. **Finishing the path of the level** moves it up one level, `source: "path_completed"`: when every mission
+   the level's path shows is `done` — speaking tasks, checkpoints, listening, reading and writing missions alike
+   (retired ones are not shown and do not count) — and the level is not C1. It is checked whenever the level is
+   read: `GET /v1/level`, `GET /v1/path`, `GET /v1/progress` (module `app/modules/placement/levelup.py`), not
+   when a mission ends, so a learner who finished a level before this rule existed is moved up too. It is safe to
+   repeat (the move is "from this level to the next", done once), goes on through levels already finished, and
+   never gives a level to a learner who has none.
+   The path and progress responses carry `learner_level: {level, source, updated_at}`; the app compares it
+   with the level it shows and, when `source` is `path_completed`, celebrates and reloads the path at the new level.
+3. **By hand** only once, in onboarding (above). The profile no longer offers a level picker.
+
+A level check taken later still wins (rule 1); if it places the learner below a level whose path they have
+finished, the next read moves them up again (rule 2).
 
 ## Placement call
 

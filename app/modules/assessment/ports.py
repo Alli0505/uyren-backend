@@ -25,7 +25,7 @@ class TurnInput:
 
 @dataclass(frozen=True)
 class PronunciationResult:
-    score: float  # 0..1.5
+    score: float  # 0..AREA_MAX (2.5)
     words: list[dict] = field(default_factory=list)
 
 

@@ -9,7 +9,9 @@ from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import AppError
-from app.modules.comprehension.runs import finished_item_ids
+from app.modules.assessment.latest import latest_graded_run_ids
+from app.modules.comprehension.models import ComprehensionRun
+from app.modules.comprehension.runs import finished_item_ids, latest_runs, result_view
 from app.modules.content.models import TilmateTask
 from app.modules.content.writing_models import WritingTask
 from app.modules.curriculum.builder import ItemRef, TaskRef, build_draft, place_comprehension, place_writing
@@ -28,7 +30,8 @@ from app.modules.curriculum.themes import can_do_en
 from app.modules.library.models import LibraryItem
 from app.modules.mission.runs import finished_task_ids
 from app.modules.practice.words import stems
-from app.modules.writing.runs import best_totals
+from app.modules.writing.report import MAX_TOTAL as WRITING_MAX_TOTAL
+from app.modules.writing.runs import best_totals, latest_graded_attempt_ids
 
 
 async def create_draft_from_mirror(session: AsyncSession, label: str, now: datetime) -> CurriculumVersion:
@@ -156,7 +159,9 @@ _COMPREHENSION_TYPE_NAMES = {
 }
 
 
-def _task_view(mission: Mission, task: TilmateTask, state: str) -> dict[str, Any]:
+def _task_view(
+    mission: Mission, task: TilmateTask, state: str, last_run_id: uuid.UUID | None
+) -> dict[str, Any]:
     payload = task.payload
     return {
         "id": str(mission.id),
@@ -167,13 +172,17 @@ def _task_view(mission: Mission, task: TilmateTask, state: str) -> dict[str, Any
         "type_name_kk": payload.get("type_name_kk"),
         "type_name_ru": payload.get("type_name_ru"),
         "type_name_en": payload.get("type_name_en"),
+        # The latest run with a finished report (`GET /v1/runs/{id}/report`); null before any.
+        "last_run_id": str(last_run_id) if last_run_id else None,
     }
 
 
 _WRITING_TYPE_NAMES = ("Жазу", "Письмо", "Writing")  # (kk, ru, en)
 
 
-def _writing_view(mission: Mission, task: WritingTask, state: str, best: float | None) -> dict[str, Any]:
+def _writing_view(
+    mission: Mission, task: WritingTask, state: str, best: float | None, last_attempt_id: uuid.UUID | None
+) -> dict[str, Any]:
     payload = task.payload
     return {
         "id": str(mission.id),
@@ -191,10 +200,15 @@ def _writing_view(mission: Mission, task: WritingTask, state: str, best: float |
         "words_min": payload.get("words_min"),
         "words_max": payload.get("words_max"),
         "best_total": best,
+        "max_total": float(WRITING_MAX_TOTAL),  # what `best_total` is out of (tilmate's Writing scale)
+        # The latest graded text (`GET /v1/writing/attempts/{id}`); null before any.
+        "last_attempt_id": str(last_attempt_id) if last_attempt_id else None,
     }
 
 
-def _item_view(mission: Mission, item: LibraryItem, state: str) -> dict[str, Any]:
+def _item_view(
+    mission: Mission, item: LibraryItem, state: str, last: ComprehensionRun | None
+) -> dict[str, Any]:
     payload = item.payload
     title_ru = str(payload.get("title_ru") or payload.get("title_en") or "")
     type_kk, type_ru, type_en = _COMPREHENSION_TYPE_NAMES[mission.kind]
@@ -213,6 +227,7 @@ def _item_view(mission: Mission, item: LibraryItem, state: str) -> dict[str, Any
         "type_name_kk": type_kk,
         "type_name_ru": type_ru,
         "type_name_en": type_en,
+        "last_result": result_view(last, item.payload_hash) if last else None,
     }
 
 
@@ -222,6 +237,9 @@ class _Step:
     target: TilmateTask | LibraryItem | WritingTask
     finished: bool
     best: float | None = None  # a writing mission's best graded total
+    # The latest finished result: a graded run's id (speaking), a run (listening, reading), a graded text's
+    # id (writing).
+    last: Any = None
 
     @property
     def retired(self) -> bool:
@@ -229,10 +247,10 @@ class _Step:
 
     def view(self, state: str) -> dict[str, Any]:
         if isinstance(self.target, TilmateTask):
-            return _task_view(self.mission, self.target, state)
+            return _task_view(self.mission, self.target, state, self.last)
         if isinstance(self.target, WritingTask):
-            return _writing_view(self.mission, self.target, state, self.best)
-        return _item_view(self.mission, self.target, state)
+            return _writing_view(self.mission, self.target, state, self.best, self.last)
+        return _item_view(self.mission, self.target, state, self.last)
 
 
 @dataclass
@@ -277,17 +295,25 @@ async def _level_steps(
     tasks_done = await finished_task_ids(session, user_id)
     items_done = await finished_item_ids(session, user_id)
     written = await best_totals(session, user_id) if writing else {}
+    # One query per kind, whatever the number of missions.
+    last_runs = await latest_graded_run_ids(session, user_id)
+    last_answers = await latest_runs(session, user_id)
+    last_texts = await latest_graded_attempt_ids(session, user_id) if writing else {}
     units: list[_UnitSteps] = []
     for unit, mission, task, item, text_task in rows:
         if not units or units[-1].unit.id != unit.id:
             units.append(_UnitSteps(unit))
         if task is not None:
-            units[-1].steps.append(_Step(mission, task, task.id in tasks_done))
+            done = task.id in tasks_done
+            units[-1].steps.append(_Step(mission, task, done, last=last_runs.get(task.id) if done else None))
         elif item is not None:
-            units[-1].steps.append(_Step(mission, item, (item.source, item.id) in items_done))
+            key = (item.source, item.id)
+            units[-1].steps.append(_Step(mission, item, key in items_done, last=last_answers.get(key)))
         elif text_task is not None:
             best = written.get(text_task.id)
-            units[-1].steps.append(_Step(mission, text_task, best is not None, best))
+            units[-1].steps.append(
+                _Step(mission, text_task, best is not None, best, last_texts.get(text_task.id))
+            )
     return units
 
 

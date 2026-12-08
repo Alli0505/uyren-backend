@@ -31,9 +31,9 @@ def test_all_points_covered_at_a_natural_pace_scores_high():
     )
 
     s = scores(result)
-    assert s["task"] == 1.5
-    assert s["fluency"] >= 1.2
-    assert s["language"] >= 1.2
+    assert s["task"] == 2.5
+    assert s["fluency"] >= 2.0
+    assert s["language"] >= 2.0
     assert s["pronunciation"] is None
 
 
@@ -45,7 +45,7 @@ def test_missing_points_lower_the_task_score():
         ("ok", True, False, 1000),
     )
 
-    assert scores(result)["task"] == 0.5
+    assert scores(result)["task"] == 0.8
 
 
 def test_slow_speech_lowers_fluency_and_rescue_turns_do_not_count():
@@ -56,7 +56,7 @@ def test_slow_speech_lowers_fluency_and_rescue_turns_do_not_count():
         ("Yes", True, False, 6000),
     )
 
-    assert scores(result)["fluency"] < 0.5
+    assert scores(result)["fluency"] < 0.8
 
 
 def test_notes_come_in_both_languages_and_there_are_no_invented_corrections():
@@ -79,7 +79,7 @@ def test_the_task_note_says_all_done_only_when_every_point_is_covered():
     )
 
     task_area = next(a for a in result.areas if a.id == "task")
-    assert task_area.score == 1.2
+    assert task_area.score == 2.0
     assert not task_area.note_kk.startswith("Барлық") and not task_area.note_ru.startswith("Вы выполнили всё")
 
 
@@ -90,4 +90,13 @@ def test_one_recorded_answer_estimates_points_from_its_english_length():
     result = asyncio.run(StubGrader().grade(GradeInput(script=script, turns=answer, pronunciation=None)))
 
     assert result.points_covered == ("p1", "p2", "p3")
-    assert next(a for a in result.areas if a.id == "task").score == 1.5
+    assert next(a for a in result.areas if a.id == "task").score == 2.5
+
+
+def test_note_tiers_sit_where_they_did_on_the_old_scale():
+    """Good from 2.0 (was 1.2 of 1.5), a next step below 1.17 (was 0.7 of 1.5)."""
+    from app.modules.assessment.stub import NOTES, _area
+
+    notes = {score: _area("fluency", score / 2.5).note_en for score in (2.0, 1.9, 1.2, 1.1)}
+    best, middle, lowest = (tier[2] for tier in NOTES["fluency"])
+    assert notes == {2.0: best, 1.9: middle, 1.2: middle, 1.1: lowest}

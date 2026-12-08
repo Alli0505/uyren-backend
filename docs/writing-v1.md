@@ -108,6 +108,9 @@ server, with tilmate's report.
 - Older app builds read an unknown mission kind as a speaking task. So the app sends `X-Uyren-Kinds: writing`
   (a list, for later kinds too) on `GET /v1/path` and Бүгін; for a client that does not, writing missions are left
   out of its path entirely (not shown, not in `total`/`done`, never blocking). *(Builder's call.)*
+- (8 Dec 2026) The path's writing missions also carry `max_total` (6.0: the writing scale is tilmate's and did not
+  change when speaking went to 10) and `last_attempt_id` (the newest graded text, to open its report from a done
+  mission; `docs/curriculum-v1.md`). `skills.writing` in `GET /v1/progress` says `max_total: 6.0`.
 - Path view: `kind: writing`, `title` (en), `type_kk`/`type_ru`, `words_min`/`words_max`, and `best_total` once
   graded.
 

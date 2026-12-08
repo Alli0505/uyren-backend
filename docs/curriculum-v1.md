@@ -59,6 +59,27 @@ still counts.
 
 The path also carries the learner's open detour, if any (docs/detours-v1.md).
 
+### The latest result of a done mission (added 8 Dec 2026)
+
+So the app can open a done mission's result instead of starting it again (and offer «retry»), every mission
+carries a reference to the learner's latest finished result. All are null until there is one; they are read with
+one query per kind for the whole path, whatever its length.
+
+| Mission kind | Field | What it is |
+|---|---|---|
+| `task`, `checkpoint` | `last_run_id` | the newest finished run on the task whose report is `done`: open `GET /v1/runs/{id}/report`. Null while a done mission's only answers are still being graded (or ended `partial`/`blocked`) |
+| `writing` | `last_attempt_id` | the newest graded text on the task: open `GET /v1/writing/attempts/{id}`. Also `max_total` (6.0), what `best_total` is out of |
+| `listening`, `reading` | `last_result` | `{run_id, correct, total, answers, finished_at, item_changed}` of the newest run. `answers` is `{"<q_no>": "<answer>"}` as posted (null only if a run kept none); with `GET /v1/comprehension/{source}/{item_id}` it rebuilds the result screen. `item_changed: true` means the clip or text was edited since: show only the score |
+
+Retrying is unchanged: a new run, a new text or a new post of answers, and the reference then moves to it once it
+is finished (speaking and writing: graded).
+
+### `learner_level`
+
+`GET /v1/path` also returns `learner_level: {level, source, updated_at}`: the learner's stored level, whatever
+`level` was asked for. When every mission of that level is done the learner moves up, and this is where the app
+sees it (`docs/placement-v1.md`, "How a level changes").
+
 Progress is keyed by tilmate task id, so publishing a new curriculum version keeps every learner's progress.
 Only a draft can be published, and at most one version is published (a unique index enforces it).
 

@@ -6,7 +6,7 @@ Kazakh and Russian notes are drafts for native-speaker review. English notes use
 import re
 
 from app.modules.assessment.ports import GradeInput, GradeOutput
-from app.modules.assessment.report import AREA_MAX, Area
+from app.modules.assessment.report import AREA_MAX, GOOD_SHARE, WEAK_SHARE, Area, tier_share
 
 _WORD = re.compile(r"[A-Za-z']+")
 WORDS_PER_SECOND = {"A1": 0.8, "A2": 1.0, "B1": 1.3, "B2": 1.6, "C1": 2.0}
@@ -67,7 +67,8 @@ def _words(text: str) -> list[str]:
 def _area(area_id: str, ratio: float, tier: int | None = None) -> Area:
     score = round(min(1.0, max(0.0, ratio)) * AREA_MAX, 1)
     if tier is None:
-        tier = 0 if score >= 1.2 else 1 if score >= 0.7 else 2
+        share = tier_share(score)
+        tier = 0 if share >= GOOD_SHARE else 1 if share >= WEAK_SHARE else 2
     note_kk, note_ru, note_en = NOTES[area_id][tier]
     return Area(id=area_id, score=score, note_kk=note_kk, note_ru=note_ru, note_en=note_en)
 

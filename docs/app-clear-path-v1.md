@@ -152,6 +152,8 @@ Get ready keeps its content; starters and words get the speaking badge and clear
 
 ### Results (phase 2)
 
+(Since 8 Dec 2026 speaking is out of 10 and writing out of 6: the header shows «/ max_total» from the report,
+`docs/assessment-v1.md` "The scale".)
 One header for speaking and writing reports: the total as a big number with «/ 6», the band word as a chip (the
 existing band labels; writing uses tilmate's `band_label`), and the areas or criteria as plain bars without
 «1.5 / 1.5» numbers. Then:

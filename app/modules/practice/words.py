@@ -197,6 +197,19 @@ async def due_word_count(session: AsyncSession, user_id: uuid.UUID, now: datetim
     return count or 0
 
 
+def apply_review(word: LearnerWord, result: Result, now: datetime) -> None:
+    """One spaced-review step for a due word: «again» starts over tomorrow, «right» waits longer each time
+    and, at the last step, makes the word known."""
+    if result == "again":
+        word.step = 0
+        word.next_review_at = now + AGAIN_WAIT
+    elif word.step >= LAST_STEP:
+        word.known_at = now
+    else:
+        word.next_review_at = now + RIGHT_WAITS[word.step]
+        word.step += 1
+
+
 async def review_word(
     session: AsyncSession, user_id: uuid.UUID, word_id: uuid.UUID, result: Result, now: datetime
 ) -> dict[str, Any]:
@@ -208,13 +221,6 @@ async def review_word(
         raise AppError("not_found", "No such word", 404)
     if word.known_at is not None or word.next_review_at > now:
         raise AppError("not_due", "This word is not due for review", 409)
-    if result == "again":
-        word.step = 0
-        word.next_review_at = now + AGAIN_WAIT
-    elif word.step >= LAST_STEP:
-        word.known_at = now
-    else:
-        word.next_review_at = now + RIGHT_WAITS[word.step]
-        word.step += 1
+    apply_review(word, result, now)
     await session.commit()
     return {"id": str(word.id), "step": word.step, "known": word.known_at is not None}
