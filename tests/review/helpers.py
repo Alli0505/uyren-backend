@@ -15,7 +15,7 @@ from tests.content.fixtures import task
 from tests.content.test_sync import StubClient
 
 TASKS = ("S-A1-FO-01", "S-A1-FO-02", "S-A1-FO-03")
-STRONG = {"task": 1.5, "fluency": 1.5, "language": 1.5}
+STRONG = {"task": 2.5, "fluency": 2.5, "language": 2.5}
 
 
 class ScriptedGrader:

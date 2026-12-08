@@ -63,9 +63,17 @@ async def test_level_progress_counts_passed_units(app, client):
     assert level["clips"] is None
 
 
+async def finish_the_rest(app, user_id, missions, keep):
+    """A level is complete when every mission is done: finishes all but `keep`, in Kazakh (never a clip)."""
+    for task_id, mission in missions.items():
+        if task_id not in keep:
+            await finish(app, user_id, mission, NOW - timedelta(days=10), texts=("сәлем",), langs={"kk": 1.0})
+
+
 async def test_a_completed_level_offers_first_and_latest_clips(app, client):
     missions = await curriculum(app)
     user_id, headers = await signed_in(client)
+    await finish_the_rest(app, user_id, missions, keep={"S-A1-FA-01", "S-A1-FA-05", "S-A1-FO-05"})
     first = await finish(
         app,
         user_id,
@@ -93,6 +101,7 @@ async def test_a_completed_level_offers_first_and_latest_clips(app, client):
 async def test_clips_skip_non_english_turns(app, client):
     missions = await curriculum(app)
     user_id, headers = await signed_in(client)
+    await finish_the_rest(app, user_id, missions, keep={"S-A1-FA-01", "S-A1-FA-05", "S-A1-FO-05"})
     await finish(
         app,
         user_id,

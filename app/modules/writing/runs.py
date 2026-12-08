@@ -3,6 +3,7 @@
 import uuid
 
 from sqlalchemy import func, select
+from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.writing.models import GRADED, WritingAttempt
@@ -16,3 +17,14 @@ async def best_totals(session: AsyncSession, user_id: uuid.UUID) -> dict[str, fl
         .group_by(WritingAttempt.task_id)
     )
     return {task_id: float(total or 0) for task_id, total in rows.all()}
+
+
+async def latest_graded_attempt_ids(session: AsyncSession, user_id: uuid.UUID) -> dict[str, uuid.UUID]:
+    """Writing task id → the learner's newest graded text (`GET /v1/writing/attempts/{id}` has its report)."""
+    rows = await session.execute(
+        select(WritingAttempt.task_id, WritingAttempt.id)
+        .where(WritingAttempt.user_id == user_id, WritingAttempt.status == GRADED)
+        .ext(distinct_on(WritingAttempt.task_id))
+        .order_by(WritingAttempt.task_id, WritingAttempt.created_at.desc(), WritingAttempt.id)
+    )
+    return {task_id: attempt_id for task_id, attempt_id in rows.all()}

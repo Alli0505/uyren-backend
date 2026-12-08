@@ -1,15 +1,16 @@
 """Practice endpoints (docs/practice-v1.md). Never counted against the daily mission; no Plus needed."""
 
 import uuid
+from typing import Annotated
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel, Field
 
 from app.core.deps import ClockDep, SessionDep
 from app.core.errors import envelope
 from app.core.ratelimit import HOUR_S
 from app.modules.identity.deps import CurrentUser, user_limit
-from app.modules.practice import sets, skills, words
+from app.modules.practice import sets, skills, vocabulary, words
 from app.modules.practice.results import Answer, post_results
 from app.modules.review.spacing import Result
 
@@ -20,6 +21,10 @@ MAX_ANSWERS = 20
 
 class WordReviewBody(BaseModel):
     result: Result
+
+
+class VocabularyResultsBody(BaseModel):
+    answers: list[vocabulary.VocabularyAnswer] = Field(max_length=vocabulary.MAX_SIZE)
 
 
 class ResultsBody(BaseModel):
@@ -48,6 +53,24 @@ async def set_results(
     set_id: uuid.UUID, body: ResultsBody, user: CurrentUser, session: SessionDep, clock: ClockDep
 ) -> dict:
     return envelope(await post_results(session, user.id, set_id, body.answers, clock()))
+
+
+@router.get("/practice/vocabulary")
+async def vocabulary_session(
+    user: CurrentUser,
+    session: SessionDep,
+    clock: ClockDep,
+    limit: Annotated[int, Query(ge=1, le=vocabulary.MAX_SIZE)] = vocabulary.DEFAULT_SIZE,
+) -> dict:
+    """Cards for one session: due words, then words seen but not due, then new words of the level."""
+    return envelope(await vocabulary.session_view(session, user.id, limit, clock()))
+
+
+@router.post("/practice/vocabulary/results", dependencies=_writes)
+async def vocabulary_results(
+    body: VocabularyResultsBody, user: CurrentUser, session: SessionDep, clock: ClockDep
+) -> dict:
+    return envelope(await vocabulary.post_results(session, user.id, body.answers, clock()))
 
 
 @router.post("/words/{word_id}/review", dependencies=_writes)

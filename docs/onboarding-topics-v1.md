@@ -23,7 +23,7 @@ Rules (anything else is `validation_error`, 422, naming the field):
 | Field | Rule |
 |---|---|
 | `display_name` | required string; trimmed, runs of whitespace inside become one space; then 1–40 characters, at least one visible letter or digit (any script), no control characters (NUL, tab, newline, …); see "Text hygiene" |
-| `avatar` | required; one of `a1` … `a8` (the app owns the pictures) |
+| `avatar` | optional; `null`, left out, or an id the app picked from its own set of pictures: `^[a-z0-9_-]{1,32}$` (since 8 Dec 2026; before that it was required and one of `a1` … `a8`, which stay valid). Left out or `null` = no avatar |
 | `bio` | optional string; trimmed, runs of whitespace become one space; then at most 160 characters; one line: no control characters, newlines or Unicode line/paragraph separators; see "Text hygiene" |
 | `goals` | required; 1–3 different values from `work`, `study`, `travel`, `exam`, `move`, `people`, `culture`, `self`; kept in the order sent |
 

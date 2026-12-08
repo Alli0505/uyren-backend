@@ -10,6 +10,8 @@ from app.core.deps import ClockDep, SessionDep
 from app.core.errors import AppError, envelope
 from app.core.ratelimit import MINUTE_S
 from app.modules.identity.deps import CurrentUser, user_limit
+from app.modules.placement.levelup import level_up_if_complete
+from app.modules.placement.service import learner_level_view
 from app.modules.progress.service import history, progress, turn_audio_key
 
 router = APIRouter(prefix="/v1", tags=["progress"])
@@ -53,4 +55,6 @@ async def turn_audio(
 async def get_progress(
     user: CurrentUser, session: SessionDep, clock: ClockDep, level: Annotated[Level, Query()] = "A1"
 ) -> dict:
-    return envelope(await progress(session, user.id, level, clock()))
+    await level_up_if_complete(session, user.id, clock())
+    data = await progress(session, user.id, level, clock())
+    return envelope({**data, "learner_level": await learner_level_view(session, user.id)})

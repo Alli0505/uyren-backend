@@ -102,7 +102,7 @@ class LearnerWord(Base):
     id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
     user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey(_USER_FK, ondelete="CASCADE"))
     word_id: Mapped[str] = mapped_column(String(48))
-    source: Mapped[str] = mapped_column(String(12))  # report | get_ready
+    source: Mapped[str] = mapped_column(String(12))  # report | get_ready | practice
     seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     known_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

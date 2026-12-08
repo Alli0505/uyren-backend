@@ -126,6 +126,9 @@ into the path as missions of their own.
   "mission_id": "…"?}` → the server marks every answer (`normalise` for typed), stores one finished run, returns
   `{correct, total}`. Every question must be answered (422 otherwise). Shares the `practice_writes_per_user_per_hour` bucket.
   Posting twice adds a second run (a learner may redo a mission); the path needs only one.
+  The answers are stored with every run (they always were), and since 8 Dec 2026 the path returns the newest run
+  of a done mission as `last_result` (`{run_id, correct, total, answers, finished_at, item_changed}`,
+  `docs/curriculum-v1.md`), so the app can show the result again and offer a retry.
 - `GET /v1/progress` `skills` gains `listening` and `reading`: `done` (distinct items finished, all time) and
   `recent_score` (share right over the last 5 runs of that skill, repeats included, null before any).
 - `GET /v1/progress`: `finished_days` (streaks, week) include days with a finished comprehension run; the mission

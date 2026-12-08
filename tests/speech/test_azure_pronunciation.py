@@ -79,8 +79,8 @@ async def test_scores_unscripted_and_weights_parts_by_length():
     assert request.headers["Ocp-Apim-Subscription-Key"] == "key"
     assessment = json.loads(base64.b64decode(request.headers["Pronunciation-Assessment"]))
     assert assessment["ReferenceText"] == "" and assessment["GradingSystem"] == "HundredMark"
-    # about 27.25 s at 80 and 14.75 s at 40 → mean ≈ 66 → 1.0 of 1.5
-    assert result.score == 1.0
+    # about 27.25 s at 80 and 14.75 s at 40 → mean ≈ 66 → 1.6 of 2.5
+    assert result.score == 1.6
     assert result.words == [{"word": "plov", "accuracy": 40, "error": "Mispronunciation"}]
 
 

@@ -4,9 +4,9 @@ import logging
 import uuid
 from dataclasses import asdict
 from datetime import datetime
-from typing import Any
+from typing import Any, cast
 
-from sqlalchemy import select
+from sqlalchemy import CursorResult, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -19,7 +19,7 @@ from app.modules.mission.runs import (
     lock_live_learner,
     lock_live_run_owner,
 )
-from app.modules.placement.models import PLACEMENT, LearnerLevel
+from app.modules.placement.models import CHOSEN, PLACEMENT, LearnerLevel
 from app.modules.placement.score import Answer, Placement, placed_level
 from app.modules.placement.script import PLACEMENT_TASK_ID
 
@@ -34,7 +34,34 @@ async def level_view(session: AsyncSession, user_id: uuid.UUID, now: datetime) -
         "source": row.source if row else None,
         "updated_at": row.updated_at.isoformat() if row else None,
         "placement_available": await placement_allowed(session, user_id, now),
+        # Choosing by hand is for onboarding only: once there is a level, `PUT /v1/level` is refused.
+        "can_choose": row is None,
     }
+
+
+async def learner_level_view(session: AsyncSession, user_id: uuid.UUID) -> dict[str, Any]:
+    """The stored level as the path and progress responses carry it (`learner_level`)."""
+    row = await session.get(LearnerLevel, user_id)
+    return {
+        "level": row.level if row else None,
+        "source": row.source if row else None,
+        "updated_at": row.updated_at.isoformat() if row else None,
+    }
+
+
+async def choose_first_level(session: AsyncSession, user_id: uuid.UUID, level: str, now: datetime) -> bool:
+    """The learner's own choice in onboarding. False, changing nothing, when they already have a different
+    level (sending the same choice again is fine). Raises AccountClosed for a deleted learner."""
+    await lock_live_learner(session, user_id)
+    result = await session.execute(
+        insert(LearnerLevel)
+        .values(user_id=user_id, level=level, source=CHOSEN, placement_run_id=None, updated_at=now)
+        .on_conflict_do_nothing(index_elements=[LearnerLevel.user_id])
+    )
+    created = cast(CursorResult[Any], result).rowcount == 1
+    kept = created or await session.scalar(select(LearnerLevel.level).where(LearnerLevel.user_id == user_id))
+    await session.commit()
+    return created or kept == level
 
 
 async def stored_level(session: AsyncSession, user_id: uuid.UUID) -> str | None:

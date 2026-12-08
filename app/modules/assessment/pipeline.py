@@ -23,11 +23,15 @@ from app.modules.assessment.models import (
 from app.modules.assessment.ports import GradeInput, GradeOutput, Grader, PronunciationScorer, TurnInput
 from app.modules.assessment.report import (
     AREA_MAX,
+    GOOD_SHARE,
+    WEAK_SHARE,
     Area,
     PointResult,
     Report,
     TurnSummary,
     band_for,
+    stored_report,
+    tier_share,
     total_for,
 )
 from app.modules.assessment.safety import contains_profanity
@@ -47,15 +51,16 @@ FIRST_REVIEW_AFTER = timedelta(days=1)
 RESCUE_BELOW_ENGLISH_SHARE = 0.5
 MAX_PRONUNCIATION_WORDS = 10
 # Kazakh and Russian notes are drafts for native-speaker review (same tone rules as the other areas).
+# Thresholds are shares of the area's maximum (the old 1.2 and 0.7 of 1.5).
 PRONUNCIATION_NOTES = (
     (
-        1.2,
+        GOOD_SHARE,
         "Айтылымыңыз анық, тыңдауға жеңіл.",
         "Произношение чёткое, вас легко понимать.",
         "Your pronunciation is clear and easy to understand.",
     ),
     (
-        0.7,
+        WEAK_SHARE,
         "Жақсы. Белгіленген сөздерді тағы айтып көріңіз.",
         "Хорошо. Повторите отмеченные слова ещё раз.",
         "Good. Say the marked words one more time.",
@@ -71,7 +76,7 @@ PRONUNCIATION_NOTES = (
 
 def pronunciation_area(score: float) -> Area:
     score = round(min(max(score, 0.0), AREA_MAX), 1)
-    _, note_kk, note_ru, note_en = next(n for n in PRONUNCIATION_NOTES if score >= n[0])
+    _, note_kk, note_ru, note_en = next(n for n in PRONUNCIATION_NOTES if tier_share(score) >= n[0])
     return Area(
         id="pronunciation", score=score, max=AREA_MAX, note_kk=note_kk, note_ru=note_ru, note_en=note_en
     )
@@ -207,7 +212,7 @@ async def _finished_report(session: AsyncSession, run_id: uuid.UUID) -> Report |
     """A run that already has a final report keeps it: jobs may run twice, results must not change."""
     assessment = await session.scalar(select(Assessment).where(Assessment.run_id == run_id))
     if assessment is not None and assessment.status in TERMINAL and assessment.report is not None:
-        return Report.model_validate(assessment.report)
+        return stored_report(assessment.report)
     return None
 
 

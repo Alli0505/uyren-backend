@@ -7,7 +7,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.assessment.models import Assessment
-from app.modules.assessment.report import Report
+from app.modules.assessment.report import stored_report
 from app.modules.mission.runs import MissionRun
 from app.modules.practice.models import LearnerWord
 from app.modules.practice.words import collect_from_report
@@ -26,7 +26,7 @@ async def backfill_words(session: AsyncSession, now: datetime) -> int:
     )
     for index, (run, raw) in enumerate(rows.all()):
         first_review = now + timedelta(days=1 + index % SPREAD_DAYS)
-        await collect_from_report(session, run, Report.model_validate(raw), now, first_review)
+        await collect_from_report(session, run, stored_report(raw), now, first_review)
     await session.commit()
     after = await session.scalar(select(func.count()).select_from(LearnerWord)) or 0
     return after - before

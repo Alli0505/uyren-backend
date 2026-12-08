@@ -118,7 +118,7 @@ async def test_pronunciation_score_is_clamped_and_keeps_its_max(app, client):
         )
 
     pron = next(a for a in report.areas if a.id == "pronunciation")
-    assert pron.score == 1.5 and pron.max == 1.5 and not pron.not_scored
+    assert pron.score == 2.5 and pron.max == 2.5 and not pron.not_scored
 
 
 async def test_report_of_an_unfinished_run_says_so(app, client):

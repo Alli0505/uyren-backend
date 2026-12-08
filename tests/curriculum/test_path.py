@@ -151,6 +151,7 @@ async def test_without_a_published_curriculum_the_path_is_empty(app, client):
         "units": [],
         "next": None,
         "detour": None,
+        "learner_level": {"level": None, "source": None, "updated_at": None},
     }
 
 

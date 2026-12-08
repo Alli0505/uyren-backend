@@ -5,9 +5,10 @@ from typing import Annotated, Literal
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field
 
-from app.modules.profile.models import BIO_MAX, NAME_MAX
+from app.modules.profile.models import AVATAR_MAX, BIO_MAX, NAME_MAX
 
-Avatar = Literal["a1", "a2", "a3", "a4", "a5", "a6", "a7", "a8"]
+# The app owns the pictures and their ids (it started with a1 … a8); the server only keeps the id.
+AVATAR_PATTERN = rf"^[a-z0-9_-]{{1,{AVATAR_MAX}}}$"
 Goal = Literal["work", "study", "travel", "exam", "move", "people", "culture", "self"]
 MAX_GOALS = 3
 MAX_MARKS_IN_A_ROW = 2
@@ -70,6 +71,6 @@ class ProfileBody(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     display_name: Annotated[str, AfterValidator(_clean_name)]
-    avatar: Avatar
+    avatar: Annotated[str, Field(pattern=AVATAR_PATTERN)] | None = None
     bio: Annotated[str, AfterValidator(_clean_bio)] = ""
     goals: Annotated[tuple[Goal, ...], Field(min_length=1, max_length=MAX_GOALS), AfterValidator(_distinct)]

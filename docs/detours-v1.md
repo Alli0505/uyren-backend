@@ -42,7 +42,7 @@ At most one detour is open per learner. It points at a tilmate task to do again,
 | Reason | When it opens (checked after each graded run) | Task to redo |
 |---|---|---|
 | `mistakes` | the run's report has ≥ 3 corrections | that run's task |
-| `task`, `language`, `fluency`, `pronunciation` | the learner's 2 latest `done` reports (by finish time, then run id; whatever order they were graded in) both scored that area below 0.7 of 1.5 | the newer of those runs' task |
+| `task`, `language`, `fluency`, `pronunciation` | the learner's 2 latest `done` reports (by finish time, then run id; whatever order they were graded in) both scored that area below 0.4667 of its maximum: under 1.17 of 2.5 (a score of 1.1 or less), which is the old "below 0.7 of 1.5"; each report is read by its own `max`, so an old report and a new one compare fairly (`docs/assessment-v1.md`, "The scale") | the newer of those runs' task |
 
 - When several apply, the order above picks one: `mistakes`, then `task`, `language`, `fluency`,
   `pronunciation`.

@@ -49,7 +49,13 @@ async def test_a_new_learner_has_no_level_and_may_take_the_placement(client):
 
     data = await level_of(client, headers)
 
-    assert data == {"level": None, "source": None, "updated_at": None, "placement_available": True}
+    assert data == {
+        "level": None,
+        "source": None,
+        "updated_at": None,
+        "placement_available": True,
+        "can_choose": True,
+    }
 
 
 async def test_a_learner_can_choose_a_level(client):

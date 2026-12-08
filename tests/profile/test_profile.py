@@ -108,11 +108,36 @@ async def test_a_name_is_measured_after_trimming(client):
     assert saved.status_code == 200
 
 
-@pytest.mark.parametrize("avatar", ["a0", "a9", "A1", "a1 ", "", None, 1])
-async def test_only_the_eight_avatars_are_accepted(client, avatar):
+@pytest.mark.parametrize(
+    "avatar", ["A1", "a1 ", "fox\n", "", "fox.png", "түлкі", "a" * 33, "a/b", 1, ["fox"]]
+)
+async def test_an_avatar_is_a_short_lowercase_id(client, avatar):
     _, headers = await signed_in(client)
 
     assert (await put(client, headers, avatar=avatar)).status_code == 422
+
+
+@pytest.mark.parametrize("avatar", ["a3", "fox", "snow_leopard-2", "0", "a" * 32])
+async def test_any_avatar_id_the_app_picks_is_kept_and_shown_in_me(client, avatar):
+    _, headers = await signed_in(client)
+
+    saved = await put(client, headers, avatar=avatar)
+
+    assert saved.status_code == 200 and saved.json()["data"]["avatar"] == avatar
+    me = (await client.get("/v1/me", headers=headers)).json()["data"]
+    assert me["profile"]["avatar"] == avatar
+
+
+@pytest.mark.parametrize("body", [{"avatar": None}, {}])
+async def test_a_profile_may_have_no_avatar(client, body):
+    _, headers = await signed_in(client)
+    await put(client, headers, avatar="fox")
+    without = {key: value for key, value in VALID.items() if key != "avatar"}
+
+    saved = await client.put("/v1/profile", json={**without, **body}, headers=headers)
+
+    assert saved.status_code == 200 and saved.json()["data"]["avatar"] is None
+    assert (await client.get("/v1/me", headers=headers)).json()["data"]["profile"]["avatar"] is None
 
 
 @pytest.mark.parametrize("bio", ["x" * 161, "two\nlines", "tab\there", "nul\x00", "sep arated", 5])
@@ -151,8 +176,8 @@ async def test_every_known_goal_is_accepted_in_the_order_sent(client):
         assert (await put(client, headers, goals=goals)).json()["data"]["goals"] == goals
 
 
-@pytest.mark.parametrize("missing", ["display_name", "avatar", "goals"])
-async def test_name_avatar_and_goals_are_required(client, missing):
+@pytest.mark.parametrize("missing", ["display_name", "goals"])
+async def test_name_and_goals_are_required(client, missing):
     _, headers = await signed_in(client)
     body = {key: value for key, value in VALID.items() if key != missing}
 

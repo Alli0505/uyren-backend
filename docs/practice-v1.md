@@ -194,7 +194,9 @@ needs practice attempts, which did not exist before.
 |---|---|
 | `GET /v1/practice/grammar/{topic_id}` | 5 exercises on a topic (topic ≤ learner level + 1): `{set_id, topic, items}` |
 | `POST /v1/practice/grammar/{set_id}/results` | `{answers: [{item_id, lang, answer}]}` → `{correct, total, topic: {id, state}}`; once per set |
-| `GET /v1/practice/grammar/topics` | topics of the learner's level and below with `state` (new · practising · mastered) |
+| `GET /v1/practice/grammar/topics` | topics of the learner's level and below with `state` (new · practising · mastered), each with its `group_id`, and the `groups` (see "Topic groups") |
+| `GET /v1/practice/vocabulary?limit=10` | a card session: due words, then new words of the level, then listed words not due yet (see "Vocabulary practice") |
+| `POST /v1/practice/vocabulary/results` | `{answers: [{id, result: right|again}]}` for the session's cards |
 | `POST /v1/words/{id}/review` | `{result: right|again}` for a due word |
 | `GET /v1/warmup` | adds `words[]` and `grammar` (today's mini-set or null); `due` counts all three |
 | `GET /v1/progress` | adds `skills.grammar` and `skills.vocabulary` |
@@ -206,6 +208,105 @@ end}`) or `type` (write the form). `en`, `ru` and `kk` variants (`en`: the base 
 `kk_ready`. Reminders keep counting fixes only: their text says «{n} түзету».
 
 Launch: `uv run python -m scripts.practice backfill-words` once (safe to repeat).
+
+## Topic groups (added 8 Dec 2026)
+
+The topic list was one flat list of up to ~190 rows. The app now shows the main parts of grammar, each opening
+into its topics (owner: "make the main parts main, and subtopics as the dropdown menu").
+
+The grouping is tilmate's own: every grammar topic has a `category`, and the 187 topics fall into 12 of them.
+The backend adds what tilmate does not have (`app/modules/practice/groups.py`): a stable id, the order on screen,
+and Kazakh and Russian titles (drafts for native-speaker review).
+
+| order | `id` | `title_en` (tilmate's category) | topics |
+|---|---|---|---|
+| 1 | `verbs-tenses` | Verbs & tenses | 40 |
+| 2 | `modal-verbs` | Modal verbs | 17 |
+| 3 | `nouns-determiners` | Nouns & determiners | 17 |
+| 4 | `pronouns` | Pronouns | 10 |
+| 5 | `adjectives-adverbs` | Adjectives & adverbs | 18 |
+| 6 | `prepositions` | Prepositions | 5 |
+| 7 | `questions-word-order` | Questions & word order | 18 |
+| 8 | `infinitive-ing` | Infinitive & -ing | 14 |
+| 9 | `passive-causative` | Passive & causative | 7 |
+| 10 | `clauses-conditionals` | Clauses & conditionals | 26 |
+| 11 | `reported-speech` | Reported speech | 5 |
+| 12 | `linking-words` | Linking words | 10 |
+| last | `other` | Other | topics with no category (none today) |
+
+`GET /v1/practice/grammar/topics` →
+
+```json
+{"level": "A2",
+ "topics": [{"id": "G-A2-07", "level": "A2", "category": "Verbs & tenses", "name_kk": "…", "name_ru": "…",
+             "name_en": "…", "state": "practising", "group_id": "verbs-tenses"}],
+ "groups": [{"id": "verbs-tenses", "title_en": "Verbs & tenses", "title_kk": "Етістіктер мен шақтар",
+             "title_ru": "Глаголы и времена", "order": 1, "total": 14, "mastered": 3}]}
+```
+
+- Every topic has exactly one `group_id`, and that group is in `groups`. `groups` lists only the parts that have
+  a topic in this response (the learner's level and below), in screen order; `order` is 1, 2, 3 … within the
+  response. `total` and `mastered` count the topics of this response, so the totals add up to `topics.length`.
+- The flat list is unchanged (same order, same fields plus `group_id` and `name_en`), so an older app keeps
+  working. Inside a group the app keeps the list's order: current level first, weakest first.
+- A category tilmate adds later still gets a group of its own (id from its name, titles in English in all three
+  languages, placed after the named parts) until it is given titles in `groups.py`. A test holds the 187 real
+  topics with their categories (`tests/practice/grammar_topic_categories.json`) and fails if one of them is not in
+  a named group.
+
+## Vocabulary practice (added 8 Dec 2026)
+
+A card session on the learner's words (owner: "add vocab practice also"). What existed did not cover it: the
+warm-up shows only *due* words (5, with four choices each), `POST /v1/words/{id}/review` accepts only a due word of
+the learner's list (`409 not_due` otherwise), and Get ready shows a task's words. A session also needs words that
+are not due and words the learner has never met, so there are two new endpoints; the warm-up and the review
+endpoint are unchanged and still used by the warm-up.
+
+### `GET /v1/practice/vocabulary?limit=10`
+
+`limit` 1–20 (default 10; else `422 validation_error`). Changes nothing.
+
+```json
+{"level": "A2",
+ "counts": {"due": 3, "learned": 51, "total": 140, "new_available": 812},
+ "words": [{"id": "22368-1", "english": "ears", "meaning_kk": "құлақтар", "meaning_ru": "уши",
+            "example_en": null, "note_en": "both ears",
+            "distractors": ["tooth", "heart", "leg"], "status": "due"}]}
+```
+
+- Order: words **due** for review (longest overdue first), then **new** words of the learner's level (tilmate's
+  `core` words first, then an order of the learner's own that does not change between sessions), and only then
+  words on the learner's list that are **seen** but not due yet (soonest review first), as filler: practising
+  those early changes nothing, so they never crowd out new words. Words the learner already knows
+  (`known`) are left out. One English word appears once in a session ("light"/"lights", or two senses of a word).
+- `id` is the tilmate word id (a string): the same word keeps its id whether it is new or already on the list.
+- `status`: `due` | `seen` | `new`.
+- `meaning_kk`, `meaning_ru`: strings, `""` if tilmate has none. `example_en`: an example sentence, **null today
+  for every word** (tilmate's words have none; the field fills in by itself if tilmate adds `example_en`).
+  `note_en`: tilmate's short English note on which sense is meant ("both ears"), or null.
+- `distractors`: three wrong English words, distinct, never the answer. They are tilmate's own wrong options for
+  that word (the three it picked, then its pool of eight), words of the answer's level first; a candidate the bank
+  gives the same Russian or Kazakh meaning as the answer (a synonym) is never used. Fewer than three only if the
+  bank runs out (not seen in today's data). The app shuffles them with `english`.
+- `counts`, for the Practice tab: `due` (due now), `learned` (known), `total` (all words on the learner's list),
+  `new_available` (words of the level they have not met).
+- New words are not added to the list by being shown, only by a posted result.
+
+### `POST /v1/practice/vocabulary/results`
+
+`{"answers": [{"id": "22368-1", "result": "right" | "again"}]}`, at most 20 (the app may post card by card or
+once at the end). Shares the practice write limit (`429 rate_limited`). Returns
+`{"items": [{"id", "step", "known", "next_review_at"}], "counts": {…}}` (items in the order sent).
+
+| The word is… | `right` | `again` |
+|---|---|---|
+| due | the same step as a warm-up review: next review in 3, 7, 21 days, then known | step 0, back tomorrow |
+| on the list, not due yet | nothing changes (practising early never makes a word known) | step 0, back tomorrow |
+| new to the learner | joins the list (`source: practice`), first review tomorrow | the same |
+| already known | nothing changes | nothing changes |
+
+An id that is not a live, quizzable word of the bank is left out of `items`. A word sent twice in one post counts
+once. Sending the same post again is harmless: a due word has moved on, so the second time it is "not due".
 
 ## Constraints
 

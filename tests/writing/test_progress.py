@@ -20,7 +20,11 @@ async def _progress(client, headers):
 
 async def test_writing_skill_before_any_text(client, learner):
     _, headers = learner
-    assert (await _progress(client, headers))["skills"]["writing"] == {"done": 0, "recent_total": None}
+    assert (await _progress(client, headers))["skills"]["writing"] == {
+        "done": 0,
+        "recent_total": None,
+        "max_total": 6.0,
+    }
 
 
 async def test_writing_skill_done_and_recent_total(app, client, learner):
@@ -30,7 +34,7 @@ async def test_writing_skill_done_and_recent_total(app, client, learner):
     await graded_attempt(app, user_id, "W-A1-02", 4.6)
     await graded_attempt(app, user_id, "W-A1-03", None, status=OFF_TOPIC, band=None)
     skill = (await _progress(client, headers))["skills"]["writing"]
-    assert skill == {"done": 2, "recent_total": 4.3}
+    assert skill == {"done": 2, "recent_total": 4.3, "max_total": 6.0}  # the writing scale is tilmate's
 
 
 async def test_graded_writing_keeps_the_streak(app, client, learner):

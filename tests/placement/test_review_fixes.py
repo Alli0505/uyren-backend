@@ -7,7 +7,7 @@ from sqlalchemy import update
 
 from app.modules.identity.models import User
 from app.modules.mission.runs import AccountClosed, finished_task_ids, record_finish
-from app.modules.placement.models import CHOSEN, LearnerLevel
+from app.modules.placement.models import CHOSEN, PATH_COMPLETED, LearnerLevel
 from app.modules.placement.service import finish_placement, set_level
 from app.modules.speech.ports import Transcript
 from app.worker import _rescore_placements
@@ -42,14 +42,15 @@ async def test_an_older_placement_never_overwrites_a_newer_level(app, client):
     user_id, headers = await signed_in(client)
     run_id = await placement_run(app, user_id)
     app.state.clock.advance(minutes=5)
-    await client.put("/v1/level", json={"level": "C1"}, headers=headers)
+    async with app.state.sessionmaker() as session:  # the learner finished the path's level meanwhile
+        await set_level(session, user_id, "C1", PATH_COMPLETED, app.state.clock())
 
     async with app.state.sessionmaker() as session:
         await finish_placement(session, run_id, now=app.state.clock())  # a late retry of the same call
 
     async with app.state.sessionmaker() as session:
         row = await session.get(LearnerLevel, user_id)
-    assert row.level == "C1" and row.source == CHOSEN
+    assert row.level == "C1" and row.source == PATH_COMPLETED
 
 
 async def test_the_sweeper_sets_a_level_that_was_lost_at_finish(app, client):

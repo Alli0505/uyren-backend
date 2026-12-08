@@ -86,14 +86,25 @@ Path = {
   "units": [{ "id", "position", "theme", "title_kk", "title_ru", "can_do_kk", "can_do_ru", "done": 2, "total": 9,
               "passed": true | false,
               "missions": [{ "id": "<uuid>", "task_id": "S-A1-AB-01", "kind": "task" | "checkpoint",
-                             "state": "done" | "now" | "locked", "title_en", "type_name_kk", "type_name_ru" }] }],
-  "next": <the mission whose state is "now"> | null
+                             "state": "done" | "now" | "locked", "title_en", "type_name_kk", "type_name_ru",
+                             "last_run_id": "<uuid>" | null }] }],
+  "next": <the mission whose state is "now"> | null,
+  "detour": Detour | null,
+  "learner_level": { "level": "A2" | null, "source": "placement" | "chosen" | "path_completed" | null,
+                     "updated_at": "…" | null }
 }
 ```
 
 - `level` is `A1`…`C1`; anything else is `validation_error`.
 - Every mission of the unit is listed (`missions.length == total`). Retired tasks are left out.
-- With no published curriculum: `{"level", "version": null, "units": [], "next": null}`.
+- With no published curriculum: `{"level", "version": null, "units": [], "next": null, "detour": null,
+  "learner_level"}`.
+- A done mission points at the learner's latest finished result, so the app opens the result and offers «retry»
+  (all null until there is one; `docs/curriculum-v1.md`): speaking `last_run_id` (→ `GET /v1/runs/{id}/report`),
+  writing `last_attempt_id` (→ `GET /v1/writing/attempts/{id}`), listening/reading `last_result`
+  `{run_id, correct, total, answers: {"<q_no>": "<answer>"} | null, finished_at, item_changed}`.
+- `learner_level` is the learner's stored level, whatever `level` was asked for. It moves up by itself when every
+  mission of the level is done (`source: "path_completed"`, `docs/placement-v1.md`).
 - Missions open strictly in order: only `now` (and `done`, to repeat) can be started from the path.
 - `next` is null when nothing can be started next (everything is done, or the rest is locked).
 - Start a mission by sending its `id` as `start.mission` on the mission socket (`docs/mission-ws-v1.md`).
@@ -101,7 +112,8 @@ Path = {
 - Header `X-Uyren-Kinds: writing` (a comma-separated list): the app can open writing missions. Without it they are
   left out of the path entirely, so an older build never meets them. A writing mission carries
   `"kind": "writing"`, `"task_id": null`, `writing_task_id`, `title_en`, `type_name_kk/ru` («Жазу»/«Письмо»),
-  `text_type_kk/ru`, `words_min`, `words_max` and `best_total` (null until graded); see `docs/writing-v1.md`.
+  `text_type_kk/ru`, `words_min`, `words_max`, `best_total` (null until graded), `max_total` (6.0, what
+  `best_total` is out of) and `last_attempt_id`; see `docs/writing-v1.md`.
 
 ## Reports and mistakes (assessment module)
 
@@ -112,17 +124,19 @@ Path = {
 
 - `run_id` comes from the mission socket's `mission_end`. Grading runs in the background after the mission;
   poll the report every 2 s for up to 60 s. Another learner's run is `not_found`.
-- `Report` is described in `docs/assessment-v1.md`. `partial` has the transcript and language share but no
-  scores; `blocked` (swearing) has no turns and no scores, only a neutral message for the app to show.
+- `Report` is described in `docs/assessment-v1.md`. Since 8 Dec 2026 a speaking report is out of 10 (four areas
+  of 2.5); reports graded before stay out of 6. Always show `total` / `max_total` and `score` / `max` as the
+  report gives them. `history` is on the 10 scale whatever the report's own (`history_max_total`). `partial` has
+  the transcript and language share but no scores; `blocked` (swearing) has no turns and no scores, only a neutral message for the app to show.
 - The mistake bank lists the newest 100 items.
 
 ## History and progress (progress module)
 
 | Method | Path | Success `data` |
 |---|---|---|
-| GET | `/v1/runs?limit=20&before=<run id>` | `{ "items": [{ "id", "task_id", "title", "level", "finished_at", "report_status", "total", "band" }], "next" }` |
+| GET | `/v1/runs?limit=20&before=<run id>` | `{ "items": [{ "id", "task_id", "title", "level", "finished_at", "report_status", "total", "max_total", "band" }], "next" }` |
 | GET | `/v1/runs/{run_id}/turns/{index}/audio` | the learner's own recording, `audio/wav` (not the envelope) |
-| GET | `/v1/progress?level=A1` | streak, week, totals, trend, areas, level — see `docs/progress-v1.md` |
+| GET | `/v1/progress?level=A1` | streak, week, totals, trend, areas, scale, level, learner_level, skills — see `docs/progress-v1.md` |
 
 Open a past report with `GET /v1/runs/{id}/report`. All three answer `not_found` for another learner's runs.
 
@@ -166,7 +180,7 @@ Full rules, product prices and the webhook mapping: `docs/billing-v1.md`.
 | Method | Path | Body | Success `data` |
 |---|---|---|---|
 | GET | `/v1/profile` | — | `Profile` |
-| PUT | `/v1/profile` | `{ "display_name", "avatar": "a1"…"a8", "bio"?, "goals": [1–3 of work, study, travel, exam, move, people, culture, self] }` | `Profile` |
+| PUT | `/v1/profile` | `{ "display_name", "avatar"?: "<id>" \| null, "bio"?, "goals": [1–3 of work, study, travel, exam, move, people, culture, self] }` | `Profile` |
 | GET | `/v1/topics/random?count=5&theme=…&exclude=S-A1-PL-01,S-A1-PL-02` | — | `{ "level": "A2", "topics": [Topic] }` |
 | GET | `/v1/topics/themes` | — | `{ "level": "A2", "themes": [{ "theme", "title_kk", "title_ru", "count" }] }` |
 
@@ -178,6 +192,10 @@ Topic = { "id": "S-A2-PL-07", "level", "theme", "theme_kk", "theme_ru", "title_e
 
 - A learner who never saved a profile gets nulls, `""`, `[]` and `"onboarded": false`; the first `PUT` sets
   `onboarded` for good. `PUT` replaces the whole profile; a bad field is `validation_error`.
+- `avatar` is an id the app picks from its own pictures: `^[a-z0-9_-]{1,32}$`, or `null` / left out for none
+  (since 8 Dec 2026; `a1` … `a8` stay valid). `GET /v1/me` returns it as `profile.avatar`.
+- The level is not part of the profile: `GET /v1/level`; `PUT /v1/level` works only for the first choice and is
+  `409 level_locked` afterwards (`docs/placement-v1.md`, "How a level changes").
 - Topics are for the learner's level (`A1` when none is set). `count` is 1–10; `exclude` takes at most 50 task
   ids. Start one by sending its `id` as `start.mission` on the mission socket.
 - Rules and decisions: `docs/onboarding-topics-v1.md`.
@@ -208,7 +226,8 @@ See `docs/answers-v1.md`. Get ready before a mission (`get_ready` in the mission
 questions, right answers and Russian explanations; `404 item_not_found` for unknown or retired items) and
 `POST /v1/comprehension/{source}/{item_id}/results` (`{"answers": [{"q_no", "answer"}], "mission_id"?}` →
 `{"correct", "total"}`; every question answered or `422 answers_incomplete`; shares the practice write limit; never
-counts a mission).
+counts a mission). The answers are kept: a done listening or reading mission on `GET /v1/path` carries them in
+`last_result`.
 
 ## Writing
 
@@ -240,6 +259,14 @@ Our copy of tilmate grammar, vocabulary, listening and reading: `docs/library-v1
 
 See `docs/practice-v1.md`: exercise sets by grammar topic, results, the topic list, word reviews, and the
 `words`/`grammar` parts of `GET /v1/warmup` and `skills` in `GET /v1/progress`.
+
+Added 8 Dec 2026 (same document):
+
+| Method | Path | Body | Success `data` |
+|---|---|---|---|
+| GET | `/v1/practice/vocabulary?limit=10` | — | `{ "level", "words": [VocabularyCard], "counts": VocabularyCounts }` |
+| POST | `/v1/practice/vocabulary/results` | `{ "answers": [{ "id", "result": "right" \| "again" }] }` (≤ 20) | `{ "items": [{ "id", "step", "known", "next_review_at" }], "counts": VocabularyCounts }` |
+| GET | `/v1/practice/grammar/topics` | — | `{ "level", "topics": [… + "group_id", "name_en"], "groups": [{ "id", "title_en", "title_kk", "title_ru", "order", "total", "mastered" }] }` |
 
 ## Interface language (`en`, `kk`, `ru`)
 

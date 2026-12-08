@@ -23,6 +23,7 @@ LIMITED = [
     ("PUT", "/v1/profile", "profile_writes_per_user_per_hour", True),
     ("POST", f"/v1/mistakes/{ID}/review", "review_writes_per_user_per_hour", True),
     ("POST", f"/v1/detours/{ID}/skip", "review_writes_per_user_per_hour", True),
+    ("POST", "/v1/practice/vocabulary/results", "practice_writes_per_user_per_hour", True),
     ("POST", "/v1/billing/kaspi/orders", "kaspi_orders_per_user_per_hour", True),
     ("GET", f"/v1/runs/{ID}/turns/1/audio", "turn_audio_per_user_per_minute", True),
     ("GET", "/v1/me", "reads_per_user_per_minute", True),

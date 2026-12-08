@@ -118,7 +118,7 @@ async def _speaking(client, headers):
 
 async def test_speaking_skill_before_any_answer(client):
     _, headers = await signed_in(client)
-    assert await _speaking(client, headers) == {"done": 0, "recent_total": None}
+    assert await _speaking(client, headers) == {"done": 0, "recent_total": None, "max_total": 10.0}
 
 
 async def test_speaking_skill_counts_graded_answers_only(app, client):
@@ -130,7 +130,11 @@ async def test_speaking_skill_counts_graded_answers_only(app, client):
     totals = [point["total"] for point in data["trend"]]
     assert len(totals) == 3
     # The helper answers the same task each time: one distinct task.
-    assert data["skills"]["speaking"] == {"done": 1, "recent_total": round(sum(totals) / 3, 2)}
+    assert data["skills"]["speaking"] == {
+        "done": 1,
+        "recent_total": round(sum(totals) / 3, 2),
+        "max_total": 10.0,
+    }
 
 
 async def test_speaking_skill_averages_the_last_five(app, client):
@@ -154,4 +158,4 @@ async def test_speaking_skill_skips_a_report_without_a_total(app, client):
         row = await session.scalar(select(Assessment).where(Assessment.run_id == run_id))
         row.report = {k: v for k, v in row.report.items() if k != "total"}
         await session.commit()
-    assert await _speaking(client, headers) == {"done": 1, "recent_total": None}
+    assert await _speaking(client, headers) == {"done": 1, "recent_total": None, "max_total": 10.0}
