@@ -50,10 +50,11 @@ async def test_old_progress_unlocks_up_to_the_furthest_set(app, client):
     await done(app, user_id, third[2])  # done under an older path, now in the third set
     path = await get_path(client, auth)
     assert [u["open"] for u in path["units"]] == [True, True, True]
-    # The learner goes on from the first mission not done; nothing done is lost.
-    assert states(path["units"][0])[:3] == ["done", "now", "open"]
-    assert set(states(path["units"][1])) == {"open"}
-    assert states(path["units"][2])[:4] == ["open", "open", "done", "locked"]
+    # Steps go strictly in order from the first one not done; nothing done is lost, and the sets up to it
+    # stay open so it can be seen.
+    assert states(path["units"][0])[:3] == ["done", "now", "locked"]
+    assert set(states(path["units"][1])) == {"locked"}
+    assert states(path["units"][2])[:4] == ["locked", "locked", "done", "locked"]
     assert path["next"]["id"] == str(first[1].id)
 
 

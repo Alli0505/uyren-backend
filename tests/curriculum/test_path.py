@@ -94,14 +94,14 @@ async def test_the_next_set_opens_only_once_every_mission_is_done(app, client, c
     assert path["next"]["id"] == str(second[0].id)
 
 
-async def test_a_mission_done_out_of_order_leaves_the_earlier_ones_open(app, client, curriculum):
+async def test_a_mission_done_out_of_order_waits_for_its_turn_behind_the_others(app, client, curriculum):
     user_id, headers = await user(client)
     first, _ = await set_missions(app)
     await done(app, user_id, first[-1])
 
     path = await get_path(client, headers)
 
-    assert states(path["units"][0]) == ["now"] + ["open"] * 8 + ["done"]
+    assert states(path["units"][0]) == ["now"] + ["locked"] * 8 + ["done"]
     assert path["next"]["id"] == str(first[0].id)
     assert set(states(path["units"][1])) == {"locked"}
 

@@ -114,7 +114,7 @@ async def test_new_version_adding_writing_behind_progress_shows_it_open(app, cli
         await session.commit()
     await publish_sets(app, "with-writing")
     first, second = (await _path(client, headers))["units"]
-    assert _states(first) == ["done", "done", "done", "now"] + ["done", "done", "open"] * 2
+    assert _states(first) == ["done", "done", "done", "now"] + ["done", "done", "locked"] * 2
     assert first["passed"] is False  # its writing missions are part of the set now
     assert _states(second)[:2] == ["done", "locked"]
 
@@ -143,6 +143,8 @@ async def test_sending_from_the_path_keeps_the_writing_mission(app, client, writ
     user_id, headers = await user(client)
     async with app.state.sessionmaker() as session:  # the first set of the learner's level is open
         await set_level(session, user_id, "A1", CHOSEN, app.state.clock())
+    first = (await set_missions(app))[0]
+    await done_all(app, user_id, first[:3])  # one step at a time: the writing is next
     writing = (await _path(client, headers))["units"][0]["missions"][3]
     body = {
         "attempt_id": str(uuid.uuid4()),

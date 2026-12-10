@@ -9,6 +9,7 @@ from app.modules.placement.models import CHOSEN
 from app.modules.placement.service import set_level
 from app.modules.writing.quota import claim_attempt
 from tests.billing.helpers import grant_plus
+from tests.curriculum.done_helpers import done_all
 from tests.curriculum.done_helpers import learner as sign_in
 from tests.curriculum.sets_helpers import seed_sets, set_missions
 from tests.writing.helpers import new_attempt
@@ -30,6 +31,7 @@ async def _claim(app, user_id, task_id):
 
 async def test_a_free_learner_may_write_in_the_first_set_as_often_as_they_like(app, learner):
     first, _ = await set_missions(app)
+    await done_all(app, learner, first[:3])  # the writing step is next
     for _ in range(12):
         assert (await _claim(app, learner, first[3].writing_task_id)).counted_at is not None
 
@@ -50,6 +52,7 @@ async def test_off_path_writing_needs_plus(app, learner):
 
 async def test_the_same_text_sent_twice_at_once_is_stored_once(app, learner):
     first, _ = await set_missions(app)
+    await done_all(app, learner, first[:3])
     attempt = new_attempt(learner, task_id=first[3].writing_task_id)
 
     async def claim():

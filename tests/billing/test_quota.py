@@ -9,7 +9,7 @@ from app.modules.mission.runs import MissionRun, record_start
 from app.modules.placement.models import CHOSEN
 from app.modules.placement.service import set_level
 from tests.billing.helpers import TASKS, grant_plus
-from tests.curriculum.done_helpers import learner
+from tests.curriculum.done_helpers import done_all, learner
 from tests.curriculum.sets_helpers import publish_sets, seed_content, set_missions
 
 NOW = datetime(2026, 11, 18, 9, 0, tzinfo=UTC)  # 14:00 in Almaty
@@ -41,6 +41,7 @@ async def counted_at(app, run_id):
 async def test_a_free_learner_may_speak_in_the_first_set(app, client):
     user_id = await placed_learner(app, client)
     first, _ = await set_missions(app)
+    await done_all(app, user_id, first[:2])  # the speaking step is next
     task_id = first[2].tilmate_task_id
     run_id = await unspoken_run(app, user_id, task_id)
 
@@ -53,6 +54,7 @@ async def test_a_free_learner_may_speak_in_the_first_set(app, client):
 async def test_a_free_learner_may_speak_their_first_set_again_and_again(app, client):
     user_id = await placed_learner(app, client)
     first, _ = await set_missions(app)
+    await done_all(app, user_id, first[:2])
     for _ in range(3):
         run_id = await unspoken_run(app, user_id, first[2].tilmate_task_id)
         assert await gate(app).claim(user_id, first[2].tilmate_task_id, run_id) is True

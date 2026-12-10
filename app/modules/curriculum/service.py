@@ -401,21 +401,17 @@ def _unlocked(units: list[_UnitSteps]) -> list[_UnitSteps]:
 
 
 def _states(unlocked: list[_UnitSteps]) -> dict[uuid.UUID, str]:
-    """The first mission not done is `now`; any other not done before the learner's furthest done mission
-    is `open` (a rebuilt curriculum can put done missions further on, and the sets up to them stay open);
-    the rest wait (`locked`). Every mission counts toward moving up."""
-    open_steps = [s for u in unlocked for s in u.visible]
-    furthest = max((i for i, s in enumerate(open_steps) if s.finished), default=-1)
+    """Missions go strictly in order (docs/daily-sets-v1.md): the first one not done is `now`, every other
+    one not done waits (`locked`) until its turn, done ones stay `done` wherever a rebuilt curriculum put
+    them. Every mission counts toward moving up."""
     states: dict[uuid.UUID, str] = {}
     now_found = False
-    for index, step in enumerate(open_steps):
+    for step in (s for u in unlocked for s in u.visible):
         if step.finished:
             states[step.mission.id] = "done"
         elif not now_found:
             states[step.mission.id] = "now"
             now_found = True
-        elif index < furthest:
-            states[step.mission.id] = "open"
         else:
             states[step.mission.id] = "locked"
     return states

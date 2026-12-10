@@ -13,6 +13,7 @@ from app.modules.placement.script import PLACEMENT_REF, PLACEMENT_TASK_ID
 from app.worker import _adopt_orphans
 from tests.assessment.helpers import signed_in
 from tests.billing.helpers import TASKS, grant_plus, run_at, seed_tasks
+from tests.curriculum.done_helpers import done_all
 from tests.curriculum.sets_helpers import seed_sets, set_missions
 
 B1_ANSWERS = [
@@ -160,8 +161,9 @@ async def test_a_placement_does_not_close_the_first_set(app, client):
 
     await placement_run(app, user_id)  # places the learner at B1
 
-    speaking = next(m for m in (await set_missions(app, "B1"))[0] if m.kind == "task")
-    assert await gate.allows(user_id, speaking.tilmate_task_id) is True
+    first = (await set_missions(app, "B1"))[0]
+    await done_all(app, user_id, first[:2])  # the speaking step is next
+    assert await gate.allows(user_id, first[2].tilmate_task_id) is True
 
 
 async def test_a_cut_off_placement_can_be_tried_three_times(app, client):
