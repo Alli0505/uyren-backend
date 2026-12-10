@@ -39,7 +39,7 @@ async def start_refusal(
         return None
     level = await session.scalar(select(LearnerLevel.level).where(LearnerLevel.user_id == user_id))
     if level is not None:
-        path = await path_for(session, user_id, level, writing=True, access=access)
+        path = await path_for(session, user_id, level, writing=True, access=access, details=False)
         for unit in path["units"]:
             for mission in unit["missions"]:
                 on_it = (task_id is not None and mission["task_id"] == task_id) or (
@@ -48,6 +48,11 @@ async def start_refusal(
                 if on_it:
                     return unit["lock"] or (None if unit["open"] else LOCKED)
     return None if access.plus else PLUS
+
+
+async def _plus_or_vip(session: AsyncSession, user_id: uuid.UUID, now: datetime) -> bool:
+    access = await set_access(session, user_id, now)
+    return access.plus or access.vip
 
 
 class DbQuotaGate:
@@ -66,19 +71,24 @@ class DbQuotaGate:
             return await start_refusal(session, user_id, now, task_id=task_id) is None
 
     async def claim(self, user_id: uuid.UUID, task_id: str, run_id: uuid.UUID | None) -> bool:
-        """Counts `run_id` once the gate allows it. A run that was never recorded is refused."""
+        """Counts `run_id` once the gate allows it. A run that was never recorded is refused, unless the
+        learner has Plus or VIP (nothing to count for them)."""
         now = self._clock()
         async with self._sessionmaker() as session:
             await session.execute(select(User.id).where(User.id == user_id).with_for_update())
             if task_id == PLACEMENT_TASK_ID:
                 if run_id is None or not await placement_allowed(session, user_id, now, run_id):
                     return False
-            elif run_id is None or await start_refusal(session, user_id, now, task_id=task_id) is not None:
+            elif await start_refusal(session, user_id, now, task_id=task_id) is not None:
                 return False
-            await session.execute(
-                update(MissionRun)
-                .where(MissionRun.id == run_id, MissionRun.counted_at.is_(None))
-                .values(counted_at=now)
-            )
+            elif run_id is None and not await _plus_or_vip(session, user_id, now):
+                # A run that was never recorded is spoken only by those with no limit to keep.
+                return False
+            if run_id is not None:
+                await session.execute(
+                    update(MissionRun)
+                    .where(MissionRun.id == run_id, MissionRun.counted_at.is_(None))
+                    .values(counted_at=now)
+                )
             await session.commit()
         return True

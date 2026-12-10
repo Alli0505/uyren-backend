@@ -1,6 +1,6 @@
 """The set gate: what a learner may start (docs/daily-sets-v1.md, "Limits")."""
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 from app.modules.curriculum.gate import start_refusal
 from app.modules.placement.models import CHOSEN
@@ -102,3 +102,33 @@ async def test_a_learner_without_a_level_needs_plus(app, client):
     user_id, _ = await learner(client)
     (first,) = await set_missions(app)
     assert await refusal(app, user_id, task_id=first[2].tilmate_task_id) == "plus"
+
+
+async def test_nothing_done_today_skips_the_all_levels_check(app, client, monkeypatch):
+    """The gate runs at every mission start: a learner who did nothing today cannot have passed a set
+    today, so the query over every level is not needed."""
+    from app.modules.curriculum import service
+
+    await seed_sets(app, {"A1": 2})
+    user_id = await placed(app, client)
+    await grant_plus(app, user_id, DAYTIME)
+    first, _ = await set_missions(app)
+    await done(app, user_id, first[0], DAYTIME - timedelta(days=1))
+
+    async def never(*_args, **_kwargs):
+        raise AssertionError("the all-levels check ran")
+
+    monkeypatch.setattr(service, "_passed_today", never)
+    assert await refusal(app, user_id, task_id=first[2].tilmate_task_id) is None
+
+
+async def test_a_plus_learner_whose_start_was_not_recorded_may_still_speak(app, client):
+    from app.modules.curriculum.gate import DbQuotaGate
+
+    await seed_sets(app, {"A1": 1})
+    user_id = await placed(app, client)
+    await grant_plus(app, user_id, DAYTIME)
+    (first,) = await set_missions(app)
+    gate = DbQuotaGate(app.state.sessionmaker, lambda: DAYTIME)
+
+    assert await gate.claim(user_id, first[2].tilmate_task_id, None) is True

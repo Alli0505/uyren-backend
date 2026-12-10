@@ -313,6 +313,11 @@ class _Done:
     items: dict[tuple[str, str], datetime]
     texts: dict[str, datetime]
 
+    def any_on(self, now: datetime) -> bool:
+        """Something was first done on `now`'s day: only then can a set have been passed today."""
+        times = (*self.tasks.values(), *self.items.values(), *self.texts.values())
+        return any(same_day(at, now) for at in times)
+
     @classmethod
     async def load(cls, session: AsyncSession, user_id: uuid.UUID) -> "_Done":
         return cls(
@@ -445,15 +450,17 @@ async def path_for(
     level: str,
     writing: bool = False,
     access: SetAccess | None = None,
+    details: bool = True,
 ) -> dict[str, Any]:
     """`writing`: the app can open writing missions (it sends `X-Uyren-Kinds: writing`); else they are left
     out entirely, so an older build never meets a mission it cannot open. `access`: the learner's plan, for
-    each set's `lock`; without it no set is locked (moving up and progress count what is done)."""
+    each set's `lock`; without it no set is locked (moving up and progress count what is done). `details`:
+    each mission's latest result (the set gate, which only needs states and locks, leaves them out)."""
     version = await published_version(session)
     if version is None:
         return {"level": level, "version": None, "units": [], "next": None, "done": 0, "total": 0}
     done = await _Done.load(session, user_id)
-    units = await _level_steps(session, version.id, level, user_id, writing, done)
+    units = await _level_steps(session, version.id, level, user_id, writing, done, details)
     unlocked = _unlocked(units)
     open_ids = {steps.unit.id for steps in unlocked}
     locks = await _locks(session, version.id, user_id, done, units, open_ids, access)
@@ -502,7 +509,8 @@ async def _locks(
     if access is None or access.vip:
         return {}
     passed_today = any((at := s.passed_at()) is not None and same_day(at, access.now) for s in units)
-    if not passed_today and access.plus:
+    # A set can only have been passed today if one of its missions was first done today.
+    if not passed_today and access.plus and done.any_on(access.now):
         passed_today = await _passed_today(session, version_id, user_id, done, access.now)
     return {
         steps.unit.id: set_lock(

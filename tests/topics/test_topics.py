@@ -380,3 +380,21 @@ def test_a_topic_survives_a_payload_that_is_not_an_object():
     row.payload = ["not", "an", "object"]
 
     assert _topic(row)["points"] == 0
+
+
+async def test_tasks_on_the_path_are_not_offered_as_free_topics(app, client):
+    """Path tasks are done on the path, in their set (docs/daily-sets-v1.md); free talk keeps the rest."""
+    from tests.curriculum.sets_helpers import ids, publish_sets, seed_content, set_missions
+
+    await seed_content(app, {"A1": 1}, speaking=False)
+    path_tasks = ids("A1", 1)["task"]
+    await seed(app, [task(t, level="A1", type_ord=1) for t in path_tasks] + [a1(1), a1(2)])
+    await publish_sets(app)
+    _, headers = await signed_in(client)
+
+    data = await random_topics(client, headers, level="A1", count=10)
+    offered = {t["id"] for t in data["topics"]}
+    on_path = {m.tilmate_task_id for m in (await set_missions(app))[0] if m.kind == "task"}
+
+    assert len(on_path) == 3 and offered.isdisjoint(on_path)
+    assert offered == {*path_tasks, "S-A1-PL-01", "S-A1-PL-02"} - on_path
