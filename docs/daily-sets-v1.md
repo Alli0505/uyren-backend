@@ -91,10 +91,12 @@ The builder's output goes through the existing `create_draft_from_mirror` → dr
   writing all count). `_UnitSteps.passed()` changes accordingly; the `checkpoint` kind stays valid for old
   versions. The next set opens when the current one is passed.
 - Missions open in order inside a set. **Every set up to the furthest set holding a done mission is unlocked**,
-  and any undone mission before the furthest done one shows `open` rather than `locked` (today's rule for side
-  missions, now for all kinds and across sets), so learners who did missions under the old path are never
-  pulled back. Those open missions still count toward moving up. (There are no production learners yet: the
-  backend has never been deployed; this protects test accounts and later rebuilds.)
+  and any undone mission before the furthest done one shows `open` rather than `locked`, so nothing a learner
+  did under an older path is lost or shut away. The step to do now (`next`) is the **first mission not done**,
+  so a learner whose old missions landed far ahead still goes through the sets in order. *(Changed while
+  building, 10 Dec: the first draft put `now` after the furthest done mission, which sent a test account to
+  set 30 of 30.)* Those open missions still count toward moving up. (There are no production learners yet:
+  the backend has never been deployed; this protects test accounts and later rebuilds.)
 - Missions done under the old path count wherever they land. Done missions that were left out of the path no
   longer count toward moving up.
 - Moving up: unchanged (`path_completed`: every mission shown on the path is done). With 300 missions per level
