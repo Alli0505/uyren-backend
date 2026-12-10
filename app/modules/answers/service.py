@@ -12,8 +12,7 @@ from datetime import datetime
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.modules.assessment.models import QUEUED, Assessment
-from app.modules.billing.entitlements import active_plus
-from app.modules.billing.quota import counted_today, within_quota
+from app.modules.curriculum.gate import start_refusal
 from app.modules.mission.runs import MissionRun, MissionTurn, lock_live_learner
 from app.modules.mission.script import MissionScript
 from app.modules.speech.audio_store import AudioStore
@@ -48,11 +47,9 @@ def existing_run(run: MissionRun | None, user_id: uuid.UUID, script: MissionScri
     return True
 
 
-async def _has_room(session: AsyncSession, answer: Answer, now: datetime, daily_limit: int) -> bool:
-    if await active_plus(session, answer.user_id, now) is not None:
-        return True
-    runs = await counted_today(session, answer.user_id, now)
-    return within_quota(runs, answer.script.task_id, daily_limit)
+async def _has_room(session: AsyncSession, answer: Answer, now: datetime) -> bool:
+    """The answer's set is open to the learner, or it is free practice with Plus (docs/daily-sets-v1.md)."""
+    return await start_refusal(session, answer.user_id, now, task_id=answer.script.task_id) is None
 
 
 def _rows(answer: Answer, audio_key: str, now: datetime) -> tuple[MissionRun, list[object]]:
@@ -88,17 +85,15 @@ def _rows(answer: Answer, audio_key: str, now: datetime) -> tuple[MissionRun, li
     return run, [turn, assessment]
 
 
-async def _record(
-    session: AsyncSession, audio: AudioStore, answer: Answer, now: datetime, limit: int
-) -> bool:
+async def _record(session: AsyncSession, audio: AudioStore, answer: Answer, now: datetime) -> bool:
     """Writes the run; False if it already existed (a concurrent resend won).
 
     Raises QuotaUsed, or AccountClosed for a deleted learner."""
     await lock_live_learner(session, answer.user_id, exclusive=True)
     if existing_run(await session.get(MissionRun, answer.id), answer.user_id, answer.script):
         return False
-    if not await _has_room(session, answer, now, limit):
-        raise QuotaUsed("today's free mission is used")
+    if not await _has_room(session, answer, now):
+        raise QuotaUsed("the mission's set is not open")
     # Written only now, under the learner's lock and after the checks: a resend or a refused send never
     # touches the file of a run that exists.
     audio_key = await audio.save_turn(answer.id, ANSWER_TURN, answer.wav)
@@ -120,11 +115,10 @@ async def store_answer(
     audio: AudioStore,
     answer: Answer,
     now: datetime,
-    daily_limit: int,
 ) -> bool:
     """True if a new run was created, False if this answer had already been stored."""
     async with sessionmaker() as session:
-        return await _record(session, audio, answer, now, daily_limit)
+        return await _record(session, audio, answer, now)
 
 
 async def _drop_orphan_audio(audio: AudioStore, run_id: uuid.UUID) -> None:

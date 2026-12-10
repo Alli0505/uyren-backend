@@ -55,6 +55,7 @@ def test_socket_route_runs_a_turn_end_to_end(settings):
     app.state.mission_authorizer = allow
     app.state.mission_catalog = FakeCatalog({"a1-cafe": CAFE})
     app.state.mission_recorder = FakeRecorder()
+    app.state.mission_quota = None  # these test the socket, not what a learner may start
 
     with TestClient(app).websocket_connect("/v1/missions/ws") as ws:
         ws.send_json({"type": "auth", "access_token": "x"})
@@ -86,6 +87,7 @@ def test_without_a_soniox_key_the_turn_reports_stt_unavailable(settings):
     app.state.mission_authorizer = allow
     app.state.mission_catalog = FakeCatalog({"a1-cafe": CAFE})
     app.state.mission_recorder = FakeRecorder()
+    app.state.mission_quota = None  # these test the socket, not what a learner may start
     app.state.tts = FakeTts()
 
     with TestClient(app).websocket_connect("/v1/missions/ws") as ws:

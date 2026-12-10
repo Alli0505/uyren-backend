@@ -396,8 +396,9 @@ def _unlocked(units: list[_UnitSteps]) -> list[_UnitSteps]:
 
 
 def _states(unlocked: list[_UnitSteps]) -> dict[uuid.UUID, str]:
-    """Missions open in order. One not done before the learner's furthest done mission stays `open` instead of
-    becoming `now`; it still counts toward moving up."""
+    """The first mission not done is `now`; any other not done before the learner's furthest done mission
+    is `open` (a rebuilt curriculum can put done missions further on, and the sets up to them stay open);
+    the rest wait (`locked`). Every mission counts toward moving up."""
     open_steps = [s for u in unlocked for s in u.visible]
     furthest = max((i for i, s in enumerate(open_steps) if s.finished), default=-1)
     states: dict[uuid.UUID, str] = {}
@@ -405,11 +406,11 @@ def _states(unlocked: list[_UnitSteps]) -> dict[uuid.UUID, str]:
     for index, step in enumerate(open_steps):
         if step.finished:
             states[step.mission.id] = "done"
-        elif not now_found and index < furthest:
-            states[step.mission.id] = "open"
         elif not now_found:
             states[step.mission.id] = "now"
             now_found = True
+        elif index < furthest:
+            states[step.mission.id] = "open"
         else:
             states[step.mission.id] = "locked"
     return states
@@ -467,7 +468,8 @@ async def path_for(
         rounds = _rounds(visible)
         for step in visible:
             state = states.get(step.mission.id) or ("done" if step.finished else "locked")
-            item = {**step.view(state), "round": rounds[step.mission.id]}
+            done_at = step.done_at.isoformat() if step.done_at else None
+            item = {**step.view(state), "round": rounds[step.mission.id], "done_at": done_at}
             next_mission = next_mission or (item if state == "now" else None)
             view["missions"].append(item)
             view["total"] += 1

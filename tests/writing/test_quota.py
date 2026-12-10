@@ -1,65 +1,60 @@
+"""Sending a text: the set gate decides (docs/daily-sets-v1.md); there is no daily count of texts."""
+
 import asyncio
-from datetime import timedelta
 
 import pytest
 
 from app.modules.answers.service import QuotaUsed
-from app.modules.billing.quota import counted_today, slots_used, within_quota
-from app.modules.writing.quota import WritingLimit, claim_attempt
-from tests.billing.helpers import grant_plus, run_at, seed_tasks
-from tests.practice.helpers import learner_at
-from tests.writing.helpers import new_attempt, seed_writing
+from app.modules.placement.models import CHOSEN
+from app.modules.placement.service import set_level
+from app.modules.writing.quota import claim_attempt
+from tests.billing.helpers import grant_plus
+from tests.curriculum.done_helpers import learner as sign_in
+from tests.curriculum.sets_helpers import seed_sets, set_missions
+from tests.writing.helpers import new_attempt
 
 
 @pytest.fixture
 async def learner(app, client):
+    await seed_sets(app, {"A1": 2, "A2": 1})
+    user_id, _ = await sign_in(client)
     async with app.state.sessionmaker() as session:
-        await seed_writing(session, app.state.clock())
-    await seed_tasks(app)
-    user_id, _ = await learner_at(app, client, "A1")
+        await set_level(session, user_id, "A1", CHOSEN, app.state.clock())
     return user_id
 
 
-async def _claim(app, user_id, now=None):
-    now = now or app.state.clock()
+async def _claim(app, user_id, task_id):
     async with app.state.sessionmaker() as session:
-        await claim_attempt(session, new_attempt(user_id), now, free_limit=1, plus_limit=10)
+        return await claim_attempt(session, new_attempt(user_id, task_id=task_id), app.state.clock())
 
 
-async def _runs(app, user_id, now=None):
-    async with app.state.sessionmaker() as session:
-        return await counted_today(session, user_id, now or app.state.clock())
+async def test_a_free_learner_may_write_in_the_first_set_as_often_as_they_like(app, learner):
+    first, _ = await set_missions(app)
+    for _ in range(12):
+        assert (await _claim(app, learner, first[3].writing_task_id)).counted_at is not None
 
 
-async def test_free_learner_writing_uses_the_days_mission(app, learner):
-    await _claim(app, learner)
-    runs = await _runs(app, learner)
-    assert slots_used(runs) == 1
-    assert not within_quota(runs, "S-A1-PL-01", 1)  # a spoken mission is now refused
-
-
-async def test_spoken_mission_blocks_a_free_writing_attempt(app, learner):
-    await run_at(app, learner, app.state.clock(), finished=True)
+async def test_a_free_learner_may_not_write_in_the_second_set(app, learner):
+    _, second = await set_missions(app)
     with pytest.raises(QuotaUsed):
-        await _claim(app, learner)
+        await _claim(app, learner, second[3].writing_task_id)
 
 
-async def test_plus_learner_gets_ten_writing_attempts_a_day(app, learner):
+async def test_off_path_writing_needs_plus(app, learner):
+    a2 = (await set_missions(app, "A2"))[0]  # another level: off this learner's path
+    with pytest.raises(QuotaUsed):
+        await _claim(app, learner, a2[3].writing_task_id)
     await grant_plus(app, learner, app.state.clock())
-    for _ in range(10):
-        await _claim(app, learner)
-    with pytest.raises(WritingLimit):
-        await _claim(app, learner)
+    assert (await _claim(app, learner, a2[3].writing_task_id)).counted_at is not None
 
 
-async def test_plus_cap_resets_at_almaty_midnight(app, learner):
-    await grant_plus(app, learner, app.state.clock(), days=5)
-    for _ in range(10):
-        await _claim(app, learner)
-    await _claim(app, learner, app.state.clock() + timedelta(days=1))
+async def test_the_same_text_sent_twice_at_once_is_stored_once(app, learner):
+    first, _ = await set_missions(app)
+    attempt = new_attempt(learner, task_id=first[3].writing_task_id)
 
+    async def claim():
+        async with app.state.sessionmaker() as session:
+            return await claim_attempt(session, attempt, app.state.clock())
 
-async def test_two_claims_at_once_count_only_one(app, learner):
-    results = await asyncio.gather(_claim(app, learner), _claim(app, learner), return_exceptions=True)
-    assert sorted(type(r).__name__ for r in results) == ["NoneType", "QuotaUsed"]
-    assert slots_used(await _runs(app, learner)) == 1
+    results = await asyncio.gather(claim(), claim(), return_exceptions=True)
+    assert [type(r).__name__ for r in results] == ["WritingAttempt", "WritingAttempt"]

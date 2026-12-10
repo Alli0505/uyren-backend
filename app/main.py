@@ -29,7 +29,6 @@ from app.modules.beta import models as _beta_models  # noqa: F401  (register tab
 from app.modules.billing import api as billing_api
 from app.modules.billing import dev_checkout
 from app.modules.billing.checkout import DevCheckout
-from app.modules.billing.quota import DbQuotaGate
 from app.modules.comprehension import api as comprehension_api
 from app.modules.comprehension import models as _comprehension_models  # noqa: F401  (register tables)
 from app.modules.consent import api as consent_api
@@ -38,6 +37,7 @@ from app.modules.content import models as _content_models  # noqa: F401  (regist
 from app.modules.content import writing_models as _writing_content_models  # noqa: F401
 from app.modules.curriculum import api as curriculum_api
 from app.modules.curriculum import models as _curriculum_models  # noqa: F401  (register tables)
+from app.modules.curriculum.gate import DbQuotaGate
 from app.modules.identity import api as identity_api
 from app.modules.identity.social import SocialVerifier
 from app.modules.library import models as _library_models  # noqa: F401  (register tables)
@@ -127,9 +127,7 @@ def create_app(
     app.state.mission_guards = RedisMissionGuards(
         app.state.redis, lambda: app.state.settings, app.state.clock, slot_hold_s
     )
-    app.state.mission_quota = DbQuotaGate(
-        app.state.sessionmaker, app.state.clock, daily_limit=settings.free_missions_per_day
-    )
+    app.state.mission_quota = DbQuotaGate(app.state.sessionmaker, app.state.clock)
     app.state.checkout_provider = (
         DevCheckout(settings.public_base_url) if settings.checkout_provider == "dev" else None
     )

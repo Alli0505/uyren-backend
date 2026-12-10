@@ -19,9 +19,12 @@ TEXT = (
 
 @pytest.fixture
 async def learner(app, client):
+    """A Plus learner: the fixture's writing tasks are off the path (docs/daily-sets-v1.md)."""
     async with app.state.sessionmaker() as session:
         await seed_writing(session, app.state.clock())
-    return await learner_at(app, client, "A1")
+    user_id, headers = await learner_at(app, client, "A1")
+    await grant_plus(app, user_id, app.state.clock())
+    return user_id, headers
 
 
 def body(text=TEXT, attempt_id=None, **over):
@@ -38,7 +41,15 @@ async def grade(app, attempt_id):
 
 
 async def used_today(client, headers) -> int:
-    return (await client.get("/v1/billing/status", headers=headers)).json()["data"]["quota"]["used_today"]
+    """Texts counted for the signed-in learner."""
+    from sqlalchemy import func, select
+
+    app = client._transport.app
+    async with app.state.sessionmaker() as session:
+        count = await session.scalar(
+            select(func.count()).select_from(WritingAttempt).where(WritingAttempt.counted_at.is_not(None))
+        )
+    return int(count or 0)
 
 
 async def test_get_task_hides_the_model_until_a_graded_attempt(app, client, learner):
@@ -78,20 +89,18 @@ async def test_too_short_answers_at_once_and_does_not_count(app, client, learner
     assert app.state.grading_queue.writing == []
 
 
-async def test_second_free_attempt_is_refused_with_402(client, learner):
-    _, headers = learner
-    assert (await send(client, headers)).status_code == 202
+async def test_a_free_learner_writing_off_the_path_is_refused_with_402(app, client):
+    async with app.state.sessionmaker() as session:
+        await seed_writing(session, app.state.clock())
+    _, headers = await learner_at(app, client, "A1")
     response = await send(client, headers)
     assert response.status_code == 402 and response.json()["error"]["code"] == "quota_exceeded"
 
 
-async def test_plus_learner_hits_the_writing_limit(app, client, learner):
-    user_id, headers = learner
-    await grant_plus(app, user_id, app.state.clock())
-    for _ in range(10):
+async def test_a_plus_learner_has_no_daily_count_of_texts(client, learner):
+    _, headers = learner
+    for _ in range(12):
         assert (await send(client, headers)).status_code == 202
-    response = await send(client, headers)
-    assert response.status_code == 429 and response.json()["error"]["code"] == "writing_limit"
 
 
 async def test_resend_same_attempt_id_returns_stored_and_claims_once(app, client, learner):

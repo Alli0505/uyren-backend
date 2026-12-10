@@ -29,6 +29,7 @@ def mission_app(settings, stt):
     app.state.mission_authorizer = authorize
     app.state.mission_catalog = FakeCatalog({"a1-cafe": CAFE})
     app.state.mission_recorder = FakeRecorder()
+    app.state.mission_quota = None  # these test metrics, not what a learner may start
     return app
 
 
@@ -94,6 +95,7 @@ def test_a_speech_failure_is_counted(_schema, settings):
     app.state.mission_authorizer = authorize
     app.state.mission_catalog = FakeCatalog({"a1-cafe": CAFE})
     app.state.mission_recorder = FakeRecorder()
+    app.state.mission_quota = None  # these test metrics, not what a learner may start
     app.state.tts = FakeTts()
 
     with TestClient(app) as http:

@@ -44,8 +44,8 @@ class Transport(Protocol):
 
 
 class QuotaGate(Protocol):
-    """The free tier's daily mission limit (docs/billing-v1.md): a read-only check at start, and an atomic
-    claim of the day's slot at the learner's first turn."""
+    """Whether the mission may be spoken (docs/daily-sets-v1.md, "Limits"): a read-only check at start, and an
+    atomic claim at the learner's first turn."""
 
     async def allows(self, user_id: uuid.UUID, task_id: str) -> bool: ...
 
@@ -112,7 +112,7 @@ def _signed_out() -> SessionRefused:
 def _quota_used(mission: MissionScript | None) -> SessionRefused:
     if mission is not None and mission.task_id == PLACEMENT_TASK_ID:
         return SessionRefused("placement_used", 4409, "Today's level check is used")
-    return SessionRefused("quota_exceeded", 4402, "Today's free mission is used")
+    return SessionRefused("quota_exceeded", 4402, "This set is not open to you yet")
 
 
 @dataclass(frozen=True)

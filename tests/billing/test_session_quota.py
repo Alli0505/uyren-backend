@@ -60,7 +60,7 @@ async def test_a_used_free_mission_refuses_the_start_without_recording_a_run():
     await asyncio.wait_for(session.run(), 2)
 
     assert transport.of_type("error") == [
-        {"type": "error", "code": "quota_exceeded", "message": "Today's free mission is used"}
+        {"type": "error", "code": "quota_exceeded", "message": "This set is not open to you yet"}
     ]
     assert transport.closed_with == 4402
     assert recorder.started == [] and transport.of_type("mission") == []

@@ -1,13 +1,15 @@
 """`/v1/path`: the learner's units and missions for one level."""
 
+import uuid
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Header, Query
 
 from app.core.deps import ClockDep, SessionDep
-from app.core.errors import envelope
+from app.core.errors import AppError, envelope
 from app.modules.curriculum.access import set_access
 from app.modules.curriculum.service import path_for
+from app.modules.curriculum.summary import set_summary
 from app.modules.identity.deps import CurrentUser
 from app.modules.placement.levelup import level_up_if_complete
 from app.modules.placement.service import learner_level_view
@@ -44,3 +46,14 @@ async def get_path(
             "learner_level": await learner_level_view(session, user.id),
         }
     )
+
+
+@router.get("/sets/{unit_id}/summary")
+async def get_set_summary(
+    unit_id: uuid.UUID, user: CurrentUser, session: SessionDep, clock: ClockDep
+) -> dict:
+    """What the Set complete screen shows (docs/daily-sets-v1.md)."""
+    found = await set_summary(session, user.id, unit_id, await set_access(session, user.id, clock()))
+    if found is None:
+        raise AppError("not_found", "No such set", 404)
+    return envelope(found)

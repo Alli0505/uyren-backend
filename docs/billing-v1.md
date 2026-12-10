@@ -12,14 +12,21 @@ Prices (KZT, VAT included): **Plus month 2 990 ₸**, **Plus year 17 990 ₸**.
 
 ## Free tier
 
-A learner without Plus may do **1 mission per day** (Kazakhstan day, Asia/Almaty, UTC+5), setting
+**Superseded (10 Dec 2026) by daily sets** (`docs/daily-sets-v1.md`, "Limits: one set a day"): a learner
+without Plus may do every mission of the **first set** of their level, as often as they like; every later set,
+and anything off the path, needs Plus. Every plan opens one new set a day (Asia/Almaty); VIP learners have no
+limits. `UYREN_FREE_MISSIONS_PER_DAY` and `UYREN_PLUS_WRITING_PER_DAY` are gone; `/v1/billing/status` still sends
+`quota`, with no limit, so older app builds never block a mission themselves. What follows describes the
+earlier daily count, kept for the claim mechanics, which are unchanged.
+
+~~A learner without Plus may do **1 mission per day** (Kazakhstan day, Asia/Almaty, UTC+5), setting
 `UYREN_FREE_MISSIONS_PER_DAY`. A mission counts from the learner's **first turn**, on the day of that turn, so a
 mission dropped before the learner spoke costs nothing. A mission cut off before it finished (lost connection)
 may be tried again that day — at most 3 tries in all, sharing one slot — until one of them finishes; a finished
-mission is not replayed for free. Everything else waits until midnight or Plus.
+mission is not replayed for free. Everything else waits until midnight or Plus.~~
 
 The socket checks when a mission starts (read only; if the check itself fails the mission goes on) and
-**claims** the slot at the first `turn_start`: the learner row is locked, today's claimed runs are checked and
+**claims** the slot at the first `turn_start`: the learner row is locked, the set gate is asked and
 the run is stamped `counted_at` in one transaction, so two sockets opened together cannot both be spoken. A
 claim that fails (database error) ends the mission with `internal_error` rather than give it away. A refused
 mission closes the socket with:

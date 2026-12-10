@@ -117,16 +117,11 @@ async def test_unanswered_question_is_422(app, client):
 
 
 async def test_mission_id_kept_only_if_it_points_at_the_item(app, client):
-    from app.modules.content.sync import sync_speaking
     from app.modules.curriculum.models import Mission
-    from tests.content.test_sync import StubClient
-    from tests.curriculum.test_path_comprehension import FAMILY, _items, _publish
+    from tests.curriculum.sets_helpers import seed_sets
 
     user_id, headers = await learner_at(app, client)
-    async with app.state.sessionmaker() as session:
-        await sync_speaking(session, StubClient("s1", FAMILY), now=app.state.clock())
-    await _items(app)
-    await _publish(app)
+    await seed_sets(app, {"A1": 1})
     async with app.state.sessionmaker() as session:
         mission_id = await session.scalar(select(Mission.id).where(Mission.library_id == "L-A1-01"))
     answers = [{"q_no": n, "answer": "x"} for n in (1, 2, 3)]
