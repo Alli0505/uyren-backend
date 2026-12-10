@@ -15,6 +15,7 @@ from sqlalchemy import (
     String,
     Text,
     UniqueConstraint,
+    func,
     select,
     update,
 )
@@ -141,6 +142,20 @@ async def record_finish(
         .values(finished_at=now, turns=turns, points_covered=covered, points_total=total)
     )
     await session.commit()
+
+
+async def first_finished_at(session: AsyncSession, user_id: uuid.UUID) -> dict[str, datetime]:
+    """Task → when the learner first finished it; a task in here is done (docs/daily-sets-v1.md)."""
+    rows = await session.execute(
+        select(MissionRun.tilmate_task_id, func.min(MissionRun.finished_at))
+        .where(
+            MissionRun.user_id == user_id,
+            MissionRun.finished_at.is_not(None),
+            MissionRun.tilmate_task_id != PLACEMENT_TASK_ID,
+        )
+        .group_by(MissionRun.tilmate_task_id)
+    )
+    return {task_id: when for task_id, when in rows.all()}
 
 
 async def finished_task_ids(session: AsyncSession, user_id: uuid.UUID) -> set[str]:

@@ -1,9 +1,10 @@
 """Which clips and texts a learner has finished."""
 
 import uuid
+from datetime import datetime
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -19,6 +20,16 @@ async def finished_item_ids(session: AsyncSession, user_id: uuid.UUID) -> set[tu
         .distinct()
     )
     return {(source, item_id) for source, item_id in rows.all()}
+
+
+async def first_answered_at(session: AsyncSession, user_id: uuid.UUID) -> dict[tuple[str, str], datetime]:
+    """(source, item id) → when the learner first answered it in full."""
+    rows = await session.execute(
+        select(ComprehensionRun.source, ComprehensionRun.item_id, func.min(ComprehensionRun.finished_at))
+        .where(ComprehensionRun.user_id == user_id)
+        .group_by(ComprehensionRun.source, ComprehensionRun.item_id)
+    )
+    return {(source, item_id): when for source, item_id, when in rows.all()}
 
 
 async def latest_runs(session: AsyncSession, user_id: uuid.UUID) -> dict[tuple[str, str], ComprehensionRun]:

@@ -6,6 +6,7 @@ from fastapi import APIRouter, Header, Query
 
 from app.core.deps import ClockDep, SessionDep
 from app.core.errors import envelope
+from app.modules.curriculum.access import set_access
 from app.modules.curriculum.service import path_for
 from app.modules.identity.deps import CurrentUser
 from app.modules.placement.levelup import level_up_if_complete
@@ -31,7 +32,8 @@ async def get_path(
     x_uyren_kinds: Annotated[str | None, Header(max_length=200)] = None,
 ) -> dict:
     writing = knows_writing(x_uyren_kinds)
-    path = await path_for(session, user.id, level, writing=writing)
+    access = await set_access(session, user.id, clock())
+    path = await path_for(session, user.id, level, writing=writing, access=access)
     # Finishing every mission of the learner's level moves them up; `learner_level` says where they are now,
     # whatever level this path was asked for.
     await level_up_if_complete(session, user.id, clock(), known_path=path if writing else None)

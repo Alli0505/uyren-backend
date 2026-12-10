@@ -11,16 +11,16 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.errors import AppError
 from app.modules.assessment.latest import latest_graded_run_ids
 from app.modules.comprehension.models import ComprehensionRun
-from app.modules.comprehension.runs import finished_item_ids, latest_runs, result_view
+from app.modules.comprehension.runs import first_answered_at, latest_runs, result_view
 from app.modules.content.models import TilmateTask
 from app.modules.content.writing_models import WritingTask
+from app.modules.curriculum.access import SetAccess, next_midnight, same_day, set_lock
 from app.modules.curriculum.builder import LEVELS
 from app.modules.curriculum.models import (
     ARCHIVED,
     COMPREHENSION_KINDS,
     DRAFT,
     PUBLISHED,
-    SIDE_KINDS,
     WRITING,
     CurriculumVersion,
     Mission,
@@ -29,10 +29,10 @@ from app.modules.curriculum.models import (
 from app.modules.curriculum.sets import SetItem, build_sets
 from app.modules.curriculum.themes import can_do_en
 from app.modules.library.models import LibraryItem
-from app.modules.mission.runs import finished_task_ids
+from app.modules.mission.runs import first_finished_at
 from app.modules.practice.words import stems
 from app.modules.writing.report import MAX_TOTAL as WRITING_MAX_TOTAL
-from app.modules.writing.runs import best_totals, latest_graded_attempt_ids
+from app.modules.writing.runs import best_totals, first_graded_at, latest_graded_attempt_ids
 
 
 async def create_draft_from_mirror(session: AsyncSession, label: str, now: datetime) -> CurriculumVersion:
@@ -249,6 +249,7 @@ def _item_view(
         "title_ru": title_ru,
         "genre": payload.get("genre"),
         "n_questions": len(payload.get("questions") or []),
+        "duration_ms": payload.get("duration_ms"),
         "type_name_kk": type_kk,
         "type_name_ru": type_ru,
         "type_name_en": type_en,
@@ -265,6 +266,7 @@ class _Step:
     # The latest finished result: a graded run's id (speaking), a run (listening, reading), a graded text's
     # id (writing).
     last: Any = None
+    done_at: datetime | None = None  # when it was first done
 
     @property
     def retired(self) -> bool:
@@ -288,20 +290,48 @@ class _UnitSteps:
         return [s for s in self.steps if not s.retired]
 
     def passed(self) -> bool:
-        """The checkpoint is done (even if retired since), or it was retired and the last mission is done."""
-        checkpoint = next((s for s in self.steps if s.mission.kind == "checkpoint"), None)
-        if checkpoint is not None and checkpoint.finished:
-            return True
-        if checkpoint is not None and checkpoint.retired:
-            # The last speaking mission stands in: listening, reading and writing never decide a unit.
-            speaking = [s for s in self.visible if s.mission.kind not in SIDE_KINDS]
-            return bool(speaking) and speaking[-1].finished
-        return False
+        """Every mission of the set is done (docs/daily-sets-v1.md); retired ones are left out."""
+        return all(step.finished for step in self.visible)
+
+    @property
+    def has_done(self) -> bool:
+        return any(step.finished for step in self.visible)
+
+    def passed_at(self) -> datetime | None:
+        """When the set was passed: its last mission's first done time."""
+        if not self.visible or not self.passed():
+            return None
+        times = [step.done_at for step in self.visible if step.done_at is not None]
+        return max(times) if times else None
+
+
+@dataclass
+class _Done:
+    """When the learner first did each task, clip, text and writing task (one query per kind)."""
+
+    tasks: dict[str, datetime]
+    items: dict[tuple[str, str], datetime]
+    texts: dict[str, datetime]
+
+    @classmethod
+    async def load(cls, session: AsyncSession, user_id: uuid.UUID) -> "_Done":
+        return cls(
+            await first_finished_at(session, user_id),
+            await first_answered_at(session, user_id),
+            await first_graded_at(session, user_id),
+        )
 
 
 async def _level_steps(
-    session: AsyncSession, version_id: int, level: str, user_id: uuid.UUID, writing: bool
+    session: AsyncSession,
+    version_id: int,
+    level: str | None,
+    user_id: uuid.UUID,
+    writing: bool,
+    done: _Done,
+    details: bool = True,
 ) -> list[_UnitSteps]:
+    """The sets of `level` (every level when None) with their missions. `details`: also the latest results."""
     query = (
         select(Unit, Mission, TilmateTask, LibraryItem, WritingTask)
         .join(Mission, Mission.unit_id == Unit.id)
@@ -311,46 +341,63 @@ async def _level_steps(
             (LibraryItem.source == Mission.library_source) & (LibraryItem.id == Mission.library_id),
         )
         .outerjoin(WritingTask, WritingTask.id == Mission.writing_task_id)
-        .where(Unit.version_id == version_id, Unit.level == level)
-        .order_by(Unit.position, Mission.position)
+        .where(Unit.version_id == version_id)
+        .order_by(Unit.level, Unit.position, Mission.position)
     )
+    if level is not None:
+        query = query.where(Unit.level == level)
     if not writing:  # an app build that cannot open writing missions never sees them
         query = query.where(Mission.kind != WRITING)
     rows = (await session.execute(query)).all()
-    tasks_done = await finished_task_ids(session, user_id)
-    items_done = await finished_item_ids(session, user_id)
-    written = await best_totals(session, user_id) if writing else {}
+    written = await best_totals(session, user_id) if writing and details else {}
     # One query per kind, whatever the number of missions.
-    last_runs = await latest_graded_run_ids(session, user_id)
-    last_answers = await latest_runs(session, user_id)
-    last_texts = await latest_graded_attempt_ids(session, user_id) if writing else {}
+    last_runs = await latest_graded_run_ids(session, user_id) if details else {}
+    last_answers = await latest_runs(session, user_id) if details else {}
+    last_texts = await latest_graded_attempt_ids(session, user_id) if writing and details else {}
     units: list[_UnitSteps] = []
     for unit, mission, task, item, text_task in rows:
         if not units or units[-1].unit.id != unit.id:
             units.append(_UnitSteps(unit))
         if task is not None:
-            done = task.id in tasks_done
-            units[-1].steps.append(_Step(mission, task, done, last=last_runs.get(task.id) if done else None))
+            at = done.tasks.get(task.id)
+            last = last_runs.get(task.id) if at else None
+            units[-1].steps.append(_Step(mission, task, at is not None, last=last, done_at=at))
         elif item is not None:
             key = (item.source, item.id)
-            units[-1].steps.append(_Step(mission, item, key in items_done, last=last_answers.get(key)))
-        elif text_task is not None:
-            best = written.get(text_task.id)
+            at = done.items.get(key)
             units[-1].steps.append(
-                _Step(mission, text_task, best is not None, best, last_texts.get(text_task.id))
+                _Step(mission, item, at is not None, last=last_answers.get(key), done_at=at)
+            )
+        elif text_task is not None:
+            at = done.texts.get(text_task.id)
+            units[-1].steps.append(
+                _Step(
+                    mission,
+                    text_task,
+                    at is not None,
+                    written.get(text_task.id),
+                    last_texts.get(text_task.id),
+                    done_at=at,
+                )
             )
     return units
 
 
-def _states(units: list[_UnitSteps]) -> dict[uuid.UUID, str]:
-    """Missions open strictly in order. Listening, reading and writing missions before the learner's furthest
-    done mission stay `open` instead of becoming `now`: a new curriculum version that adds them never pulls a
-    learner back."""
+def _unlocked(units: list[_UnitSteps]) -> list[_UnitSteps]:
+    """Sets open in order, each once the one before is passed; every set up to the furthest one holding a done
+    mission is open too, so a rebuilt curriculum never pulls a learner back."""
+    furthest = max((i for i, steps in enumerate(units) if steps.has_done), default=-1)
     unlocked: list[_UnitSteps] = []
-    for steps in units:
-        if unlocked and not unlocked[-1].passed():
+    for index, steps in enumerate(units):
+        if index > 0 and index > furthest and not units[index - 1].passed():
             break
         unlocked.append(steps)
+    return unlocked
+
+
+def _states(unlocked: list[_UnitSteps]) -> dict[uuid.UUID, str]:
+    """Missions open in order. One not done before the learner's furthest done mission stays `open` instead of
+    becoming `now`; it still counts toward moving up."""
     open_steps = [s for u in unlocked for s in u.visible]
     furthest = max((i for i, s in enumerate(open_steps) if s.finished), default=-1)
     states: dict[uuid.UUID, str] = {}
@@ -358,7 +405,7 @@ def _states(units: list[_UnitSteps]) -> dict[uuid.UUID, str]:
     for index, step in enumerate(open_steps):
         if step.finished:
             states[step.mission.id] = "done"
-        elif not now_found and step.mission.kind in SIDE_KINDS and index < furthest:
+        elif not now_found and index < furthest:
             states[step.mission.id] = "open"
         elif not now_found:
             states[step.mission.id] = "now"
@@ -368,16 +415,48 @@ def _states(units: list[_UnitSteps]) -> dict[uuid.UUID, str]:
     return states
 
 
+def _rounds(steps: list[_Step]) -> dict[uuid.UUID, int | None]:
+    """The round of each mission: the k-th reading, speaking or writing mission of a set is in round k; the
+    listening story opens the set and has none."""
+    seen: dict[str, int] = {}
+    rounds: dict[uuid.UUID, int | None] = {}
+    for step in steps:
+        kind = "task" if step.mission.kind == "checkpoint" else step.mission.kind
+        if kind == "listening":
+            rounds[step.mission.id] = None
+            continue
+        seen[kind] = seen.get(kind, 0) + 1
+        rounds[step.mission.id] = seen[kind]
+    return rounds
+
+
+async def _passed_today(
+    session: AsyncSession, version_id: int, user_id: uuid.UUID, done: _Done, now: datetime
+) -> bool:
+    """The learner passed a set today, at any level: a new set waits for tomorrow."""
+    units = await _level_steps(session, version_id, None, user_id, writing=True, done=done, details=False)
+    return any((at := steps.passed_at()) is not None and same_day(at, now) for steps in units)
+
+
 async def path_for(
-    session: AsyncSession, user_id: uuid.UUID, level: str, writing: bool = False
+    session: AsyncSession,
+    user_id: uuid.UUID,
+    level: str,
+    writing: bool = False,
+    access: SetAccess | None = None,
 ) -> dict[str, Any]:
     """`writing`: the app can open writing missions (it sends `X-Uyren-Kinds: writing`); else they are left
-    out entirely, so an older build never meets a mission it cannot open."""
+    out entirely, so an older build never meets a mission it cannot open. `access`: the learner's plan, for
+    each set's `lock`; without it no set is locked (moving up and progress count what is done)."""
     version = await published_version(session)
     if version is None:
-        return {"level": level, "version": None, "units": [], "next": None}
-    units = await _level_steps(session, version.id, level, user_id, writing)
-    states = _states(units)
+        return {"level": level, "version": None, "units": [], "next": None, "done": 0, "total": 0}
+    done = await _Done.load(session, user_id)
+    units = await _level_steps(session, version.id, level, user_id, writing, done)
+    unlocked = _unlocked(units)
+    open_ids = {steps.unit.id for steps in unlocked}
+    locks = await _locks(session, version.id, user_id, done, units, open_ids, access)
+    states = _states([steps for steps in unlocked if locks.get(steps.unit.id) is None])
     views: list[dict[str, Any]] = []
     next_mission = None
     for steps in units:
@@ -385,16 +464,50 @@ async def path_for(
         if not visible:
             continue
         view = _unit_view(steps.unit)
+        rounds = _rounds(visible)
         for step in visible:
             state = states.get(step.mission.id) or ("done" if step.finished else "locked")
-            item = step.view(state)
+            item = {**step.view(state), "round": rounds[step.mission.id]}
             next_mission = next_mission or (item if state == "now" else None)
             view["missions"].append(item)
             view["total"] += 1
             view["done"] += state == "done"
+        lock = locks.get(steps.unit.id)
         view["passed"] = steps.passed()
+        view["open"] = steps.unit.id in open_ids
+        view["lock"] = lock
+        view["opens_at"] = next_midnight(access.now).isoformat() if access and lock == "tomorrow" else None
         views.append(view)
-    return {"level": level, "version": version.label, "units": views, "next": next_mission}
+    return {
+        "level": level,
+        "version": version.label,
+        "units": views,
+        "next": next_mission,
+        "done": sum(v["done"] for v in views),
+        "total": sum(v["total"] for v in views),
+    }
+
+
+async def _locks(
+    session: AsyncSession,
+    version_id: int,
+    user_id: uuid.UUID,
+    done: _Done,
+    units: list[_UnitSteps],
+    open_ids: set[uuid.UUID],
+    access: SetAccess | None,
+) -> dict[uuid.UUID, str | None]:
+    if access is None or access.vip:
+        return {}
+    passed_today = any((at := s.passed_at()) is not None and same_day(at, access.now) for s in units)
+    if not passed_today and access.plus:
+        passed_today = await _passed_today(session, version_id, user_id, done, access.now)
+    return {
+        steps.unit.id: set_lock(
+            steps.unit.position, steps.has_done, steps.unit.id in open_ids, access, passed_today
+        )
+        for steps in units
+    }
 
 
 def _unit_view(unit: Unit) -> dict[str, Any]:

@@ -41,8 +41,8 @@ def can_do(theme: str) -> tuple[str, str]:
 
 
 def can_do_en(theme: str) -> str:
-    """Themes are named in English already (tilmate's own names), so the English title is the theme. A daily set
-    is named after its clip, not a theme, and has no "can do" line."""
+    """Themes are named in English already (tilmate's own names), so the English title is the theme. A daily
+    set is named after its clip, not a theme, and has no "can do" line."""
     return f"You can speak English about “{theme}”" if theme in THEMES else ""
 
 

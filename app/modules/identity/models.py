@@ -3,7 +3,7 @@
 import uuid
 from datetime import datetime
 
-from sqlalchemy import DateTime, ForeignKey, Index, String, UniqueConstraint, text
+from sqlalchemy import Boolean, DateTime, ForeignKey, Index, String, UniqueConstraint, false, text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.db import Base, Timestamped
@@ -21,6 +21,9 @@ class User(Timestamped, Base):
     phone: Mapped[str | None] = mapped_column(String(16))
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     purged_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Every set of every level opens at once, with Plus (docs/daily-sets-v1.md, "VIP"). Set only by
+    # `scripts/vip.py`, never through the API.
+    vip: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
 
 
 class AuthIdentity(Timestamped, Base):
