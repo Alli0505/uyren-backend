@@ -16,6 +16,7 @@ from app.modules.billing.entitlements import plus_json, plus_shown, store_subscr
 from app.modules.billing.plans import Product, offers_json
 from app.modules.billing.quota import quota_json
 from app.modules.billing.revenuecat import handle_event
+from app.modules.curriculum.access import set_access
 from app.modules.identity.deps import POLLING, CurrentUser, user_limit
 
 router = APIRouter(prefix="/v1/billing", tags=["billing"])
@@ -36,9 +37,9 @@ async def status(
         {
             "plan": "plus" if plus else "free",
             "plus": plus_json(plus),
-            "quota": await quota_json(
-                session, user.id, now, settings.free_missions_per_day, plus is not None
-            ),
+            "quota": quota_json(now),
+            # Every set opens at once (docs/daily-sets-v1.md, "VIP").
+            "vip": (await set_access(session, user.id, now)).vip,
             "store_subscription": await store_subscription_active(session, user.id, now),
             "offers": offers_json(),
             "checkout": {"kaspi": request.app.state.checkout_provider is not None},

@@ -4,7 +4,7 @@ from sqlalchemy import func, select, update
 
 from app.modules.account.purge import purge_user
 from app.modules.assessment.models import Assessment
-from app.modules.billing.quota import DbQuotaGate
+from app.modules.curriculum.gate import DbQuotaGate
 from app.modules.identity.models import User
 from app.modules.mission.catalog import load_script
 from app.modules.mission.runs import MissionRun, TurnRecord, record_finish, record_start, record_turn
@@ -12,7 +12,8 @@ from app.modules.placement.models import LearnerLevel
 from app.modules.placement.script import PLACEMENT_REF, PLACEMENT_TASK_ID
 from app.worker import _adopt_orphans
 from tests.assessment.helpers import signed_in
-from tests.billing.helpers import TASKS, run_at, seed_tasks
+from tests.billing.helpers import TASKS, grant_plus, run_at, seed_tasks
+from tests.curriculum.sets_helpers import seed_sets, set_missions
 
 B1_ANSWERS = [
     "My name is Aliya and I am from Almaty",
@@ -135,35 +136,37 @@ async def test_placement_runs_stay_out_of_the_history(app, client):
     assert items == []
 
 
-async def test_placement_never_uses_the_free_mission_and_has_its_own_daily_limit(app, client):
+async def test_placement_has_its_own_daily_limit(app, client):
     await seed_tasks(app)
     user_id, headers = await signed_in(client)
-    gate = DbQuotaGate(app.state.sessionmaker, app.state.clock, daily_limit=1)
-    await run_at(app, user_id, app.state.clock(), finished=True)  # today's free mission is used
+    await grant_plus(app, user_id, app.state.clock())
+    gate = DbQuotaGate(app.state.sessionmaker, app.state.clock)
+    await run_at(app, user_id, app.state.clock(), finished=True)  # a mission done today takes nothing from it
 
     assert await gate.allows(user_id, PLACEMENT_TASK_ID) is True
     await placement_run(app, user_id)
 
     assert await gate.allows(user_id, PLACEMENT_TASK_ID) is False
     assert (await level_of(client, headers))["placement_available"] is False
-    assert await gate.allows(user_id, TASKS[1]) is False  # still only the one free mission
+    assert await gate.allows(user_id, TASKS[1]) is True  # free practice with Plus is not held back
     app.state.clock.advance(days=1)
     assert await gate.allows(user_id, PLACEMENT_TASK_ID) is True
 
 
-async def test_a_placement_does_not_take_the_daily_mission(app, client):
-    await seed_tasks(app)
+async def test_a_placement_does_not_close_the_first_set(app, client):
+    await seed_sets(app, {"B1": 1})
     user_id, _ = await signed_in(client)
-    gate = DbQuotaGate(app.state.sessionmaker, app.state.clock, daily_limit=1)
+    gate = DbQuotaGate(app.state.sessionmaker, app.state.clock)
 
-    await placement_run(app, user_id)
+    await placement_run(app, user_id)  # places the learner at B1
 
-    assert await gate.allows(user_id, TASKS[0]) is True
+    speaking = next(m for m in (await set_missions(app, "B1"))[0] if m.kind == "task")
+    assert await gate.allows(user_id, speaking.tilmate_task_id) is True
 
 
 async def test_a_cut_off_placement_can_be_tried_three_times(app, client):
     user_id, _ = await signed_in(client)
-    gate = DbQuotaGate(app.state.sessionmaker, app.state.clock, daily_limit=1)
+    gate = DbQuotaGate(app.state.sessionmaker, app.state.clock)
 
     for _ in range(3):
         assert await gate.allows(user_id, PLACEMENT_TASK_ID) is True

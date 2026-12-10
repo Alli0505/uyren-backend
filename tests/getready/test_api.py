@@ -9,6 +9,7 @@ from app.modules.getready.words import pick_words
 from app.modules.mission.runs import MissionRun
 from app.modules.practice.models import LearnerWord
 from tests.answers.helpers import TASK, learner, send, wav
+from tests.curriculum.done_helpers import make_vip
 from tests.curriculum.test_path import curriculum, missions_by_task, user  # noqa: F401  (fixture)
 from tests.practice.helpers import seed_words, word_row
 
@@ -57,10 +58,10 @@ async def test_starters_without_words_still_show(app, client):
 
 async def test_path_mission_gets_ready_from_its_task(app, client, curriculum):  # noqa: F811
     _, headers = await user(client)
-    await seed_words(app, [word_row("f1", "family", theme="Family & people", level="A1", core=True)])
-    mission = (await missions_by_task(app))["S-A1-FA-01"]
+    await seed_words(app, [word_row("f1", "tea", theme="Food & drink", level="A1", core=True)])
+    mission = (await missions_by_task(app))["S-A1-FO-01"]
     by_path = (await client.get(f"/v1/missions/{mission.id}", headers=headers)).json()["data"]["get_ready"]
-    by_task = (await client.get("/v1/missions/S-A1-FA-01", headers=headers)).json()["data"]["get_ready"]
+    by_task = (await client.get("/v1/missions/S-A1-FO-01", headers=headers)).json()["data"]["get_ready"]
     assert by_path == by_task and [w["id"] for w in by_path["words"]] == ["f1"]
 
 
@@ -104,7 +105,8 @@ async def test_keep_unknown_or_placement_ref_is_404(app, client):
 
 
 async def test_keep_never_counts_a_mission(app, client):
-    _, headers = await learner(app, client)
+    user_id, headers = await learner(app, client)
+    await make_vip(app, user_id)  # free practice needs Plus; VIP has it
     await seed_words(app, FOOD_A1)
     await _keep(client, headers, ["w0"])
     async with app.state.sessionmaker() as session:

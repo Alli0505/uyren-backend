@@ -9,6 +9,7 @@ from app.modules.writing.models import FAILED, GRADED, QUEUED, WritingAttempt
 from app.modules.writing.quota import claim_attempt
 from app.modules.writing.stub import StubWritingGrader
 from app.worker import MAX_TRIES, grade_writing, sweep_writing
+from tests.billing.helpers import grant_plus
 from tests.practice.helpers import learner_at
 from tests.writing.helpers import new_attempt, seed_writing
 
@@ -43,9 +44,10 @@ async def attempt_id(app, client):
     async with app.state.sessionmaker() as session:
         await seed_writing(session, app.state.clock())
     user_id, _ = await learner_at(app, client, "A1")
+    await grant_plus(app, user_id, app.state.clock())  # off the path: Plus may write (docs/daily-sets-v1.md)
     attempt = new_attempt(user_id, text="Hi Dias, I am sorry, my bus is late. I can come at six.\nAsel")
     async with app.state.sessionmaker() as session:
-        await claim_attempt(session, attempt, app.state.clock(), free_limit=1, plus_limit=10)
+        await claim_attempt(session, attempt, app.state.clock())
     return attempt.id
 
 

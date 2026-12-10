@@ -6,6 +6,8 @@ from sqlalchemy import ColumnElement, case, func, literal_column, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.content.models import TilmateTask
+from app.modules.curriculum.models import PUBLISHED as PUBLISHED_VERSION
+from app.modules.curriculum.models import CurriculumVersion, Mission, Unit
 from app.modules.curriculum.themes import theme_rank, titles
 from app.modules.mission.catalog import TASK_ID_PATTERN
 from app.modules.mission.script import PLACEMENT_TASK_ID
@@ -38,6 +40,18 @@ def _startable(level: str, allow_drafts: bool) -> list[ColumnElement[bool]]:
         _has_talking_points(),
     ]
     return rules if allow_drafts else [*rules, TilmateTask.status == PUBLISHED]
+
+
+def _off_path() -> ColumnElement[bool]:
+    """Not a mission of the published curriculum: path tasks are done on the path, in their set, so a free
+    topic never opens a set early or counts twice (docs/daily-sets-v1.md)."""
+    on_path = (
+        select(Mission.tilmate_task_id)
+        .join(Unit, Unit.id == Mission.unit_id)
+        .join(CurriculumVersion, CurriculumVersion.id == Unit.version_id)
+        .where(CurriculumVersion.status == PUBLISHED_VERSION, Mission.tilmate_task_id.is_not(None))
+    )
+    return TilmateTask.id.not_in(on_path)
 
 
 def _text(payload: dict[str, Any], key: str) -> str:
@@ -81,7 +95,7 @@ async def random_topics(
 ) -> list[dict[str, Any]]:
     """Up to `count` distinct topics, shuffled by the database. Excluded ones come last, so they are used
     only when the rest cannot fill the draw."""
-    rules = _startable(level, allow_drafts)
+    rules = [*_startable(level, allow_drafts), _off_path()]
     if theme is not None:
         rules = [*rules, TilmateTask.theme == theme]
     shuffle = [func.random()]
@@ -101,7 +115,7 @@ async def themes(session: AsyncSession, level: str, allow_drafts: bool) -> list[
     """Themes with at least one startable task, in the order a learner meets them."""
     rows = await session.execute(
         select(TilmateTask.theme, func.count())
-        .where(*_startable(level, allow_drafts))
+        .where(*_startable(level, allow_drafts), _off_path())
         .group_by(TilmateTask.theme)
     )
     counts = {theme: count for theme, count in rows}

@@ -184,11 +184,9 @@ def _accepted(run_id: uuid.UUID) -> dict:
 async def _store(request: Request, answer: Answer) -> bool:
     state = request.app.state
     try:
-        return await store_answer(
-            state.sessionmaker, state.audio_store, answer, state.clock(), state.settings.free_missions_per_day
-        )
+        return await store_answer(state.sessionmaker, state.audio_store, answer, state.clock())
     except QuotaUsed:
-        raise AppError("quota_exceeded", "Today's free mission is used", 402) from None
+        raise AppError("quota_exceeded", "This set is not open to you yet", 402) from None
     except AnswerConflict:
         raise AppError("answer_conflict", "This answer id is already used", 409) from None
     except AccountClosed:

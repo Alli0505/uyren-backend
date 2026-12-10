@@ -12,6 +12,7 @@ from app.modules.writing.ports import WritingGradingFailed
 from app.modules.writing.quota import claim_attempt
 from app.modules.writing.scoring import GraderResult
 from app.modules.writing.stub import StubWritingGrader
+from tests.billing.helpers import grant_plus
 from tests.practice.helpers import learner_at, seed_topic
 from tests.writing.helpers import new_attempt, seed_writing
 
@@ -41,13 +42,14 @@ async def learner(app, client):
     async with app.state.sessionmaker() as session:
         await seed_writing(session, app.state.clock())
     user_id, _ = await learner_at(app, client, "A1")
+    await grant_plus(app, user_id, app.state.clock())  # off the path: Plus may write (docs/daily-sets-v1.md)
     return user_id
 
 
 async def _queued(app, user_id, text=TEXT) -> uuid.UUID:
     attempt = new_attempt(user_id, text=text)
     async with app.state.sessionmaker() as session:
-        await claim_attempt(session, attempt, app.state.clock(), free_limit=1, plus_limit=10)
+        await claim_attempt(session, attempt, app.state.clock())
     return attempt.id
 
 

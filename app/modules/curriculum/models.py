@@ -64,8 +64,6 @@ LISTENING = "listening"
 READING = "reading"
 COMPREHENSION_KINDS = (LISTENING, READING)
 WRITING = "writing"
-# Missions that never decide a unit, and that show as `open` when a new version puts them behind the learner.
-SIDE_KINDS = (LISTENING, READING, WRITING)
 
 
 class Mission(Base):

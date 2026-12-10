@@ -207,6 +207,9 @@ async def _level(session: AsyncSession, user_id: uuid.UUID, level: str) -> dict[
         "code": level,
         "units_passed": passed,
         "units_total": len(units),
+        # Daily sets (docs/daily-sets-v1.md): the level's missions, every kind.
+        "missions_done": path["done"],
+        "missions_total": path["total"],
         "completed": completed,
         "next": LEVELS[index + 1] if index + 1 < len(LEVELS) else None,
         "clips": await _clips(session, user_id, level) if completed else None,

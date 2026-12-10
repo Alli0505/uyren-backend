@@ -103,27 +103,17 @@ async def test_an_answer_id_of_another_learner_or_mission_conflicts(app, client)
     assert taken.status_code == 409
 
 
-async def test_free_learner_gets_one_mission_a_day_plus_gets_more(app, client):
-    user_id, headers = await learner(app, client)
+async def test_free_practice_needs_plus_and_a_refused_file_is_removed(app, client):
+    user_id, headers = await learner(app, client, plus=False)
 
-    assert (await send(client, headers, wav(5))).status_code == 202
-    refused = await send(client, headers, wav(5), mission=OTHER_TASK)
+    refused = await send(client, headers, wav(5))
     assert refused.status_code == 402 and refused.json()["error"]["code"] == "quota_exceeded"
-    assert await _count(app, MissionRun) == 1
-    assert len(list((app.state.audio_store._root / "runs").iterdir())) == 1  # the refused file is gone
+    assert await _count(app, MissionRun) == 0
+    runs = app.state.audio_store._root / "runs"
+    assert not runs.exists() or not list(runs.iterdir())  # the refused file is gone
 
     await grant_plus(app, user_id, app.state.clock())
-    assert (await send(client, headers, wav(5), mission=OTHER_TASK)).status_code == 202
-
-
-async def test_two_sends_at_once_never_both_use_the_free_mission(app, client):
-    _, headers = await learner(app, client)
-
-    results = await asyncio.gather(
-        send(client, headers, wav(5)), send(client, headers, wav(5), mission=OTHER_TASK)
-    )
-
-    assert sorted(r.status_code for r in results) == [202, 402]
+    assert (await send(client, headers, wav(5))).status_code == 202
 
 
 async def test_needs_granted_consent(app, client):

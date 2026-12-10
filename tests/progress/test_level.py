@@ -1,27 +1,18 @@
 from datetime import timedelta
 
-from sqlalchemy import select, update
+from sqlalchemy import update
 
-from app.modules.content.sync import sync_speaking
-from app.modules.curriculum.models import Mission, Unit
-from app.modules.curriculum.service import create_draft_from_mirror, publish, published_version
 from app.modules.mission.runs import MissionRun, TurnRecord, record_finish, record_start, record_turn
 from tests.assessment.helpers import signed_in
-from tests.content.fixtures import task
-from tests.content.test_sync import StubClient
+from tests.curriculum.done_helpers import done, done_all
+from tests.curriculum.sets_helpers import seed_sets, set_missions
 from tests.progress.test_progress_api import NOW
 
 
 async def curriculum(app):
-    rows = [task(f"S-A1-FA-{i:02d}", theme="Family & people", type_ord=i) for i in range(1, 6)]
-    rows += [task(f"S-A1-FO-{i:02d}", theme="Food & drink", type_ord=i) for i in range(1, 6)]
-    async with app.state.sessionmaker() as session:
-        await sync_speaking(session, StubClient("s1", rows), now=NOW)
-        version = await create_draft_from_mirror(session, label="t", now=NOW)
-        await publish(session, version.id, now=NOW)
-        version = await published_version(session)
-        query = select(Mission).join(Unit, Unit.id == Mission.unit_id).where(Unit.version_id == version.id)
-        return {m.tilmate_task_id: m for m in (await session.scalars(query)).all()}
+    """Two A1 sets; returns their missions, set by set."""
+    await seed_sets(app, {"A1": 2})
+    return await set_missions(app)
 
 
 async def finish(app, user_id, mission, when, texts=("Hello there my friend",), langs=None):
@@ -38,9 +29,9 @@ async def finish(app, user_id, mission, when, texts=("Hello there my friend",), 
 
 
 async def test_path_units_say_whether_they_are_passed(app, client):
-    missions = await curriculum(app)
+    first, _ = await curriculum(app)
     user_id, headers = await signed_in(client)
-    await finish(app, user_id, missions["S-A1-FA-05"], NOW)
+    await done_all(app, user_id, first)
 
     path = (await client.get("/v1/path?level=A1", headers=headers)).json()["data"]
 
@@ -48,9 +39,9 @@ async def test_path_units_say_whether_they_are_passed(app, client):
 
 
 async def test_level_progress_counts_passed_units(app, client):
-    missions = await curriculum(app)
+    first, _ = await curriculum(app)
     user_id, headers = await signed_in(client)
-    await finish(app, user_id, missions["S-A1-FA-05"], NOW)
+    await done_all(app, user_id, first)
 
     level = (await client.get("/v1/progress?level=A1", headers=headers)).json()["data"]["level"]
 
@@ -60,32 +51,40 @@ async def test_level_progress_counts_passed_units(app, client):
         False,
         "A2",
     )
+    assert (level["missions_done"], level["missions_total"]) == (10, 20)
     assert level["clips"] is None
 
 
-async def finish_the_rest(app, user_id, missions, keep):
-    """A level is complete when every mission is done: finishes all but `keep`, in Kazakh (never a clip)."""
-    for task_id, mission in missions.items():
-        if task_id not in keep:
-            await finish(app, user_id, mission, NOW - timedelta(days=10), texts=("сәлем",), langs={"kk": 1.0})
+def speaking(sets):
+    return [m for missions in sets for m in missions if m.kind == "task"]
+
+
+async def finish_the_rest(app, user_id, sets, keep):
+    """A level is complete when every mission is done: finishes all but `keep`, speaking in Kazakh (never a
+    clip)."""
+    when = NOW - timedelta(days=10)
+    for mission in (m for missions in sets for m in missions if m not in keep):
+        if mission.kind == "task":
+            await finish(app, user_id, mission, when, texts=("сәлем",), langs={"kk": 1.0})
+        else:
+            await done(app, user_id, mission, when)
 
 
 async def test_a_completed_level_offers_first_and_latest_clips(app, client):
-    missions = await curriculum(app)
+    sets = await curriculum(app)
+    one, two, *_, last = speaking(sets)
     user_id, headers = await signed_in(client)
-    await finish_the_rest(app, user_id, missions, keep={"S-A1-FA-01", "S-A1-FA-05", "S-A1-FO-05"})
+    await finish_the_rest(app, user_id, sets, keep=[one, two, last])
     first = await finish(
         app,
         user_id,
-        missions["S-A1-FA-01"],
+        one,
         NOW - timedelta(days=20),
         texts=("мен", "Hi I am Ali"),
         langs=None,
     )
-    await finish(app, user_id, missions["S-A1-FA-05"], NOW - timedelta(days=3))
-    latest = await finish(
-        app, user_id, missions["S-A1-FO-05"], NOW, texts=("Hello, I would like some tea please",)
-    )
+    await finish(app, user_id, two, NOW - timedelta(days=3))
+    latest = await finish(app, user_id, last, NOW, texts=("Hello, I would like some tea please",))
 
     level = (await client.get("/v1/progress?level=A1", headers=headers)).json()["data"]["level"]
 
@@ -99,21 +98,20 @@ async def test_a_completed_level_offers_first_and_latest_clips(app, client):
 
 
 async def test_clips_skip_non_english_turns(app, client):
-    missions = await curriculum(app)
+    sets = await curriculum(app)
+    one, two, *_, last = speaking(sets)
     user_id, headers = await signed_in(client)
-    await finish_the_rest(app, user_id, missions, keep={"S-A1-FA-01", "S-A1-FA-05", "S-A1-FO-05"})
+    await finish_the_rest(app, user_id, sets, keep=[one, two, last])
     await finish(
         app,
         user_id,
-        missions["S-A1-FA-05"],
+        two,
         NOW - timedelta(days=2),
         texts=("мен шай", "сәлем"),
         langs={"kk": 1.0},
     )
-    await finish(
-        app, user_id, missions["S-A1-FA-01"], NOW - timedelta(days=1), texts=("Hello my name is Ali",)
-    )
-    await finish(app, user_id, missions["S-A1-FO-05"], NOW)
+    await finish(app, user_id, one, NOW - timedelta(days=1), texts=("Hello my name is Ali",))
+    await finish(app, user_id, last, NOW)
 
     clips = (await client.get("/v1/progress?level=A1", headers=headers)).json()["data"]["level"]["clips"]
 

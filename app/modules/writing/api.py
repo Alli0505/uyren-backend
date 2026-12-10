@@ -24,7 +24,7 @@ from app.modules.mission.runs import AccountClosed
 from app.modules.writing.checks import precheck, word_count
 from app.modules.writing.models import GRADED, GRADING, QUEUED, WritingAttempt
 from app.modules.writing.prompt import DEFAULT_LANG
-from app.modules.writing.quota import WritingLimit, claim_attempt
+from app.modules.writing.quota import claim_attempt
 from app.modules.writing.views import attempt_summary, model_text, model_view, task_card
 
 logger = logging.getLogger("uyren.writing")
@@ -173,15 +173,9 @@ async def send_attempt(
             session.add(attempt)
             await session.commit()
             return _answer(response, attempt)
-        stored = await claim_attempt(
-            session, attempt, now, settings.free_missions_per_day, settings.plus_writing_per_day
-        )
+        stored = await claim_attempt(session, attempt, now)
     except QuotaUsed:
-        raise AppError("quota_exceeded", "Today's free mission is used", 402) from None
-    except WritingLimit:
-        raise AppError(
-            "writing_limit", "You have sent enough texts for today. Come back tomorrow.", 429
-        ) from None
+        raise AppError("quota_exceeded", "This set is not open to you yet", 402) from None
     except AccountClosed:
         raise AppError("token_invalid", "Sign in again.", 401) from None
     except IntegrityError:

@@ -98,11 +98,8 @@ class Settings(BaseSettings):
     # Learners' turn recordings (local folder in development; object storage in production).
     audio_dir: str = "var/audio"
 
-    # Billing (docs/billing-v1.md). Free learners get this many spoken missions per Kazakhstan day.
-    free_missions_per_day: int = Field(default=1, ge=0)
-    # Writing (docs/writing-v1.md): Plus learners' graded texts a day; share of 4-word runs copied from the
-    # model answer at which a text is refused as copied.
-    plus_writing_per_day: int = Field(default=10, ge=0)
+    # Writing (docs/writing-v1.md): the share of 4-word runs copied from the model answer at which a text is
+    # refused as copied. What a learner may start is decided by daily sets (docs/daily-sets-v1.md).
     writing_copy_threshold: float = Field(default=0.30, gt=0, le=1)
     # Kaspi web checkout: "none" until the merchant contract; "dev" is a local fake page (refused in prod).
     checkout_provider: Literal["none", "dev"] = "none"

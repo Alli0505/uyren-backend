@@ -1,27 +1,23 @@
-"""Writing missions on the path (docs/writing-v1.md)."""
+"""Writing missions on the path (docs/writing-v1.md, docs/daily-sets-v1.md)."""
 
 import uuid
 
 import pytest
+from sqlalchemy import update
 from sqlalchemy.exc import IntegrityError
 
-from app.modules.content.sync import sync_speaking
+from app.modules.content.writing_models import WritingTask
 from app.modules.curriculum.models import WRITING, Mission
-from app.modules.curriculum.service import create_draft_from_mirror, publish
+from app.modules.placement.models import CHOSEN
+from app.modules.placement.service import set_level
 from app.modules.writing.models import GRADED, OFF_TOPIC, WritingAttempt
 from tests.comprehension.test_models import _unit
-from tests.content.test_sync import StubClient
+from tests.curriculum.done_helpers import done, done_all, make_vip
+from tests.curriculum.sets_helpers import publish_sets, seed_content, seed_sets, set_missions
 from tests.curriculum.test_path import user
-from tests.curriculum.test_path_comprehension import FAMILY, FOOD, _answer, _items, _speak, _states
 from tests.writing.helpers import seed_writing
 
 KINDS = {"X-Uyren-Kinds": "writing"}
-
-
-async def _publish(app, label="v1"):
-    async with app.state.sessionmaker() as session:
-        version = await create_draft_from_mirror(session, label=label, now=app.state.clock())
-        await publish(session, version.id, now=app.state.clock())
 
 
 async def _seed_writing(app):
@@ -31,16 +27,16 @@ async def _seed_writing(app):
 
 @pytest.fixture
 async def writing_path(app):
-    async with app.state.sessionmaker() as session:
-        await sync_speaking(session, StubClient("s1", FAMILY + FOOD), now=app.state.clock())
-    await _items(app)
-    await _seed_writing(app)
-    await _publish(app)
+    await seed_sets(app, {"A1": 2})
 
 
 async def _path(client, headers, kinds=True):
     extra = KINDS if kinds else {}
     return (await client.get("/v1/path?level=A1", headers={**headers, **extra})).json()["data"]
+
+
+def _states(unit):
+    return [m["state"] for m in unit["missions"]]
 
 
 async def _write(app, user_id, task_id, status=GRADED, total=4.2):
@@ -64,12 +60,9 @@ async def _write(app, user_id, task_id, status=GRADED, total=4.2):
 
 
 async def _through_reading(app, user_id):
-    await _speak(app, user_id, "S-A1-FA-01")
-    await _speak(app, user_id, "S-A1-FA-02")
-    await _answer(app, user_id, "listening", "L-A1-01")
-    await _speak(app, user_id, "S-A1-FA-03")
-    await _speak(app, user_id, "S-A1-FA-04")
-    await _answer(app, user_id, "reading", "R-A1-01")
+    """Listening, reading and speaking of the first round: the round's writing mission is next."""
+    first = (await set_missions(app))[0]
+    await done_all(app, user_id, first[:3])
 
 
 async def test_path_without_header_has_no_writing_missions(client, writing_path):
@@ -78,14 +71,14 @@ async def test_path_without_header_has_no_writing_missions(client, writing_path)
     assert "writing" not in [m["kind"] for m in first["missions"]] and first["total"] == 7
 
 
-async def test_path_with_header_shows_writing_now_after_reading(app, client, writing_path):
+async def test_path_with_header_shows_writing_now_after_speaking(app, client, writing_path):
     user_id, headers = await user(client)
     await _through_reading(app, user_id)
     path = await _path(client, headers)
     first = path["units"][0]
-    assert [m["kind"] for m in first["missions"]][-2:] == ["writing", "checkpoint"]
-    assert _states(first)[-2:] == ["now", "locked"] and first["total"] == 8
-    writing = first["missions"][-2]
+    assert [m["kind"] for m in first["missions"]][3] == "writing"
+    assert _states(first)[3:5] == ["now", "locked"] and first["total"] == 10
+    writing = first["missions"][3]
     assert path["next"] == writing
     assert writing["writing_task_id"].startswith("W-A1-") and writing["task_id"] is None
     assert writing["words_min"] == 25 and writing["words_max"] == 40
@@ -95,30 +88,35 @@ async def test_path_with_header_shows_writing_now_after_reading(app, client, wri
 async def test_graded_attempt_makes_writing_done_with_best_total(app, client, writing_path):
     user_id, headers = await user(client)
     await _through_reading(app, user_id)
-    task_id = (await _path(client, headers))["units"][0]["missions"][-2]["writing_task_id"]
+    task_id = (await _path(client, headers))["units"][0]["missions"][3]["writing_task_id"]
     await _write(app, user_id, task_id, status=OFF_TOPIC)
-    assert _states((await _path(client, headers))["units"][0])[-2] == "now"
+    assert _states((await _path(client, headers))["units"][0])[3] == "now"
     await _write(app, user_id, task_id, total=3.9)
     await _write(app, user_id, task_id, total=4.41)
     first = (await _path(client, headers))["units"][0]
-    assert _states(first)[-2:] == ["done", "now"]
-    assert first["missions"][-2]["best_total"] == 4.41
+    assert _states(first)[3:5] == ["done", "now"]
+    assert first["missions"][3]["best_total"] == 4.41
 
 
 async def test_new_version_adding_writing_behind_progress_shows_it_open(app, client):
+    await seed_content(app, {"A1": 2})
     async with app.state.sessionmaker() as session:
-        await sync_speaking(session, StubClient("s1", FAMILY + FOOD), now=app.state.clock())
-    await _items(app)
-    await _publish(app, "no-writing")
+        await session.execute(update(WritingTask).values(retired_at=app.state.clock()))
+        await session.commit()
+    await publish_sets(app, "no-writing")
     user_id, headers = await user(client)
-    await _through_reading(app, user_id)
-    await _speak(app, user_id, "S-A1-FA-05")
-    await _speak(app, user_id, "S-A1-FO-01")
-    await _seed_writing(app)
-    await _publish(app, "with-writing")
+    await make_vip(app, user_id)
+    first, second = await set_missions(app)
+    await done_all(app, user_id, first)
+    await done(app, user_id, second[0])
+    async with app.state.sessionmaker() as session:
+        await session.execute(update(WritingTask).values(retired_at=None))
+        await session.commit()
+    await publish_sets(app, "with-writing")
     first, second = (await _path(client, headers))["units"]
-    assert _states(first)[-2:] == ["open", "done"] and first["passed"] is True
-    assert _states(second)[:2] == ["done", "now"]
+    assert _states(first) == ["done", "done", "done", "now"] + ["done", "done", "open"] * 2
+    assert first["passed"] is False  # its writing missions are part of the set now
+    assert _states(second)[:2] == ["done", "locked"]
 
 
 async def test_check_constraint_rejects_writing_without_a_task(app):
@@ -143,7 +141,9 @@ async def test_check_constraint_rejects_writing_without_a_task(app):
 
 async def test_sending_from_the_path_keeps_the_writing_mission(app, client, writing_path):
     user_id, headers = await user(client)
-    writing = (await _path(client, headers))["units"][0]["missions"][-2]
+    async with app.state.sessionmaker() as session:  # the first set of the learner's level is open
+        await set_level(session, user_id, "A1", CHOSEN, app.state.clock())
+    writing = (await _path(client, headers))["units"][0]["missions"][3]
     body = {
         "attempt_id": str(uuid.uuid4()),
         "text": "Hi Dias, I am sorry, my bus is late today. I can come at six o'clock.\nAsel",
