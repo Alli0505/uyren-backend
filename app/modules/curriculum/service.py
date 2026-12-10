@@ -14,7 +14,7 @@ from app.modules.comprehension.models import ComprehensionRun
 from app.modules.comprehension.runs import finished_item_ids, latest_runs, result_view
 from app.modules.content.models import TilmateTask
 from app.modules.content.writing_models import WritingTask
-from app.modules.curriculum.builder import ItemRef, TaskRef, build_draft, place_comprehension, place_writing
+from app.modules.curriculum.builder import LEVELS
 from app.modules.curriculum.models import (
     ARCHIVED,
     COMPREHENSION_KINDS,
@@ -26,6 +26,7 @@ from app.modules.curriculum.models import (
     Mission,
     Unit,
 )
+from app.modules.curriculum.sets import SetItem, build_sets
 from app.modules.curriculum.themes import can_do_en
 from app.modules.library.models import LibraryItem
 from app.modules.mission.runs import finished_task_ids
@@ -35,19 +36,18 @@ from app.modules.writing.runs import best_totals, latest_graded_attempt_ids
 
 
 async def create_draft_from_mirror(session: AsyncSession, label: str, now: datetime) -> CurriculumVersion:
-    tasks = (await session.scalars(select(TilmateTask).where(TilmateTask.retired_at.is_(None)))).all()
-    if not tasks:
-        raise AppError("content_empty", "The task mirror is empty; run the tilmate sync first", 409)
+    """A draft whose units are daily sets (docs/daily-sets-v1.md): one per live clip of each level."""
+    items = await _set_items(session)
+    if not any(item.kind == "listening" for item in items):
+        raise AppError("content_empty", "There are no listening clips; run the library sync first", 409)
     theme_stems = await _theme_stems(session)
-    plans = place_writing(
-        place_comprehension(
-            build_draft([TaskRef(t.id, t.level, t.type_ord, t.theme) for t in tasks]),
-            await _comprehension_items(session),
-            theme_stems,
-        ),
-        await _writing_items(session),
-        theme_stems,
-    )
+    plans = [
+        plan
+        for level in LEVELS
+        for plan in build_sets(
+            level, items, {theme: stems for (lv, theme), stems in theme_stems.items() if lv == level}
+        )
+    ]
     version = CurriculumVersion(label=label, status=DRAFT)
     session.add(version)
     await session.flush()
@@ -86,17 +86,10 @@ def _item_text(item: LibraryItem) -> str:
     return str(item.payload.get("text_en") or "")
 
 
-async def _comprehension_items(session: AsyncSession) -> list[ItemRef]:
-    """Live listening clips and reading texts, with their words' stems."""
-    rows = await session.scalars(
-        select(LibraryItem).where(
-            LibraryItem.source.in_(COMPREHENSION_KINDS), LibraryItem.retired_at.is_(None)
-        )
-    )
-    return [
-        ItemRef(item.source, item.id, item.level or "", frozenset(stems(_item_text(item))))
-        for item in rows.all()
-    ]
+def _task_text(task: TilmateTask) -> str:
+    payload = task.payload
+    parts = [payload.get("title_en"), payload.get("situation_en"), *(payload.get("points_en") or [])]
+    return " ".join(str(p) for p in parts if p)
 
 
 def _writing_text(task: WritingTask) -> str:
@@ -106,10 +99,42 @@ def _writing_text(task: WritingTask) -> str:
     return " ".join(str(p) for p in parts if p)
 
 
-async def _writing_items(session: AsyncSession) -> list[ItemRef]:
-    """Live writing tasks, with their words' stems (title, situation, points, phrases)."""
-    rows = await session.scalars(select(WritingTask).where(WritingTask.retired_at.is_(None)))
-    return [ItemRef(WRITING, t.id, t.level, frozenset(stems(_writing_text(t)))) for t in rows.all()]
+async def _set_items(session: AsyncSession) -> list[SetItem]:
+    """Every live clip, text, speaking task and writing task, with its words' stems."""
+    library = await session.scalars(
+        select(LibraryItem).where(
+            LibraryItem.source.in_(COMPREHENSION_KINDS), LibraryItem.retired_at.is_(None)
+        )
+    )
+    items = [
+        SetItem(
+            item.source,
+            item.id,
+            item.level or "",
+            str(item.payload.get("genre") or ""),
+            frozenset(stems(_item_text(item))),
+            title=str(item.payload.get("title_en") or ""),
+        )
+        for item in library.all()
+    ]
+    tasks = await session.scalars(select(TilmateTask).where(TilmateTask.retired_at.is_(None)))
+    items += [
+        SetItem(
+            "task",
+            t.id,
+            t.level,
+            str(t.type_ord),
+            frozenset(stems(_task_text(t))),
+            t.theme,
+            type_ord=t.type_ord,
+        )
+        for t in tasks.all()
+    ]
+    texts = await session.scalars(select(WritingTask).where(WritingTask.retired_at.is_(None)))
+    items += [
+        SetItem(WRITING, t.id, t.level, t.type, frozenset(stems(_writing_text(t)))) for t in texts.all()
+    ]
+    return items
 
 
 async def _theme_stems(session: AsyncSession) -> dict[tuple[str, str], frozenset[str]]:
