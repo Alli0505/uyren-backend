@@ -3,6 +3,7 @@
 import uuid
 from datetime import timedelta
 
+import pytest
 from sqlalchemy import event
 
 from app.modules.assessment.pipeline import assess_run, queue_assessment
@@ -10,9 +11,10 @@ from app.modules.comprehension.models import ComprehensionRun
 from app.modules.mission.runs import TurnRecord, record_finish, record_start, record_turn
 from app.modules.writing.models import GRADED, OFF_TOPIC, WritingAttempt
 from tests.assessment.helpers import GOOD
-from tests.curriculum.test_path import curriculum, missions_by_task, user  # noqa: F401 (fixture)
-from tests.curriculum.test_path_comprehension import _speak, mixed_path  # noqa: F401 (fixture)
-from tests.curriculum.test_path_writing import KINDS, _through_reading, writing_path  # noqa: F401 (fixture)
+from tests.curriculum.done_helpers import done_all
+from tests.curriculum.sets_helpers import seed_sets, set_missions
+from tests.curriculum.test_path import user
+from tests.curriculum.test_path_writing import KINDS
 from tests.review.helpers import ScriptedGrader
 
 
@@ -33,36 +35,49 @@ async def _spoken(app, user_id, task_id, grade=True):
     return run_id
 
 
+@pytest.fixture
+async def curriculum(app):
+    await seed_sets(app, {"A1": 2})
+
+
+async def _speaking(app):
+    """The first set's speaking task ids, in order."""
+    return [m.tilmate_task_id for m in (await set_missions(app))[0] if m.kind == "task"]
+
+
 async def _missions(client, headers, extra=None):
     path = (await client.get("/v1/path?level=A1", headers={**headers, **(extra or {})})).json()["data"]
     return [m for unit in path["units"] for m in unit["missions"]], path
 
 
-async def test_a_done_speaking_mission_names_its_latest_graded_run(app, client, curriculum):  # noqa: F811
+async def test_a_done_speaking_mission_names_its_latest_graded_run(app, client, curriculum):
     user_id, headers = await user(client)
-    await _spoken(app, user_id, "S-A1-FA-01")
-    second = await _spoken(app, user_id, "S-A1-FA-01")
-    await _spoken(app, user_id, "S-A1-FA-01", grade=False)  # a retry still being graded
-    await _spoken(app, user_id, "S-A1-FA-02", grade=False)
+    first = (await set_missions(app))[0]
+    task_id, next_task_id, _ = await _speaking(app)
+    await done_all(app, user_id, [m for m in first[:5] if m.kind in ("listening", "reading")])
+    await _spoken(app, user_id, task_id)
+    second = await _spoken(app, user_id, task_id)
+    await _spoken(app, user_id, task_id, grade=False)  # a retry still being graded
+    await _spoken(app, user_id, next_task_id, grade=False)
 
-    missions, path = await _missions(client, headers)
+    missions, path = await _missions(client, headers)  # listening, then reading and speaking by turns
 
-    assert [m["state"] for m in missions[:3]] == ["done", "done", "now"]
-    assert missions[0]["last_run_id"] == str(second)
-    assert missions[1]["last_run_id"] is None  # done, nothing graded yet
-    assert missions[2]["last_run_id"] is None and path["next"]["last_run_id"] is None
-    report = (await client.get(f"/v1/runs/{missions[0]['last_run_id']}/report", headers=headers)).json()
+    assert [m["state"] for m in missions[:6]] == ["done"] * 5 + ["now"]
+    assert missions[2]["last_run_id"] == str(second)
+    assert missions[4]["last_run_id"] is None  # done, nothing graded yet
+    assert missions[6]["last_run_id"] is None and path["next"]["id"] == missions[5]["id"]
+    report = (await client.get(f"/v1/runs/{missions[2]['last_run_id']}/report", headers=headers)).json()
     assert report["data"]["status"] == "done"
 
 
-async def test_another_learners_results_never_show(app, client, curriculum):  # noqa: F811
+async def test_another_learners_results_never_show(app, client, curriculum):
     other, _ = await user(client)
-    await _spoken(app, other, "S-A1-FA-01")
+    await _spoken(app, other, (await _speaking(app))[0])
     data = await _tokens(client, "learner-7015550177")
 
     missions, _ = await _missions(client, data)
 
-    assert missions[0]["state"] == "now" and missions[0]["last_run_id"] is None
+    assert missions[0]["state"] == "now" and missions[2]["last_run_id"] is None
 
 
 async def _tokens(client, account):
@@ -90,17 +105,15 @@ async def _answered(app, user_id, source, item_id, answers, correct, item_hash=N
         return run.id
 
 
-async def test_a_done_listening_mission_carries_its_latest_result(app, client, mixed_path):  # noqa: F811
+async def test_a_done_listening_mission_carries_its_latest_result(app, client, curriculum):
     user_id, headers = await user(client)
-    await _speak(app, user_id, "S-A1-FA-01")
-    await _speak(app, user_id, "S-A1-FA-02")
     await _answered(app, user_id, "listening", "L-A1-01", {"1": "at home", "2": "apples", "3": "Mum"}, 1)
     answers = {"1": "on the bus", "2": "apples", "3": "Mum"}
     latest = await _answered(app, user_id, "listening", "L-A1-01", answers, 2)
 
     missions, _ = await _missions(client, headers)
 
-    listening = missions[2]
+    listening = missions[0]
     assert listening["kind"] == "listening" and listening["state"] == "done"
     assert listening["last_result"] == {
         "run_id": str(latest),
@@ -114,23 +127,19 @@ async def test_a_done_listening_mission_carries_its_latest_result(app, client, m
     assert reading["state"] != "done" and reading["last_result"] is None
 
 
-async def test_a_result_without_stored_answers_or_on_a_changed_item_says_so(app, client, mixed_path):  # noqa: F811
+async def test_a_result_without_stored_answers_or_on_a_changed_item_says_so(app, client, curriculum):
     user_id, headers = await user(client)
-    await _speak(app, user_id, "S-A1-FA-01")
-    await _speak(app, user_id, "S-A1-FA-02")
     await _answered(app, user_id, "listening", "L-A1-01", {}, 1, item_hash="an-older-version")
 
     missions, _ = await _missions(client, headers)
 
     assert (
-        missions[2]["last_result"]["answers"] is None and missions[2]["last_result"]["item_changed"] is True
+        missions[0]["last_result"]["answers"] is None and missions[0]["last_result"]["item_changed"] is True
     )
 
 
-async def test_posting_results_keeps_the_answers_for_the_path(app, client, mixed_path):  # noqa: F811
+async def test_posting_results_keeps_the_answers_for_the_path(app, client, curriculum):
     user_id, headers = await user(client)
-    await _speak(app, user_id, "S-A1-FA-01")
-    await _speak(app, user_id, "S-A1-FA-02")
     body = {
         "answers": [
             {"q_no": 1, "answer": "on the bus"},
@@ -144,7 +153,7 @@ async def test_posting_results_keeps_the_answers_for_the_path(app, client, mixed
     missions, _ = await _missions(client, headers)
 
     assert posted.status_code == 200 and again.status_code == 200  # a retry is a new run, as before
-    result = missions[2]["last_result"]
+    result = missions[0]["last_result"]
     assert (result["correct"], result["total"]) == (1, 3) and result["item_changed"] is False
     assert result["answers"] == {"1": "on the bus", "2": "pears", "3": "Dad"}
 
@@ -172,9 +181,8 @@ async def _written(app, user_id, task_id, status=GRADED, total=4.2):
     return attempt.id
 
 
-async def test_a_done_writing_mission_names_its_latest_graded_attempt(app, client, writing_path):  # noqa: F811
+async def test_a_done_writing_mission_names_its_latest_graded_attempt(app, client, curriculum):
     user_id, headers = await user(client)
-    await _through_reading(app, user_id)
     missions, _ = await _missions(client, headers, KINDS)
     writing = next(m for m in missions if m["kind"] == "writing")
     assert writing["last_attempt_id"] is None and writing["max_total"] == 6.0
@@ -191,7 +199,7 @@ async def test_a_done_writing_mission_names_its_latest_graded_attempt(app, clien
     assert attempt["status"] == "graded"
 
 
-async def test_the_path_costs_the_same_queries_however_many_missions_are_done(app, client, mixed_path):  # noqa: F811
+async def test_the_path_costs_the_same_queries_however_many_missions_are_done(app, client, curriculum):
     user_id, headers = await user(client)
     statements: list[str] = []
     engine = app.state.engine.sync_engine
@@ -208,11 +216,11 @@ async def test_the_path_costs_the_same_queries_however_many_missions_are_done(ap
             event.remove(engine, "before_cursor_execute", count)
         return len(statements)
 
-    await _spoken(app, user_id, "S-A1-FA-01")
+    tasks = await _speaking(app)
+    await _spoken(app, user_id, tasks[0])
     one_done = await queries()
-    await _spoken(app, user_id, "S-A1-FA-02")
+    await _spoken(app, user_id, tasks[1])
     await _answered(app, user_id, "listening", "L-A1-01", {"1": "x"}, 0)
-    await _spoken(app, user_id, "S-A1-FA-03")
-    await _spoken(app, user_id, "S-A1-FA-04")
+    await _spoken(app, user_id, tasks[2])
 
     assert await queries() == one_done

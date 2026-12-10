@@ -1,19 +1,26 @@
 """How a level changes (owner, 8 Dec 2026): the level check sets it, finishing every mission of the level's
 path moves it up, and choosing by hand works only the first time (onboarding)."""
 
+import pytest
 from sqlalchemy import select
 
-from app.modules.content.sync import sync_speaking
-from app.modules.curriculum.service import create_draft_from_mirror, publish
 from app.modules.placement.models import LearnerLevel
-from tests.content.fixtures import task
-from tests.content.test_sync import StubClient
-from tests.curriculum.test_path import curriculum, user  # noqa: F401 (fixture)
-from tests.curriculum.test_path_comprehension import _answer, _speak, mixed_path  # noqa: F401 (fixture)
+from tests.curriculum.done_helpers import done, done_all
+from tests.curriculum.sets_helpers import seed_sets, set_missions
+from tests.curriculum.test_path import user
 from tests.placement.test_level_and_finish import placement_run
 
-A1_TASKS = [f"S-A1-FA-{i:02d}" for i in range(1, 6)] + [f"S-A1-FO-{i:02d}" for i in range(1, 6)]
 KINDS = {"X-Uyren-Kinds": "writing"}
+
+
+@pytest.fixture
+async def curriculum(app):
+    """A1 has one set of ten missions."""
+    await seed_sets(app, {"A1": 1})
+
+
+async def _a1(app):
+    return [m for missions in await set_missions(app, "A1") for m in missions]
 
 
 async def _choose(client, headers, level):
@@ -58,14 +65,14 @@ async def test_the_level_check_still_sets_a_level_that_was_chosen(app, client):
     assert (await _choose(client, headers, "C1")).status_code == 409
 
 
-async def test_finishing_every_mission_of_the_level_moves_it_up_once(app, client, curriculum):  # noqa: F811
+async def test_finishing_every_mission_of_the_level_moves_it_up_once(app, client, curriculum):
     user_id, headers = await user(client)
     await _choose(client, headers, "A1")
-    for task_id in A1_TASKS[:-1]:
-        await _speak(app, user_id, task_id)
+    missions = await _a1(app)
+    await done_all(app, user_id, missions[:-1])
     before = (await client.get("/v1/path?level=A1", headers={**headers, **KINDS})).json()["data"]
     app.state.clock.advance(minutes=3)
-    await _speak(app, user_id, A1_TASKS[-1])
+    await done(app, user_id, missions[-1])
     moved_at = app.state.clock().isoformat()
 
     after = (await client.get("/v1/path?level=A1", headers={**headers, **KINDS})).json()["data"]
@@ -81,11 +88,10 @@ async def test_finishing_every_mission_of_the_level_moves_it_up_once(app, client
     assert (await _level(client, headers))["level"] == "A2"
 
 
-async def test_the_level_and_progress_reads_move_it_up_too(app, client, curriculum):  # noqa: F811
+async def test_the_level_and_progress_reads_move_it_up_too(app, client, curriculum):
     user_id, headers = await user(client)
     await _choose(client, headers, "A1")
-    for task_id in A1_TASKS:
-        await _speak(app, user_id, task_id)
+    await done_all(app, user_id, await _a1(app))
 
     level = await _level(client, headers)
     progress = (await client.get("/v1/progress?level=A1", headers=headers)).json()["data"]
@@ -94,63 +100,51 @@ async def test_the_level_and_progress_reads_move_it_up_too(app, client, curricul
     assert progress["learner_level"]["level"] == "A2" and progress["level"]["completed"] is True
 
 
-async def test_a_learner_without_a_level_is_not_given_one(app, client, curriculum):  # noqa: F811
+async def test_a_learner_without_a_level_is_not_given_one(app, client, curriculum):
     user_id, headers = await user(client)
-    for task_id in A1_TASKS:
-        await _speak(app, user_id, task_id)
+    await done_all(app, user_id, await _a1(app))
 
     path = (await client.get("/v1/path?level=A1", headers=headers)).json()["data"]
 
     assert path["learner_level"] == {"level": None, "source": None, "updated_at": None}
 
 
-async def test_listening_and_reading_missions_count_too(app, client, mixed_path):  # noqa: F811
+async def test_a_mission_left_open_behind_the_learner_still_holds_the_level(app, client, curriculum):
     user_id, headers = await user(client)
     await _choose(client, headers, "A1")
-    for task_id in A1_TASKS:
-        await _speak(app, user_id, task_id)
-    for source, item_id in (("listening", "L-A1-01"), ("reading", "R-A1-01"), ("listening", "L-A1-02")):
-        await _answer(app, user_id, source, item_id)
-    assert (await _level(client, headers))["level"] == "A1"  # one reading mission is still open
+    listening, *rest = await _a1(app)
+    await done_all(app, user_id, rest)
+    assert (await _level(client, headers))["level"] == "A1"  # the listening mission is still open
 
-    await _answer(app, user_id, "reading", "R-A1-02")
+    await done(app, user_id, listening)
 
     assert (await _level(client, headers))["level"] == "A2"
 
 
-async def test_progress_calls_a_level_complete_only_when_it_moves_up(app, client, mixed_path):  # noqa: F811
+async def test_progress_calls_a_level_complete_only_when_it_moves_up(app, client, curriculum):
     # Review finding: every checkpoint passed but a reading mission still open showed «Level complete» and a
     # «Next level» button that could not move the learner.
     user_id, headers = await user(client)
     await _choose(client, headers, "A1")
-    for task_id in A1_TASKS:
-        await _speak(app, user_id, task_id)
-    for source, item_id in (("listening", "L-A1-01"), ("reading", "R-A1-01"), ("listening", "L-A1-02")):
-        await _answer(app, user_id, source, item_id)
+    missions = await _a1(app)
+    reading = missions[1]
+    await done_all(app, user_id, [m for m in missions if m is not reading])
 
     level = (await client.get("/v1/progress?level=A1", headers=headers)).json()["data"]["level"]
     assert level["completed"] is False
 
-    await _answer(app, user_id, "reading", "R-A1-02")
+    await done(app, user_id, reading)
 
     level = (await client.get("/v1/progress?level=A1", headers=headers)).json()["data"]["level"]
     assert level["completed"] is True
 
 
 async def test_the_last_level_stays_and_levels_already_finished_are_passed_through(app, client):
-    rows = [
-        task(f"S-{level}-FA-{i:02d}", level=level, theme="Family & people", type_ord=i)
-        for level in ("B2", "C1")
-        for i in range(1, 3)
-    ]
-    async with app.state.sessionmaker() as session:
-        await sync_speaking(session, StubClient("s1", rows), now=app.state.clock())
-        version = await create_draft_from_mirror(session, label="top", now=app.state.clock())
-        await publish(session, version.id, now=app.state.clock())
+    await seed_sets(app, {"B2": 1, "C1": 1})
     user_id, headers = await user(client)
     await _choose(client, headers, "B2")
-    for row in rows:
-        await _speak(app, user_id, row["id"])
+    for level in ("B2", "C1"):
+        await done_all(app, user_id, (await set_missions(app, level))[0])
 
     level = await _level(client, headers)
 
