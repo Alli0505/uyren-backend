@@ -162,8 +162,8 @@ async def test_a_placement_does_not_close_the_first_set(app, client):
     await placement_run(app, user_id)  # places the learner at B1
 
     first = (await set_missions(app, "B1"))[0]
-    await done_all(app, user_id, first[:2])  # the speaking step is next
-    assert await gate.allows(user_id, first[2].tilmate_task_id) is True
+    await done_all(app, user_id, first[:3])  # the speaking step is next
+    assert await gate.allows(user_id, first[3].tilmate_task_id) is True
 
 
 async def test_a_cut_off_placement_can_be_tried_three_times(app, client):

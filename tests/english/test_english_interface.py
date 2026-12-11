@@ -7,10 +7,10 @@ import re
 import pytest
 
 from app.modules.assessment.claude import RUBRIC, GradeResult, to_output
-from app.modules.assessment.pipeline import pronunciation_area
 from app.modules.assessment.ports import GradeInput, TurnInput
 from app.modules.assessment.report import Correction, Praise, Priority, Report
-from app.modules.assessment.stub import StubGrader
+from app.modules.assessment.six_skills import SKILLS
+from app.modules.assessment.stub import StubGrader, fallback_texts
 from app.modules.curriculum.themes import can_do_en
 from app.modules.library.repository import GrammarTopic
 from app.modules.mission.script import script_from_task
@@ -111,29 +111,35 @@ def _graded(text="Hello. I want plov and green tea."):
 def test_the_stub_grader_writes_english_notes_too():
     out = asyncio.run(StubGrader().grade(_graded()))
 
-    assert all(english(a.note_en) for a in out.areas if not a.not_scored)
+    for area in (a for a in out.areas if not a.not_scored):
+        texts = out.texts[area.id]["en"]
+        assert english(texts.praise) and english(texts.improve) and english(texts.praise_title)
     assert english(out.praise_en)
 
 
-def test_the_pronunciation_note_has_english():
-    assert all(english(pronunciation_area(score).note_en) for score in (2.5, 1.5, 0.3))
+def test_the_fallback_texts_of_every_skill_have_english():
+    for skill in SKILLS:
+        for score in (10.0, 6.5, 3.0):
+            texts = fallback_texts(skill, score)["en"]
+            assert english(texts.praise) and english(texts.improve)
 
 
 def test_the_grading_prompt_asks_for_simple_english_feedback():
     assert "A2" in RUBRIC and "simple English" in RUBRIC
-    for field in ("note_en", "why_en", "praise_en"):
-        assert field in RUBRIC
+    for field in ("conclusion_en", "why_en", "comment_en", "text_en"):
+        assert field in RUBRIC or field.split("_")[0] in RUBRIC
 
 
 def test_the_claude_grader_keeps_the_english_feedback():
     topics = [GrammarTopic("G-A2-26", "A2", "Verb + to-infinitive", "Глагол + to", "Етістік + to")]
-    area = {"score": 1.0, "note_kk": "к", "note_ru": "р", "note_en": " Good start. "}
+    text = {"praise_title": "Good", "praise": " Good start. ", "improve_title": "Next", "improve": "More."}
     result_ = GradeResult.model_validate(
         {
             "points": [{"id": "p1", "covered": True}],
-            "task": area,
-            "fluency": area,
-            "language": area,
+            "cover": 70,
+            "grammar": 70,
+            "vocabulary": 70,
+            "texts": {skill: {"kk": text, "ru": text, "en": text} for skill in SKILLS},
             "corrections": [
                 {
                     "original": "I want plov",
@@ -151,9 +157,9 @@ def test_the_claude_grader_keeps_the_english_feedback():
             "priorities": [
                 {"text_kk": "к", "text_ru": "р", "text_en": "Use I'd like.", "topic_id": "G-A2-26"}
             ],
-            "praise_kk": "к",
-            "praise_ru": "р",
-            "praise_en": "Well done!",
+            "conclusion_kk": "к",
+            "conclusion_ru": "р",
+            "conclusion_en": "Well done!",
             "practise_words": [],
         }
     )
@@ -163,7 +169,7 @@ def test_the_claude_grader_keeps_the_english_feedback():
 
     out = to_output(result_, data, "claude")
 
-    assert out.areas[0].note_en == "Good start." and out.praise_en == "Well done!"
+    assert out.texts["cover"]["en"].praise == "Good start." and out.praise_en == "Well done!"
     assert out.corrections[0].why_en == "This is more polite."
     assert out.corrections[0].topic_name_en == "Verb + to-infinitive"
     assert out.praise[0].comment_en == "Nice."

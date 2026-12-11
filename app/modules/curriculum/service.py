@@ -225,7 +225,7 @@ def _writing_view(
         "words_min": payload.get("words_min"),
         "words_max": payload.get("words_max"),
         "best_total": best,
-        "max_total": float(WRITING_MAX_TOTAL),  # what `best_total` is out of (tilmate's Writing scale)
+        "max_total": float(WRITING_MAX_TOTAL),  # what `best_total` is out of (10: 2.5 a criterion)
         # The latest graded text (`GET /v1/writing/attempts/{id}`); null before any.
         "last_attempt_id": str(last_attempt_id) if last_attempt_id else None,
     }

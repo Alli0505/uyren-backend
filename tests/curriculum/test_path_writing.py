@@ -60,9 +60,9 @@ async def _write(app, user_id, task_id, status=GRADED, total=4.2):
 
 
 async def _through_reading(app, user_id):
-    """Listening, reading and speaking of the first round: the round's writing mission is next."""
+    """Listening and the first round's reading: the round's writing mission is next (read, write, speak)."""
     first = (await set_missions(app))[0]
-    await done_all(app, user_id, first[:3])
+    await done_all(app, user_id, first[:2])
 
 
 async def test_path_without_header_has_no_writing_missions(client, writing_path):
@@ -71,14 +71,14 @@ async def test_path_without_header_has_no_writing_missions(client, writing_path)
     assert "writing" not in [m["kind"] for m in first["missions"]] and first["total"] == 7
 
 
-async def test_path_with_header_shows_writing_now_after_speaking(app, client, writing_path):
+async def test_path_with_header_shows_writing_now_after_reading(app, client, writing_path):
     user_id, headers = await user(client)
     await _through_reading(app, user_id)
     path = await _path(client, headers)
     first = path["units"][0]
-    assert [m["kind"] for m in first["missions"]][3] == "writing"
-    assert _states(first)[3:5] == ["now", "locked"] and first["total"] == 10
-    writing = first["missions"][3]
+    assert [m["kind"] for m in first["missions"]][2] == "writing"
+    assert _states(first)[2:4] == ["now", "locked"] and first["total"] == 10
+    writing = first["missions"][2]
     assert path["next"] == writing
     assert writing["writing_task_id"].startswith("W-A1-") and writing["task_id"] is None
     assert writing["words_min"] == 25 and writing["words_max"] == 40
@@ -88,14 +88,14 @@ async def test_path_with_header_shows_writing_now_after_speaking(app, client, wr
 async def test_graded_attempt_makes_writing_done_with_best_total(app, client, writing_path):
     user_id, headers = await user(client)
     await _through_reading(app, user_id)
-    task_id = (await _path(client, headers))["units"][0]["missions"][3]["writing_task_id"]
+    task_id = (await _path(client, headers))["units"][0]["missions"][2]["writing_task_id"]
     await _write(app, user_id, task_id, status=OFF_TOPIC)
-    assert _states((await _path(client, headers))["units"][0])[3] == "now"
+    assert _states((await _path(client, headers))["units"][0])[2] == "now"
     await _write(app, user_id, task_id, total=3.9)
     await _write(app, user_id, task_id, total=4.41)
     first = (await _path(client, headers))["units"][0]
-    assert _states(first)[3:5] == ["done", "now"]
-    assert first["missions"][3]["best_total"] == 4.41
+    assert _states(first)[2:4] == ["done", "now"]
+    assert first["missions"][2]["best_total"] == 4.41
 
 
 async def test_new_version_adding_writing_behind_progress_shows_it_open(app, client):
@@ -114,7 +114,7 @@ async def test_new_version_adding_writing_behind_progress_shows_it_open(app, cli
         await session.commit()
     await publish_sets(app, "with-writing")
     first, second = (await _path(client, headers))["units"]
-    assert _states(first) == ["done", "done", "done", "now"] + ["done", "done", "locked"] * 2
+    assert _states(first) == ["done", "done", "now", "done"] + ["done", "locked", "done"] * 2
     assert first["passed"] is False  # its writing missions are part of the set now
     assert _states(second)[:2] == ["done", "locked"]
 
@@ -144,8 +144,8 @@ async def test_sending_from_the_path_keeps_the_writing_mission(app, client, writ
     async with app.state.sessionmaker() as session:  # the first set of the learner's level is open
         await set_level(session, user_id, "A1", CHOSEN, app.state.clock())
     first = (await set_missions(app))[0]
-    await done_all(app, user_id, first[:3])  # one step at a time: the writing is next
-    writing = (await _path(client, headers))["units"][0]["missions"][3]
+    await done_all(app, user_id, first[:2])  # one step at a time: the writing is next
+    writing = (await _path(client, headers))["units"][0]["missions"][2]
     body = {
         "attempt_id": str(uuid.uuid4()),
         "text": "Hi Dias, I am sorry, my bus is late today. I can come at six o'clock.\nAsel",

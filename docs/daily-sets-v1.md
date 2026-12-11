@@ -14,7 +14,7 @@ Vocabulary and grammar stay in their own tabs for now and do not count toward mo
 ## Goals
 
 - Each level's path is 30 sets. Each set has 10 missions in this order:
-  `Listen — Read · Speak · Write — Read · Speak · Write — Read · Speak · Write`.
+  `Listen — Read · Write · Speak — Read · Write · Speak — Read · Write · Speak` (writing before speaking since 11 Dec 2026, the owner's call).
   The listening story opens the set; three rounds follow.
   That is 30 listening, 90 reading, 90 speaking and 90 writing missions: 300 per level.
 - Every listening clip of the level is used once. Reading, speaking and writing use the 90 that fit their set
@@ -73,9 +73,10 @@ A new pure builder replaces the theme units for every level:
    A1: 9 of each of its 10 types), so no type disappears. Then fill each set's 3 places per kind by best total
    fit to the set (its clip and the items already in it), best pairs first. Leftovers are left out.
 4. **Rounds.** Inside a set, the 3 readings, 3 speakings and 3 writings are paired into 3 rounds
-   (Read · Speak · Write) by the pairing with the highest total fit (36 possibilities). The listening clip is
+   (Read · Write · Speak) by the pairing with the highest total fit (36 possibilities). The listening clip is
    the set's first mission.
-5. **Order inside a round** is fixed: reading, then speaking, then writing.
+5. **Order inside a round** is fixed: reading, then writing, then speaking: the learner writes about the text
+   first, then says it aloud (changed 11 Dec 2026; before, speaking came second).
 
 Builder's call: the exact weights, provided the same input always gives the same plan (deterministic, ties by id).
 

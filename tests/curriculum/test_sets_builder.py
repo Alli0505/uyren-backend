@@ -2,7 +2,7 @@ import random
 
 from app.modules.curriculum.sets import SetItem, build_sets
 
-ROUND = ["reading", "task", "writing"]
+ROUND = ["reading", "writing", "task"]
 ORDER = ["listening", *ROUND * 3]
 
 
