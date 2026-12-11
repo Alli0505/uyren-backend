@@ -65,6 +65,8 @@ class MissionTurn(Base):
     audio_key: Mapped[str | None] = mapped_column(String(200))
     # A recorded answer (docs/answers-v1.md) is stored before it is transcribed; the grading job fills `text`.
     needs_transcript: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    # Timed words of a sent answer ({text, start, end, lang, conf}); None for live turns and older answers.
+    words: Mapped[list[dict] | None] = mapped_column(JSONB, nullable=True)
     duration_ms: Mapped[int] = mapped_column(Integer)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 

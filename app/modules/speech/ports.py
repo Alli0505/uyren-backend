@@ -10,12 +10,37 @@ class Token:
     text: str
     language: str | None
     is_final: bool
+    start_ms: int | None = None
+    end_ms: int | None = None
+    confidence: float | None = None
+
+
+@dataclass(frozen=True)
+class Word:
+    """One heard word: where it is in the recording, its language, and how sure the service was."""
+
+    text: str
+    start_ms: int
+    end_ms: int
+    language: str
+    confidence: float = 1.0
+
+    def as_json(self) -> dict:
+        return {
+            "text": self.text,
+            "start": self.start_ms,
+            "end": self.end_ms,
+            "lang": self.language,
+            "conf": round(self.confidence, 3),
+        }
 
 
 @dataclass(frozen=True)
 class Transcript:
     text: str
     languages: dict[str, float] = field(default_factory=dict)
+    # Filled by the file transcriber (sent answers); live turns have no timings.
+    words: tuple[Word, ...] = ()
 
     @property
     def english_share(self) -> float:

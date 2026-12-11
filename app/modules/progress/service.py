@@ -15,6 +15,7 @@ from app.modules.assessment.report import (
     AREA_MAX,
     LEGACY_MAX_TOTAL,
     MAX_TOTAL,
+    SIX_SKILLS,
     normalised_area_score,
     normalised_total,
 )
@@ -31,6 +32,9 @@ from app.modules.writing.models import GRADED, WritingAttempt
 
 TREND_SIZE = 10
 AREAS = ("task", "fluency", "language", "pronunciation")
+SKILL_AREAS = ("pronunciation", "intonation", "cover", "fluency", "grammar", "vocabulary")
+# A six-skill report's skill also counts toward the area older apps show.
+AREA_OF = {"cover": "task", "grammar": "language", "vocabulary": "language", "intonation": "pronunciation"}
 
 # A level check is not a mission: it never counts towards streaks, totals or clips.
 _MISSION = MissionRun.tilmate_task_id != PLACEMENT_TASK_ID
@@ -154,13 +158,15 @@ async def progress(session: AsyncSession, user_id: uuid.UUID, level: str, now: d
         .join(MissionRun, MissionRun.id == MissionTurn.run_id)
         .where(MissionRun.user_id == user_id, _MISSION)
     )
-    trend, areas = await _trend_and_areas(session, user_id)
+    trend, averages = await _trend_and_areas(session, user_id)
+    areas = {key: value for key, value in averages.items() if key != "skills"}
     return {
         "streak": {"days": streak.days, "today_done": streak.today_done, "best": streak.best},
         "week": [{"date": d.date.isoformat(), "missions": d.missions} for d in week(counts, today)],
         "totals": {"missions": counts.total(), "minutes_spoken": int(spoken_ms) // 60_000},
         "trend": trend,
         "areas": areas,
+        "skill_areas": averages["skills"],  # the six skills, from six-skill reports only
         "scale": {"max_total": MAX_TOTAL, "area_max": AREA_MAX},  # what `trend` and `areas` are out of
         "level": await _level(session, user_id, level),
         "skills": await skills(session, user_id, level),  # grammar and vocabulary (docs/practice-v1.md)
@@ -187,13 +193,20 @@ async def _trend_and_areas(
         for run_id, finished_at, report in rows
     ]
     scores: dict[str, list[float]] = {area: [] for area in AREAS}
+    skills: dict[str, list[float]] = {skill: [] for skill in SKILL_AREAS}
     for _, _, report in rows:
         for area in report.get("areas", []):
             score = None if area.get("not_scored") else normalised_area_score(area)
-            if area.get("id") in scores and score is not None:
-                scores[area["id"]].append(score)
-    areas = {area: (round(sum(v) / len(v), 2) if v else None) for area, v in scores.items()}
-    return trend, areas
+            if score is None:
+                continue
+            if area.get("id") in skills and report.get("version") == SIX_SKILLS:
+                skills[area["id"]].append(score)
+            key = AREA_OF.get(area.get("id"), area.get("id"))
+            if key in scores:
+                scores[key].append(score)
+    mean = lambda v: round(sum(v) / len(v), 2) if v else None  # noqa: E731
+    areas = {area: mean(v) for area, v in scores.items()}
+    return trend, {**areas, "skills": {skill: mean(v) for skill, v in skills.items()}}
 
 
 async def _level(session: AsyncSession, user_id: uuid.UUID, level: str) -> dict[str, Any]:

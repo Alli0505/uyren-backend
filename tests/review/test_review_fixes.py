@@ -60,15 +60,18 @@ async def test_a_late_retry_never_opens_a_detour_for_an_old_run(app, client):
     assert await detour_of(client, fresh_headers(app, user_id)) is None
 
 
-async def test_a_blocked_report_never_opens_a_detour(app, client):
-    user_id, headers = await signed_in(client)
+async def test_a_swearing_answer_is_graded_with_points_off_and_the_word_hidden(app, client):
+    """Owner, 11 Dec 2026: the attempt is always graded; swear words cost points and are never shown."""
+    user_id, _ = await signed_in(client)
     rude = [("what the fuck is this", {"en": 1.0}, False, True, 2000)]
-    for task_id in TASKS[:2]:
-        run_id = await finished_run(app, user_id, task_id, turns=rude)
-        report = await grade(app, run_id, ScriptedGrader({"fluency": 0.1}, corrections=5))
-        assert report.status == "blocked"
+    run_id = await finished_run(app, user_id, TASKS[0], turns=rude)
 
-    assert await detour_of(client, headers) is None
+    report = await grade(app, run_id, ScriptedGrader())
+
+    assert report.status == "done" and report.deduction == 0.5
+    assert report.total == round(report.average - 0.5, 1)
+    assert "fuck" not in report.model_dump_json() and report.turns[0].text == "what the f*** is this"
+    assert [(s.severity, s.start, s.end) for s in report.swears] == [("obscene", 9, 13)]
 
 
 async def test_a_partial_run_on_the_detour_task_completes_it(app, client):

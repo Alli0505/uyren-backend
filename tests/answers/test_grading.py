@@ -44,7 +44,9 @@ async def test_sent_answer_is_transcribed_with_the_task_as_context_then_graded(a
     body = (await client.get(f"/v1/runs/{run_id}/report", headers=headers)).json()["data"]
     report = body["report"]
     assert body["status"] == "done"
-    assert report["turns"] == [{"index": 1, "point_id": None, "text": ANSWER, "rescue": False}]
+    [turn] = report["turns"]
+    assert (turn["index"], turn["point_id"], turn["text"], turn["rescue"]) == (1, None, ANSWER, False)
+    assert [w["text"] for w in turn["words"]][:3] == ["Hello,", "nice", "to"]
     assert [p["covered"] for p in report["points"]] == [True, True, True]
     assert report["languages"] == {"en": 1.0}
     async with app.state.sessionmaker() as session:

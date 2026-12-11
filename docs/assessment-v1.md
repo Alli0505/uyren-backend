@@ -4,7 +4,54 @@ Every finished mission is graded once, in the background, and the app shows the 
 the mission ends on. Speaking scoring is not decided by the tilmate owner yet, so the scale below is
 provisional until it is calibrated against teachers' marks.
 
-## Pipeline (one job per finished run)
+## Six skills (from 12 Dec 2026)
+
+Ported from the owner's speaking tool (`~/Documents/uyrenspeak/speaking_test.py`, 11 Dec 2026). Reports graded
+this way have `"version": "six-skills-v1"`; everything below this section describes the older reports
+(`areas-v1`), which are never rewritten.
+
+**Pipeline.** Soniox transcribes a sent answer with timed words (`mission_turns.words`: text, start/end ms,
+language, confidence). The owner's swear list (`app/modules/assessment/data/profanity_list.tsv`, code
+`profanity.py`) marks candidates. Azure scores the English turns, leaving out every stretch heard as Kazakh or
+Russian (a part that is mostly such words does not count). Claude Haiku (`UYREN_GRADER_MODEL`, default
+`claude-haiku-5-5`) judges cover, grammar and vocabulary against the task's level and writes every text in kk,
+ru and en. It also confirms each swear candidate and relabels Kazakh/Russian words. Texts in the wrong language
+(checked by their letters) are asked for once more, then kept.
+
+| Skill (chart order) | From | Score |
+|---|---|---|
+| pronunciation | Azure: mean word accuracy | 0–100 ÷ 10 |
+| intonation | Azure: prosody, length-weighted; `not_scored` when Azure gives none (never copied from fluency) | 0–100 ÷ 10 |
+| cover | grader: every point of the card, relevant, long enough | 0–100 ÷ 10 |
+| fluency | Azure: fluency, length-weighted (stub estimate when no Azure) | 0–100 ÷ 10 |
+| grammar | grader, against the level | 0–100 ÷ 10 |
+| vocabulary | grader, against the level | 0–100 ÷ 10 |
+
+- **Total** = average of the scored skills (`average`) − `deduction`, never below 0, out of 10. Bands keep the
+  same thresholds, which are the tool's words: `above` ≥ 9 Excellent, `at` ≥ 7.5 Strong, `almost` ≥ 6 Good,
+  `below` Keep going.
+- **Swear words never stop grading.** Each counted use costs mild 0.2, obscene 0.5, abuse 0.8 (the tool's
+  2/5/8 of 100). A list word counts when the list is sure (`status ok`) or the grader says so (`context` words).
+  The grader may add insults no list knows. A word the speech service only heard counts only at confidence ≥ 0.8.
+  Every swear word is masked in the report at the same length (`f******`), so correction positions still hold.
+  `swears` lists where each one is (UTF-16) and what it cost.
+- **Boxes:** `to_improve` holds the three weakest skills (ties: grammar, vocabulary, fluency, pronunciation,
+  intonation, cover) and `nicely_done` the rest. A skill ≥ 9 is always nicely done and one < 6 always to improve.
+  A skill's `note_*` is the text of its box; `texts.{kk,ru,en}` holds both boxes (`praise_title`, `praise`,
+  `improve_title`, `improve`).
+- **Facts:** `facts` = seconds spoken, words, English words, English words a minute (over English speaking time
+  only, Kazakh and Russian stretches out), English share %, pauses ≥ 2 s. `turns[].words` = every word with its
+  final language, times and `swear` flag. `hard_words` = words Azure scored below 60, fillers left out.
+- **Weak** (detours) is now < 60 % of a skill's or area's own maximum (was 46.7 %). A skill opens a detour under
+  the reason the app knows: cover → `task`, grammar/vocabulary → `language`, intonation → `pronunciation`.
+- **Progress:** `areas` keeps its four keys (six-skill scores count toward them through the same mapping);
+  `skill_areas` gives the six skills from six-skill reports; `scale.area_max` is 10.
+- Writing uses the same list through `contains_profanity` (sure words only) and is otherwise unchanged.
+- The list's `сі[кг]` rule now leaves out `сікір` (Soniox's spelling of *секір-*, "jump"); owner to confirm.
+
+## Older reports (`areas-v1`)
+
+### Pipeline (one job per finished run)
 
 1. **Collect** the run's turns: transcript, per-language word shares, rescue flag, covered point, audio file.
 2. **Safety:** a profanity hit in any language (en/kk/ru list) stops grading. The report says only that the

@@ -45,3 +45,23 @@ def test_subword_pieces_join_into_one_word():
 
     assert transcript.text == "chocolate сүт"
     assert transcript.languages == {"en": 0.5, "kk": 0.5}
+
+
+def test_timed_tokens_become_words_with_their_least_sure_piece():
+    tokens = [
+        Token(" choc", "en", True, start_ms=0, end_ms=200, confidence=0.9),
+        Token("olate", "en", True, start_ms=200, end_ms=500, confidence=0.6),
+        Token(",", "en", True, start_ms=500, end_ms=500, confidence=0.2),
+        Token(" сүт", "kk", True, start_ms=800, end_ms=1100, confidence=0.95),
+    ]
+
+    words = build_transcript(tokens).words
+
+    assert [(w.text, w.start_ms, w.end_ms, w.language, w.confidence) for w in words] == [
+        ("chocolate,", 0, 500, "en", 0.6),  # punctuation never lowers a word's confidence
+        ("сүт", 800, 1100, "kk", 0.95),
+    ]
+
+
+def test_tokens_without_timings_give_no_words():
+    assert build_transcript([Token(" hello", "en", True)]).words == ()
