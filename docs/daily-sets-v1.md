@@ -14,7 +14,7 @@ Vocabulary and grammar stay in their own tabs for now and do not count toward mo
 ## Goals
 
 - Each level's path is 30 sets. Each set has 10 missions in this order:
-  `Listen — Read · Speak · Write — Read · Speak · Write — Read · Speak · Write`.
+  `Listen — Read · Write · Speak — Read · Write · Speak — Read · Write · Speak` (writing before speaking since 11 Dec 2026, the owner's call).
   The listening story opens the set; three rounds follow.
   That is 30 listening, 90 reading, 90 speaking and 90 writing missions: 300 per level.
 - Every listening clip of the level is used once. Reading, speaking and writing use the 90 that fit their set
@@ -73,9 +73,10 @@ A new pure builder replaces the theme units for every level:
    A1: 9 of each of its 10 types), so no type disappears. Then fill each set's 3 places per kind by best total
    fit to the set (its clip and the items already in it), best pairs first. Leftovers are left out.
 4. **Rounds.** Inside a set, the 3 readings, 3 speakings and 3 writings are paired into 3 rounds
-   (Read · Speak · Write) by the pairing with the highest total fit (36 possibilities). The listening clip is
+   (Read · Write · Speak) by the pairing with the highest total fit (36 possibilities). The listening clip is
    the set's first mission.
-5. **Order inside a round** is fixed: reading, then speaking, then writing.
+5. **Order inside a round** is fixed: reading, then writing, then speaking: the learner writes about the text
+   first, then says it aloud (changed 11 Dec 2026; before, speaking came second).
 
 Builder's call: the exact weights, provided the same input always gives the same plan (deterministic, ties by id).
 
@@ -90,13 +91,12 @@ The builder's output goes through the existing `create_draft_from_mirror` → dr
 - **A set is passed when all its missions are done** (no checkpoint any more; speaking, reading, listening and
   writing all count). `_UnitSteps.passed()` changes accordingly; the `checkpoint` kind stays valid for old
   versions. The next set opens when the current one is passed.
-- Missions open in order inside a set. **Every set up to the furthest set holding a done mission is unlocked**,
-  and any undone mission before the furthest done one shows `open` rather than `locked`, so nothing a learner
-  did under an older path is lost or shut away. The step to do now (`next`) is the **first mission not done**,
-  so a learner whose old missions landed far ahead still goes through the sets in order. *(Changed while
-  building, 10 Dec: the first draft put `now` after the furthest done mission, which sent a test account to
-  set 30 of 30.)* Those open missions still count toward moving up. (There are no production learners yet:
-  the backend has never been deployed; this protects test accounts and later rebuilds.)
+- **Missions go strictly in order**, inside a set and across sets: the step to do now (`next`) is the first
+  mission not done; every other undone mission is `locked` until its turn, and the set gate refuses it
+  (a done mission may always be retried). **Every set up to the furthest set holding a done mission is
+  unlocked** so a learner's earlier work can be seen, and missions done further on stay `done`. *(Changed
+  while building, 10 Dec: the first draft made undone missions before the furthest done one `open` and put
+  `now` after it.)* (There are no production learners yet: the backend has never been deployed.)
 - Missions done under the old path count wherever they land. Done missions that were left out of the path no
   longer count toward moving up.
 - Moving up: unchanged (`path_completed`: every mission shown on the path is done). With 300 missions per level

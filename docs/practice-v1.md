@@ -77,12 +77,13 @@ the one daily warm-up learners already open.
 
 ### Exercise sets (backend, new module `app/modules/practice/`)
 
-`GET /v1/practice/grammar/{topic_id}` → a set of 5 exercises.
+`GET /v1/practice/grammar/{topic_id}` → a set of 10 exercises.
 
 - The topic must exist and be at or below the learner's level plus one (a B1 learner may open a B2 topic the grader
   named; never further). Else `404 topic_not_found`.
 - Choice of items: only `offered` items; prefer formats with options; mix formats (no more than 2 of one format in a
-  set); skip items the learner answered in the last 14 days when enough others exist; order by `difficulty`
+  set); walk through the whole topic: items the learner has never answered first, and only once every item has been answered do the longest-unseen come back; order by `difficulty`
+  Options are sent shuffled per set (tilmate lists the right one first); «judge» items keep correct, incorrect.
   ascending so a set starts easy.
 - Each item is sent with what the app needs to mark it on the phone: prompt, options with `is_correct`, explanation
   and rule in kk and ru (kk only when `kk_ready`; else ru), `accepted[]` for `type_form`. The app falls back to ru

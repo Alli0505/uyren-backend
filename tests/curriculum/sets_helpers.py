@@ -14,7 +14,7 @@ from tests.content.test_sync import StubClient
 from tests.writing.helpers import task_row
 
 # The order of a set's ten missions.
-ORDER = ["listening", *["reading", "task", "writing"] * 3]
+ORDER = ["listening", *["reading", "writing", "task"] * 3]
 
 
 def ids(level: str, sets: int) -> dict[str, list[str]]:

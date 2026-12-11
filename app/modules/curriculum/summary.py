@@ -15,6 +15,9 @@ from app.modules.curriculum.models import PUBLISHED, CurriculumVersion, Unit
 from app.modules.curriculum.service import path_for
 from app.modules.writing.report import MAX_TOTAL as WRITING_MAX_TOTAL
 
+# Scores on the Set complete screen: speaking's own scale, writing brought to it.
+SET_SCALE = SPEAKING_MAX_TOTAL
+
 # Beyond this the set was done over more than one sitting: "in N minutes" would mislead.
 MAX_MINUTES = 180
 
@@ -66,8 +69,11 @@ async def set_summary(
     unit = units[index]
     missions = unit["missions"]
     after = units[index + 1] if index + 1 < len(units) else None
+    # Writing is stored out of WRITING_MAX_TOTAL (10); the set shows it on speaking's scale.
     written = [
-        m["best_total"] for m in missions if m["kind"] == "writing" and m.get("best_total") is not None
+        m["best_total"] * SET_SCALE / WRITING_MAX_TOTAL
+        for m in missions
+        if m["kind"] == "writing" and m.get("best_total") is not None
     ]
     return {
         "id": unit["id"],
@@ -78,7 +84,7 @@ async def set_summary(
         "listened": _answers(missions, "listening"),
         "read": _answers(missions, "reading"),
         "spoke": {"mean": await _spoke(session, missions), "max": SPEAKING_MAX_TOTAL},
-        "wrote": {"mean": _mean(written), "max": float(WRITING_MAX_TOTAL)},
+        "wrote": {"mean": _mean(written), "max": SET_SCALE},
         "next": None
         if after is None
         else {

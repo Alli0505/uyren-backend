@@ -61,8 +61,9 @@ async def test_new_learner_starts_at_the_first_mission(app, client, curriculum):
     assert set(states(second)) == {"locked"}
     assert "checkpoint" not in [m["kind"] for u in path["units"] for m in u["missions"]]
     assert path["next"]["item_id"] == "L-A1-01"
-    speaking = first["missions"][2]
-    assert speaking["task_id"] == first_set[2].tilmate_task_id
+    # A round goes read, write, speak: speaking is the fourth step.
+    speaking = first["missions"][3]
+    assert speaking["task_id"] == first_set[3].tilmate_task_id
     assert speaking["title_en"] == f"Title of {speaking['task_id']}"
     assert speaking["type_name_kk"] == "Қалада: жағдаят"
 
@@ -94,14 +95,14 @@ async def test_the_next_set_opens_only_once_every_mission_is_done(app, client, c
     assert path["next"]["id"] == str(second[0].id)
 
 
-async def test_a_mission_done_out_of_order_leaves_the_earlier_ones_open(app, client, curriculum):
+async def test_a_mission_done_out_of_order_waits_for_its_turn_behind_the_others(app, client, curriculum):
     user_id, headers = await user(client)
     first, _ = await set_missions(app)
     await done(app, user_id, first[-1])
 
     path = await get_path(client, headers)
 
-    assert states(path["units"][0]) == ["now"] + ["open"] * 8 + ["done"]
+    assert states(path["units"][0]) == ["now"] + ["locked"] * 8 + ["done"]
     assert path["next"]["id"] == str(first[0].id)
     assert set(states(path["units"][1])) == {"locked"}
 
@@ -109,24 +110,24 @@ async def test_a_mission_done_out_of_order_leaves_the_earlier_ones_open(app, cli
 async def test_unfinished_run_does_not_count(app, client, curriculum):
     user_id, headers = await user(client)
     first, _ = await set_missions(app)
-    await done_all(app, user_id, first[:2])
-    speaking = first[2]
+    await done_all(app, user_id, first[:3])
+    speaking = first[3]
     async with app.state.sessionmaker() as session:
         await record_start(session, user_id, speaking.id, speaking.tilmate_task_id, now=app.state.clock())
 
     path = await get_path(client, headers)
 
-    assert path["units"][0]["missions"][2]["state"] == "now"
+    assert path["units"][0]["missions"][3]["state"] == "now"
 
 
 async def test_retired_tasks_drop_out_of_the_path(app, client, curriculum):
     _, headers = await user(client)
     first, _ = await set_missions(app)
-    await retire(app, first[2].tilmate_task_id)
+    await retire(app, first[3].tilmate_task_id)
 
     path = await get_path(client, headers)
 
-    assert first[2].tilmate_task_id not in [m["task_id"] for m in path["units"][0]["missions"]]
+    assert first[3].tilmate_task_id not in [m["task_id"] for m in path["units"][0]["missions"]]
     assert path["units"][0]["total"] == 9
 
 
@@ -167,8 +168,8 @@ async def test_a_retired_mission_does_not_block_a_pass(app, client, curriculum):
     user_id, headers = await user(client)
     await make_vip(app, user_id)
     first, _ = await set_missions(app)
-    await retire(app, first[2].tilmate_task_id)
-    await done_all(app, user_id, first[:2] + first[3:])
+    await retire(app, first[3].tilmate_task_id)
+    await done_all(app, user_id, first[:3] + first[4:])
 
     path = await get_path(client, headers)
 
@@ -181,7 +182,7 @@ async def test_a_passed_set_whose_mission_is_retired_later_keeps_the_next_set_op
     await make_vip(app, user_id)
     first, _ = await set_missions(app)
     await done_all(app, user_id, first)
-    await retire(app, first[-2].tilmate_task_id)
+    await retire(app, first[-1].tilmate_task_id)
 
     path = await get_path(client, headers)
 

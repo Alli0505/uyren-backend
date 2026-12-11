@@ -1,8 +1,8 @@
 """What a learner may start (docs/daily-sets-v1.md, "Limits: one set a day").
 
-A path mission may be started while its set is open: reached, and not closed for Plus or until tomorrow.
-That includes retries of missions already done. Anything off the learner's path (free practice, another
-level) needs Plus. A VIP learner may start anything. Placement has its own allowance
+A path mission may be started when it is the learner's next step, or done already (a retry), in a
+set that is open: reached, and not closed for Plus or until tomorrow. Anything off the learner's path (free
+practice, another level) needs Plus. A VIP learner may start anything. Placement has its own allowance
 (`billing.quota.placement_allowed`).
 """
 
@@ -46,7 +46,10 @@ async def start_refusal(
                     writing_task_id is not None and mission.get("writing_task_id") == writing_task_id
                 )
                 if on_it:
-                    return unit["lock"] or (None if unit["open"] else LOCKED)
+                    if unit["lock"] or not unit["open"]:
+                        return unit["lock"] or LOCKED
+                    # One step at a time: the step to do now, or one already done (a retry).
+                    return None if mission["state"] in ("now", "done") else LOCKED
     return None if access.plus else PLUS
 
 

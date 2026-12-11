@@ -185,7 +185,7 @@ async def test_a_done_writing_mission_names_its_latest_graded_attempt(app, clien
     user_id, headers = await user(client)
     missions, _ = await _missions(client, headers, KINDS)
     writing = next(m for m in missions if m["kind"] == "writing")
-    assert writing["last_attempt_id"] is None and writing["max_total"] == 6.0
+    assert writing["last_attempt_id"] is None and writing["max_total"] == 10.0
     await _written(app, user_id, writing["writing_task_id"], total=4.4)
     latest = await _written(app, user_id, writing["writing_task_id"], total=3.9)
     await _written(app, user_id, writing["writing_task_id"], status=OFF_TOPIC)

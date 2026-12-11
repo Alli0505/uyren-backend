@@ -9,6 +9,7 @@ without the Russian help: title, instruction, explanations and rules are there o
 in English (`*_en`), else null. An `en` answer is marked against the base.
 """
 
+import random
 import re
 from typing import Any, Literal
 
@@ -52,17 +53,38 @@ def _help(option: dict[str, Any], key: str, lang: Lang) -> str | None:
     return option.get(f"{key}_{lang}") or option.get(f"{key}_ru")
 
 
-def _options(payload: dict[str, Any], lang: Lang) -> list[dict[str, Any]]:
+_JUDGE_ORDER = {"correct": 0, "incorrect": 1}
+
+
+def _ordered(
+    options: list[dict[str, Any]], payload: dict[str, Any], seed: str | None
+) -> list[dict[str, Any]]:
+    """tilmate lists the right option first in every item, so the app is sent them shuffled: the same order
+    for the same seed (one set), in every language. «Is it right?» always reads correct, then incorrect."""
+    if payload.get("format") == "judge":
+        return sorted(options, key=lambda o: _JUDGE_ORDER.get(normalise(o["text"]), 2))
+    if seed is None:
+        return options
+    order = list(range(len(options)))
+    random.Random(seed).shuffle(order)  # noqa: S311  (order only, not security)
+    return [options[i] for i in order]
+
+
+def _options(payload: dict[str, Any], lang: Lang, seed: str | None = None) -> list[dict[str, Any]]:
     raw = (payload.get("options_kk") if lang == "kk" else None) or payload.get("options") or []
-    return [
-        {
-            "text": str(o.get("text") or ""),
-            "correct": bool(o.get("is_correct")),
-            "explanation": _help(o, "explanation", lang),
-            "rule": _help(o, "rule", lang),
-        }
-        for o in raw
-    ]
+    return _ordered(
+        [
+            {
+                "text": str(o.get("text") or ""),
+                "correct": bool(o.get("is_correct")),
+                "explanation": _help(o, "explanation", lang),
+                "rule": _help(o, "rule", lang),
+            }
+            for o in raw
+        ],
+        payload,
+        seed,
+    )
 
 
 def _accepted(payload: dict[str, Any], lang: Lang) -> list[str]:
@@ -72,28 +94,30 @@ def _accepted(payload: dict[str, Any], lang: Lang) -> list[str]:
     return list(dict.fromkeys(v for v in values if v))
 
 
-def _variant(payload: dict[str, Any], lang: Lang) -> dict[str, Any]:
+def _variant(payload: dict[str, Any], lang: Lang, seed: str | None = None) -> dict[str, Any]:
     return {
         "title": _text(payload, "format_title", lang) or "",
         "prompt": (payload.get("prompt_kk") if lang == "kk" else None) or payload.get("prompt") or "",
         "instruction": _text(payload, "instruction", lang),
-        "options": _options(payload, lang),
+        "options": _options(payload, lang, seed),
         "accepted": _accepted(payload, lang),
         "explanation": _text(payload, "explanation", lang),
         "rule": _text(payload, "rule", lang),
     }
 
 
-def exercise_view(item_id: str, payload: dict[str, Any]) -> dict[str, Any]:
+def exercise_view(item_id: str, payload: dict[str, Any], seed: str | None = None) -> dict[str, Any]:
+    """`seed` (the set's id) shuffles the options; the same seed gives the same order."""
     mode = _mode(payload)
+    seed = None if seed is None else f"{seed}:{item_id}"
     view: dict[str, Any] = {
         "id": item_id,
         "format": payload.get("format") or "",
         "mode": mode,
         "correct_sentence": payload.get("correct_sentence"),
-        "en": _variant(payload, "en"),
-        "ru": _variant(payload, "ru"),
-        "kk": _variant(payload, "kk") if _kk_ready(payload) else None,
+        "en": _variant(payload, "en", seed),
+        "ru": _variant(payload, "ru", seed),
+        "kk": _variant(payload, "kk", seed) if _kk_ready(payload) else None,
     }
     if mode == "tap":
         view["tap"] = {

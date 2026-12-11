@@ -3,10 +3,10 @@
 import random
 import uuid
 from collections import defaultdict
-from datetime import date, datetime, timedelta
+from datetime import date, datetime
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -20,9 +20,8 @@ from app.modules.practice.mastery import PRACTISING
 from app.modules.practice.models import PracticeAttempt, PracticeSet, TopicProgress
 from app.modules.progress.days import local_day
 
-TOPIC_SET_SIZE = 5
+TOPIC_SET_SIZE = 10
 WARMUP_SET_SIZE = 3
-RECENT_DAYS = 14
 MAX_PER_FORMAT = 2
 DEFAULT_LEVEL = "A1"
 
@@ -57,15 +56,14 @@ async def _offered(session: AsyncSession, topic_id: str) -> list[LibraryItem]:
     return [item for item in rows.all() if item.payload.get("offered") is not False]
 
 
-async def _recent_ids(session: AsyncSession, user_id: uuid.UUID, topic_id: str, now: datetime) -> set[str]:
-    rows = await session.scalars(
-        select(PracticeAttempt.item_id).where(
-            PracticeAttempt.user_id == user_id,
-            PracticeAttempt.topic_id == topic_id,
-            PracticeAttempt.at >= now - timedelta(days=RECENT_DAYS),
-        )
+async def _last_answered(session: AsyncSession, user_id: uuid.UUID, topic_id: str) -> dict[str, datetime]:
+    """When the learner last answered each item of the topic, ever."""
+    rows = await session.execute(
+        select(PracticeAttempt.item_id, func.max(PracticeAttempt.at))
+        .where(PracticeAttempt.user_id == user_id, PracticeAttempt.topic_id == topic_id)
+        .group_by(PracticeAttempt.item_id)
     )
-    return set(rows.all())
+    return {item_id: at for item_id, at in rows.all()}
 
 
 def _difficulty(item: LibraryItem) -> int:
@@ -95,11 +93,16 @@ async def choose_items(
     offered = await _offered(session, topic_id)
     if not offered:
         raise AppError("no_items", "This topic has no exercises yet", 404)
-    recent = await _recent_ids(session, user_id, topic_id, now)
-    fresh = [i for i in offered if i.id not in recent]
-    picked = _pick(fresh, size)
-    if len(picked) < size:  # a small topic, or one practised a lot lately
-        picked += _pick([i for i in offered if i.id in recent], size - len(picked))
+    # Sets walk through the whole topic: items never answered first (easy to hard), and only once every
+    # item has been seen do the longest-unseen come back.
+    last = await _last_answered(session, user_id, topic_id)
+    picked = _pick([i for i in offered if i.id not in last], size)
+    if len(picked) < size:
+        seen = sorted(
+            (i for i in offered if i.id in last),
+            key=lambda i: (last[i.id], random.random()),  # noqa: S311  (variety only)
+        )
+        picked += seen[: size - len(picked)]
     return sorted(picked, key=_difficulty)
 
 
@@ -137,7 +140,7 @@ def set_view(practice_set: PracticeSet, topic: LibraryItem, items: list[LibraryI
             "name_kk": payload.get("topic_name_kk") or "",
             "name_ru": payload.get("topic_name_ru") or "",
         },
-        "items": [exercise_view(i.id, i.payload) for i in items],
+        "items": [exercise_view(i.id, i.payload, seed=str(practice_set.id)) for i in items],
     }
 
 

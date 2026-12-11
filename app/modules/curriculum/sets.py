@@ -115,12 +115,13 @@ def _place(sets: list[list[SetItem]], items: list[SetItem], fit: _Fit) -> list[l
 def _rounds(
     readings: list[SetItem], speaking: list[SetItem], writing: list[SetItem], fit: _Fit
 ) -> list[list[SetItem]]:
-    """Pairs the set's texts, tasks and writing tasks into rounds: the pairing that fits best overall."""
+    """Pairs the set's texts, writing and speaking tasks into rounds: the pairing that fits best overall.
+    A round goes read, write, speak: the learner writes about the text first, then says it aloud."""
     readings = sorted(readings, key=lambda i: i.item_id)
 
     def total(spoken: tuple[SetItem, ...], written: tuple[SetItem, ...]) -> float:
-        score = sum(fit(r, s) for r, s in zip(readings, spoken, strict=False))
-        return score + sum(fit(s, w) for s, w in zip(spoken, written, strict=False))
+        score = sum(fit(r, w) for r, w in zip(readings, written, strict=False))
+        return score + sum(fit(w, s) for w, s in zip(written, spoken, strict=False))
 
     options = [
         (s, w)
@@ -128,7 +129,7 @@ def _rounds(
         for w in permutations(sorted(writing, key=lambda i: i.item_id))
     ]
     best_s, best_w = max(options, key=lambda option: total(*option))
-    return [[kind[i] for kind in (readings, best_s, best_w) if i < len(kind)] for i in range(PER_KIND)]
+    return [[kind[i] for kind in (readings, best_w, best_s) if i < len(kind)] for i in range(PER_KIND)]
 
 
 def _mission(item: SetItem) -> MissionPlan:

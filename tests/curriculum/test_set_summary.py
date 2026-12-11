@@ -47,7 +47,7 @@ async def test_summary_of_a_passed_set(app, client):
     user_id, auth = await vip_learner(app, client)
     first, _ = await set_missions(app)
     for minute, mission in enumerate(first):
-        await done(app, user_id, mission, START + timedelta(minutes=minute * 3), total=4.5)
+        await done(app, user_id, mission, START + timedelta(minutes=minute * 3), total=7.5)  # out of 10
     await grade_speaking(app, user_id, 7.8)
     first_id, second_id = await unit_ids(app)
 
@@ -61,7 +61,8 @@ async def test_summary_of_a_passed_set(app, client):
     assert data["listened"] == {"correct": 3, "total": 4}
     assert data["read"] == {"correct": 9, "total": 12}
     assert data["spoke"] == {"mean": 7.8, "max": 10.0}
-    assert data["wrote"] == {"mean": 4.5, "max": 6.0}
+    # Writing is graded out of 6 (tilmate); the set shows it out of 10, like speaking.
+    assert data["wrote"] == {"mean": 7.5, "max": 10.0}
     assert data["next"] == {
         "id": str(second_id),
         "title": "Title L-A1-02",

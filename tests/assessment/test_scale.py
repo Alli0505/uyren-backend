@@ -154,7 +154,7 @@ async def test_progress_mixes_old_and_new_reports_on_the_ten_scale(app, client):
         "vocabulary": 8.0,
     }
     assert data["skills"]["speaking"] == {"done": 1, "recent_total": 7.0, "max_total": 10.0}
-    assert data["skills"]["writing"]["max_total"] == 6.0
+    assert data["skills"]["writing"]["max_total"] == 10.0
     # A run in the history keeps its own total and says what it is out of.
     assert [(r["total"], r["max_total"]) for r in runs] == [(8.0, 10.0), (3.6, 6.0)]
 

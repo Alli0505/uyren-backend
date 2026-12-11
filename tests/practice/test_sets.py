@@ -12,8 +12,8 @@ async def _get(client, headers, topic=TOPIC):
     return await client.get(f"/v1/practice/grammar/{topic}", headers=headers)
 
 
-async def test_set_has_five_offered_items_easy_first_and_mixed_formats(app, client):
-    items = [*mixed_items(TOPIC, 12), item_row(TOPIC, 99, offered=False, difficulty=0)]
+async def test_set_has_ten_offered_items_easy_first_and_mixed_formats(app, client):
+    items = [*mixed_items(TOPIC, 30), item_row(TOPIC, 99, offered=False, difficulty=0)]
     await seed_topic(app, TOPIC, "A2", items)
     _, headers = await learner_at(app, client, "A2")
 
@@ -28,7 +28,7 @@ async def test_set_has_five_offered_items_easy_first_and_mixed_formats(app, clie
         "name_ru": f"Тема {TOPIC}",
     }
     served = data["items"]
-    assert len(served) == 5
+    assert len(served) == 10
     assert f"{TOPIC}-gap_choice-0099" not in {i["id"] for i in served}
     assert max(Counter(i["format"] for i in served).values()) <= 2
     difficulties = [int(i["id"].split("-")[-1]) % 3 + 1 for i in served]
@@ -36,8 +36,8 @@ async def test_set_has_five_offered_items_easy_first_and_mixed_formats(app, clie
     assert data["set_id"]
 
 
-async def test_items_answered_in_last_14_days_are_skipped_when_enough_others(app, client):
-    await seed_topic(app, TOPIC, "A2", mixed_items(TOPIC, 12))
+async def test_items_answered_before_are_skipped_when_enough_others(app, client):
+    await seed_topic(app, TOPIC, "A2", mixed_items(TOPIC, 30))
     user_id, headers = await learner_at(app, client, "A2")
     first = {i["id"] for i in (await _get(client, headers)).json()["data"]["items"]}
     await _answer_all(app, user_id, first)
@@ -45,6 +45,33 @@ async def test_items_answered_in_last_14_days_are_skipped_when_enough_others(app
     second = {i["id"] for i in (await _get(client, headers)).json()["data"]["items"]}
 
     assert not first & second
+
+
+async def test_sets_walk_through_every_item_of_the_topic_before_any_repeats(app, client):
+    await seed_topic(app, TOPIC, "A2", mixed_items(TOPIC, 30))
+    user_id, headers = await learner_at(app, client, "A2")
+    seen: list[set[str]] = []
+    for _ in range(3):
+        served = {i["id"] for i in (await _get(client, headers)).json()["data"]["items"]}
+        seen.append(served)
+        # Long ago: an item answered once is still not served again while unseen ones remain.
+        await _answer_all(app, user_id, served, days_ago=40)
+
+    assert not seen[0] & seen[1]
+    assert seen[0] | seen[1] | seen[2] == {i["id"] for i in mixed_items(TOPIC, 30)}
+
+
+async def test_once_every_item_is_seen_the_longest_unseen_come_back_first(app, client):
+    await seed_topic(app, TOPIC, "A2", mixed_items(TOPIC, 20))
+    user_id, headers = await learner_at(app, client, "A2")
+    first = {i["id"] for i in (await _get(client, headers)).json()["data"]["items"]}
+    await _answer_all(app, user_id, first, days_ago=20)
+    second = {i["id"] for i in (await _get(client, headers)).json()["data"]["items"]}
+    await _answer_all(app, user_id, second, days_ago=10)
+
+    third = {i["id"] for i in (await _get(client, headers)).json()["data"]["items"]}
+
+    assert third == first
 
 
 async def test_small_or_recently_done_topic_falls_back_to_recent_items(app, client):
@@ -112,8 +139,10 @@ async def test_a_learner_without_a_level_practises_at_a1(app, client):
     assert (await _get(client, headers, "G-B1-02")).status_code == 404
 
 
-async def _answer_all(app, user_id, item_ids):
-    now = app.state.clock()
+async def _answer_all(app, user_id, item_ids, days_ago: int = 0):
+    from datetime import timedelta
+
+    now = app.state.clock() - timedelta(days=days_ago)
     async with app.state.sessionmaker() as session:
         practice_set = PracticeSet(
             user_id=user_id,
