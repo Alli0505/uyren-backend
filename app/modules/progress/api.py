@@ -12,6 +12,7 @@ from app.core.ratelimit import MINUTE_S
 from app.modules.identity.deps import CurrentUser, user_limit
 from app.modules.placement.levelup import level_up_if_complete
 from app.modules.placement.service import learner_level_view
+from app.modules.progress.history import full_history
 from app.modules.progress.service import history, progress, turn_audio_key
 
 router = APIRouter(prefix="/v1", tags=["progress"])
@@ -27,6 +28,17 @@ async def list_runs(
     before: uuid.UUID | None = None,
 ) -> dict:
     return envelope(await history(session, user.id, limit, before))
+
+
+@router.get("/history")
+async def list_history(
+    user: CurrentUser,
+    session: SessionDep,
+    limit: Annotated[int, Query(ge=1, le=50)] = 20,
+    before: Annotated[str | None, Query(max_length=128)] = None,
+) -> dict:
+    """Every finished mission, any skill, newest first; `before` is the previous page's `next`."""
+    return envelope(await full_history(session, user.id, limit, before))
 
 
 @router.get(
