@@ -1,36 +1,58 @@
-"""The report after a speaking mission. Provisional scale: 4 areas × 2.5 = 10 (owner, 8 Dec 2026).
+"""The report after a speaking mission: six skills, each out of 10, total out of 10 (owner's speaking tool,
+11 Dec 2026; docs/assessment-v1.md, "Six skills").
 
-Reports graded before that are out of 6 (4 areas × 1.5) and are never rewritten: every report carries its own
-`max_total` and each area its own `max`. Whatever compares or mixes reports first brings them to the current
-scale with the helpers below (docs/assessment-v1.md, "The scale").
+Pronunciation, intonation and fluency are measured by the speech scorer (Azure); cover, grammar and vocabulary
+are judged by the grader against the task's level. The total is the average of the scored skills minus points
+for swear words, never below 0.
+
+Reports graded before are never rewritten: 4 areas × 2.5 = 10 (8–11 Dec 2026) and 4 areas × 1.5 = 6 (before
+8 Dec). Every report carries its own `max_total` and each area its own `max`; whatever compares or mixes
+reports
+first brings them to the current scale with the helpers below.
 """
 
 from typing import Any
 
 from pydantic import BaseModel, Field
 
-AREA_MAX = 2.5
+AREA_MAX = 10.0  # a skill's 0–100 from the scorer or the grader, divided by 10
 MAX_TOTAL = 10.0
+SIX_SKILLS = "six-skills-v1"  # `Report.version` of reports graded on the six skills
 # Reports stored before 8 Dec 2026; also what a stored report without `max` / `max_total` is taken to be.
 LEGACY_AREA_MAX = 1.5
 LEGACY_MAX_TOTAL = 6.0
 # The old thresholds (5.4, 4.5, 3.6 of 6) × 10/6.
 BANDS = ((9.0, "above"), (7.5, "at"), (6.0, "almost"))
-# Area tiers as shares of the area's maximum, so one rule reads both scales: "good" was 1.2 of 1.5 (now 2.0 of
-# 2.5), "weak" is below 0.7 of 1.5 (now below 1.17 of 2.5: a score of 1.1 or less).
-GOOD_SHARE = 1.2 / LEGACY_AREA_MAX
-WEAK_SHARE = 0.7 / LEGACY_AREA_MAX
+# Skill tiers as shares of the skill's maximum, so one rule reads every scale (the tool's words): 90+
+# Excellent,
+# 75+ Strong, 60+ Good, below 60 Keep going. A skill below 60 % is weak (detours, "Things to improve").
+EXCELLENT_SHARE = 0.9
+GOOD_SHARE = 0.75
+WEAK_SHARE = 0.6
 _ROUNDING = 1e-9  # a score exactly on a threshold reaches it, whatever the division does to the last bit
 
 
+class SkillText(BaseModel):
+    """What the report says about one skill in one language: the «Nicely done» and the «improve» box."""
+
+    praise_title: str = ""
+    praise: str = ""
+    improve_title: str = ""
+    improve: str = ""
+
+
 class Area(BaseModel):
+    """One skill (six-skill reports) or one area (older reports)."""
+
     id: str
     score: float | None
     max: float = AREA_MAX
+    # The box this skill sits in, in short (six-skill reports: the praise or the improve text).
     note_kk: str = ""
     note_ru: str = ""
     note_en: str = ""  # "" in reports graded before English was added
     not_scored: bool = False
+    texts: dict[str, SkillText] = Field(default_factory=dict)  # by language: kk, ru, en
 
 
 class Correction(BaseModel):
@@ -76,11 +98,49 @@ class PointResult(BaseModel):
     covered: bool
 
 
+class HeardWord(BaseModel):
+    """One word of the transcript as the report shows it: swear words masked, language as finally judged."""
+
+    text: str
+    lang: str
+    start: int | None = None  # ms into the turn's recording; None for live turns
+    end: int | None = None
+    swear: bool = False
+
+
 class TurnSummary(BaseModel):
     index: int
     point_id: str | None
-    text: str
+    text: str  # swear words masked, same length (positions of corrections still hold)
     rescue: bool
+    words: list[HeardWord] = Field(default_factory=list)
+
+
+class Swear(BaseModel):
+    """A counted swear word: where it is (UTF-16, like corrections), how bad, and what it cost."""
+
+    turn: int
+    start: int
+    end: int
+    severity: str  # mild | obscene | abuse
+    points: float
+
+
+class Pause(BaseModel):
+    turn: int
+    after_word: int  # index into that turn's `words`
+    seconds: float
+
+
+class Facts(BaseModel):
+    """Measured from the transcript; English words a minute count English speaking time only."""
+
+    seconds: float = 0.0
+    words: int = 0
+    english_words: int = 0
+    wpm: int = 0
+    english_share: int = 0  # percent of words
+    long_pauses: list[Pause] = Field(default_factory=list)
 
 
 class Report(BaseModel):
@@ -107,10 +167,19 @@ class Report(BaseModel):
     word_count: int | None = None
     # Added when the report is read: totals of the learner's earlier graded answers to the same task.
     history: list[float] = Field(default_factory=list)
+    # Six-skill reports (version SIX_SKILLS); older reports keep the defaults.
+    version: str = "areas-v1"
+    average: float | None = None  # mean of the scored skills, before swear words
+    deduction: float = 0.0
+    swears: list[Swear] = Field(default_factory=list)
+    nicely_done: list[str] = Field(default_factory=list)  # skill ids, best first
+    to_improve: list[str] = Field(default_factory=list)  # skill ids, weakest first
+    facts: Facts | None = None
+    hard_words: list[str] = Field(default_factory=list)  # hard to understand (pronunciation below 60)
 
 
 def total_for(areas: list[Area]) -> float | None:
-    """Sum of scored areas, scaled to 10 when some are not scored (e.g. pronunciation); None if none are."""
+    """Mean of the scored skills on the 10 scale (a skill not measured is left out); None if none are."""
     scored = [a.score for a in areas if a.score is not None and not a.not_scored]
     if not scored:
         return None

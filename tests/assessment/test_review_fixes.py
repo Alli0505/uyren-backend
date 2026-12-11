@@ -104,10 +104,10 @@ def test_nothing_scored_gives_no_total():
     assert total_for([Area(id="pronunciation", score=None, not_scored=True)]) is None
 
 
-async def test_pronunciation_score_is_clamped_and_keeps_its_max(app, client):
+async def test_measured_scores_are_clamped_and_keep_their_max(app, client):
     class Scorer:
         async def score(self, audio, level):
-            return PronunciationResult(score=9.0)
+            return PronunciationResult(accuracy=130, fluency=-5, prosody=None)
 
     user_id, _ = await signed_in(client)
     run_id = await finished_run(app, user_id, GOOD)
@@ -117,8 +117,9 @@ async def test_pronunciation_score_is_clamped_and_keeps_its_max(app, client):
             session, run_id, StubGrader(), Scorer(), app.state.audio_store, now=app.state.clock()
         )
 
-    pron = next(a for a in report.areas if a.id == "pronunciation")
-    assert pron.score == 2.5 and pron.max == 2.5 and not pron.not_scored
+    scores = {a.id: (a.score, a.max, a.not_scored) for a in report.areas}
+    assert scores["pronunciation"] == (10.0, 10.0, False) and scores["fluency"] == (0.0, 10.0, False)
+    assert scores["intonation"] == (None, 10.0, True)  # no prosody: not scored, never copied from fluency
 
 
 async def test_report_of_an_unfinished_run_says_so(app, client):
