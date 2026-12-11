@@ -60,3 +60,39 @@ def test_unknown_answer_is_wrong():
 
 def test_normalise():
     assert normalise("  I’M   Going ") == "i'm going"
+
+
+def _right_index(view: dict, lang: str = "ru") -> int:
+    return next(n for n, o in enumerate(view[lang]["options"]) if o["correct"])
+
+
+def test_options_are_shuffled_so_the_right_one_is_not_always_first():
+    # tilmate lists the right option first in every item.
+    views = [exercise_view(GAP_CHOICE["id"], GAP_CHOICE, seed=f"set-{n}") for n in range(40)]
+    positions = {_right_index(view) for view in views}
+
+    assert positions == {0, 1, 2}
+
+
+def test_the_same_seed_gives_the_same_order_in_every_language():
+    one = exercise_view(GAP_CHOICE["id"], GAP_CHOICE, seed="set-7")
+    two = exercise_view(GAP_CHOICE["id"], GAP_CHOICE, seed="set-7")
+
+    assert one == two
+    assert [o["text"] for o in one["ru"]["options"]] == [o["text"] for o in one["kk"]["options"]]
+    assert [o["text"] for o in one["en"]["options"]] == [o["text"] for o in one["ru"]["options"]]
+
+
+def test_a_judge_item_always_shows_correct_then_incorrect():
+    judge = {
+        **GAP_CHOICE,
+        "format": "judge",
+        "options": [
+            {"text": "incorrect", "is_correct": True},
+            {"text": "correct", "is_correct": False},
+        ],
+        "options_kk": [],
+    }
+    for n in range(10):
+        texts = [o["text"] for o in exercise_view("j", judge, seed=f"s{n}")["ru"]["options"]]
+        assert texts == ["correct", "incorrect"]

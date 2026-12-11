@@ -16,10 +16,12 @@ from tests.content.test_sync import StubClient
 
 TASKS = ("S-A1-FO-01", "S-A1-FO-02", "S-A1-FO-03")
 STRONG = {"task": 2.5, "fluency": 2.5, "language": 2.5}
+# Tests still script the four old areas out of 2.5; a six-skill report gets the matching skills out of 10.
+SKILLS_OF = {"task": ("cover",), "fluency": ("fluency",), "language": ("grammar", "vocabulary")}
 
 
 class ScriptedGrader:
-    """Gives the area scores and number of corrections it was built with."""
+    """Gives the area scores (old areas out of 2.5, as six skills out of 10) and number of corrections."""
 
     name = "scripted"
 
@@ -28,8 +30,9 @@ class ScriptedGrader:
         self.corrections = corrections
 
     async def grade(self, data) -> GradeOutput:
-        areas = [Area(id=k, score=v) for k, v in self.scores.items()]
-        areas.append(Area(id="pronunciation", score=None, not_scored=True))
+        areas = [
+            Area(id=skill, score=round(v * 4, 1)) for k, v in self.scores.items() for skill in SKILLS_OF[k]
+        ]
         fixes = [
             Correction(turn=1, original=f"wrong {i}", better=f"right {i}", why_kk="к", why_ru="р")
             for i in range(self.corrections)
