@@ -54,11 +54,11 @@ def _slice(text: str, start: int, end: int) -> str:
 def test_report_has_tilmates_shape():
     r = report()
     assert r["status"] == "graded" and r["task_id"] == "W-A1-01" and r["level"] == "A1" and r["lang"] == "ru"
-    assert r["max_total"] == 6 and r["provisional"] is True and r["grader"] == "stub-writing-v1"
+    assert r["max_total"] == 10 and r["provisional"] is True and r["grader"] == "stub-writing-v1"
     assert set(r["criteria"]) == {"content", "organisation", "vocabulary", "grammar"}
     assert all(len(subs) == 5 for subs in r["criteria"].values())
     c1 = r["criteria"]["content"][0]
-    assert (c1["code"], c1["kind"], c1["max"], c1["score"]) == ("C1", "M", 0.3, 0.2)
+    assert (c1["code"], c1["kind"], c1["max"], c1["score"]) == ("C1", "M", 0.5, 0.33)
     assert c1["why"] == ["Раскрыто пунктов задания: 2 из 3."]
     assert r["word_count"] == 14 and r["sentence_count"] == 5
 
@@ -113,3 +113,27 @@ def test_kazakh_report_uses_kazakh_names():
     r = build_report(TEXT, TASK, REF, result(), "kk", "stub-writing-v1", TOPICS)
     assert r["criteria"]["content"][0]["name"] == "Тапсырма пункттері ашылған"
     assert r["corrections"][0]["topic_name"] == "Етістік + to"
+
+
+def test_each_criterion_is_out_of_two_and_a_half():
+    """tilmate judges on its 0.3 grid; the report shows every text out of 10, 2.5 per criterion."""
+    r = report(d_scores={code: (0.3, "") for code in D_CODES})
+    assert all(s["max"] == 0.5 for subs in r["criteria"].values() for s in subs)
+    assert all(score <= 2.5 for score in r["scores"].values())
+    full = report(
+        d_scores={code: (0.3, "") for code in D_CODES},
+        points_covered=[True, True, True],
+        sentences=[],
+        corrections=[],
+    )
+    assert full["scores"]["grammar"] == 2.5
+
+
+def test_band_follows_tilmates_floors_on_the_ten_point_scale():
+    r = report(
+        d_scores={code: (0.3, "") for code in D_CODES},
+        points_covered=[True] * 3,
+        sentences=[],
+        corrections=[],
+    )
+    assert r["band"] in {"above", "at"} and r["total"] >= 7.5

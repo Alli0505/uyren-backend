@@ -69,7 +69,7 @@ async def set_summary(
     unit = units[index]
     missions = unit["missions"]
     after = units[index + 1] if index + 1 < len(units) else None
-    # Writing is graded out of 6 (tilmate's scale); the set shows it out of 10, beside speaking.
+    # Writing is stored out of WRITING_MAX_TOTAL (10); the set shows it on speaking's scale.
     written = [
         m["best_total"] * SET_SCALE / WRITING_MAX_TOTAL
         for m in missions

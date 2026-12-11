@@ -31,29 +31,29 @@ async def _claim(app, user_id, task_id):
 
 async def test_a_free_learner_may_write_in_the_first_set_as_often_as_they_like(app, learner):
     first, _ = await set_missions(app)
-    await done_all(app, learner, first[:3])  # the writing step is next
+    await done_all(app, learner, first[:2])  # the writing step is next
     for _ in range(12):
-        assert (await _claim(app, learner, first[3].writing_task_id)).counted_at is not None
+        assert (await _claim(app, learner, first[2].writing_task_id)).counted_at is not None
 
 
 async def test_a_free_learner_may_not_write_in_the_second_set(app, learner):
     _, second = await set_missions(app)
     with pytest.raises(QuotaUsed):
-        await _claim(app, learner, second[3].writing_task_id)
+        await _claim(app, learner, second[2].writing_task_id)
 
 
 async def test_off_path_writing_needs_plus(app, learner):
     a2 = (await set_missions(app, "A2"))[0]  # another level: off this learner's path
     with pytest.raises(QuotaUsed):
-        await _claim(app, learner, a2[3].writing_task_id)
+        await _claim(app, learner, a2[2].writing_task_id)
     await grant_plus(app, learner, app.state.clock())
-    assert (await _claim(app, learner, a2[3].writing_task_id)).counted_at is not None
+    assert (await _claim(app, learner, a2[2].writing_task_id)).counted_at is not None
 
 
 async def test_the_same_text_sent_twice_at_once_is_stored_once(app, learner):
     first, _ = await set_missions(app)
-    await done_all(app, learner, first[:3])
-    attempt = new_attempt(learner, task_id=first[3].writing_task_id)
+    await done_all(app, learner, first[:2])
+    attempt = new_attempt(learner, task_id=first[2].writing_task_id)
 
     async def claim():
         async with app.state.sessionmaker() as session:

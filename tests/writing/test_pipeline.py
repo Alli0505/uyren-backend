@@ -70,7 +70,7 @@ async def test_queued_attempt_is_graded_into_a_report(app, learner):
     assert await _grade(app, attempt_id) == GRADED
     attempt = await _get(app, attempt_id)
     assert attempt.status == GRADED and attempt.grader == "stub-writing-v1" and attempt.tries == 1
-    assert attempt.report is not None and attempt.report["max_total"] == 6
+    assert attempt.report is not None and attempt.report["max_total"] == 10
     assert attempt.total == attempt.report["total"] and attempt.band == attempt.report["band"]
     assert attempt.graded_at is not None
 
@@ -163,7 +163,7 @@ async def test_the_model_cannot_shrink_the_task_points(app, learner):
     attempt_id = await _queued(app, learner)
     await _grade(app, attempt_id, FakeGrader(points_covered=[True, True]))  # the task has 3 points
     c1 = (await _get(app, attempt_id)).report["criteria"]["content"][0]
-    assert c1["score"] == 0.2 and c1["why"] == ["Раскрыто пунктов задания: 2 из 3."]
+    assert c1["score"] == 0.33 and c1["why"] == ["Раскрыто пунктов задания: 2 из 3."]
 
 
 async def test_no_sentence_judgements_for_a_real_text_is_a_retry(app, learner):

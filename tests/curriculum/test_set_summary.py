@@ -47,7 +47,7 @@ async def test_summary_of_a_passed_set(app, client):
     user_id, auth = await vip_learner(app, client)
     first, _ = await set_missions(app)
     for minute, mission in enumerate(first):
-        await done(app, user_id, mission, START + timedelta(minutes=minute * 3), total=4.5)
+        await done(app, user_id, mission, START + timedelta(minutes=minute * 3), total=7.5)  # out of 10
     await grade_speaking(app, user_id, 7.8)
     first_id, second_id = await unit_ids(app)
 

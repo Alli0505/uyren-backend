@@ -12,6 +12,7 @@ from app.modules.writing.checks import word_count
 from app.modules.writing.scoring import (
     ACCURACY_CODES,
     SEVERITY_WEIGHT,
+    SUB_MAX,
     GraderResult,
     accuracy,
     band_for,
@@ -21,7 +22,11 @@ from app.modules.writing.scoring import (
     snap_d,
 )
 
-MAX_TOTAL = 6
+# tilmate grades out of 6 (4 criteria × 5 sub-criteria × 0.3). Learners see every text out of 10:
+# 2.5 a criterion, 0.5 a sub-criterion. The model still judges on tilmate's grid; only the report scales.
+TILMATE_MAX_TOTAL = 6
+MAX_TOTAL = 10
+SCALE = MAX_TOTAL / TILMATE_MAX_TOTAL
 MAX_CORRECTIONS = 12
 MAX_PRAISE = 5
 CRITERIA = ("content", "organisation", "vocabulary", "grammar")
@@ -180,15 +185,15 @@ def build_report(
                 "code": code,
                 "name": _name(row, lang),
                 "kind": kind,
-                "max": 0.3,
-                "score": score,
+                "max": round(SUB_MAX * SCALE, 2),
+                "score": round(score * SCALE, 2),
                 "why": why,
                 "corrections": [i for i, c in enumerate(corrections) if c["sub"] == code],
             }
         )
     scores = {c: round(sum(s["score"] for s in subs), 2) for c, subs in criteria.items()}
     total = round(sum(scores.values()), 2)
-    band = band_for(total)
+    band = band_for(total / SCALE)  # tilmate's floors are on its own scale
     return {
         "status": "graded",
         "task_id": task.id,
