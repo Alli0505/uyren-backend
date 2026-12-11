@@ -57,14 +57,16 @@ async def test_language_share_is_weighted_by_speaking_time(app, client):
     assert report.languages == {"en": 0.75, "kk": 0.25}
 
 
-async def test_swearing_blocks_the_report_without_repeating_the_word(app, client):
+async def test_swearing_costs_points_and_the_word_is_never_shown(app, client):
     user_id, _ = await signed_in(client)
     run_id = await finished_run(app, user_id, [("what the fuck is this", {"en": 1.0}, False, True, 2000)])
 
     report = await run_pipeline(app, run_id)
 
-    assert report.status == "blocked" and report.total is None and report.areas == [] and report.turns == []
+    assert report.status == "done" and report.deduction == 0.5
+    assert report.total == max(0.0, round(report.average - 0.5, 1))
     assert "fuck" not in report.model_dump_json()
+    assert report.turns[0].text == "what the f*** is this" and report.turns[0].words[2].swear
 
 
 async def test_corrections_go_to_the_mistake_bank(app, client):
@@ -105,9 +107,9 @@ async def test_a_pronunciation_scorer_gets_only_english_turn_audio(app, client):
     seen = {}
 
     class Scorer:
-        async def score(self, audio, level):
-            seen["clips"], seen["level"] = len(audio), level
-            return PronunciationResult(score=1.2)
+        async def score(self, clips, level):
+            seen["clips"], seen["level"] = len(clips), level
+            return PronunciationResult(accuracy=48, fluency=72, prosody=81, mispronounced=["plov"])
 
     user_id, _ = await signed_in(client)
     run_id = await finished_run(app, user_id, [*GOOD[:2], ("мен білмеймін", {"kk": 1.0}, True, False, 1000)])
@@ -115,7 +117,9 @@ async def test_a_pronunciation_scorer_gets_only_english_turn_audio(app, client):
     report = await run_pipeline(app, run_id, scorer=Scorer())
 
     assert seen == {"clips": 2, "level": "A1"}
-    assert next(a for a in report.areas if a.id == "pronunciation").score == 1.2
+    scores = {a.id: a.score for a in report.areas}
+    assert (scores["pronunciation"], scores["fluency"], scores["intonation"]) == (4.8, 7.2, 8.1)
+    assert report.hard_words == ["plov"] and "pronunciation" in report.to_improve
 
 
 async def test_partial_report_keeps_the_transcript_but_no_scores(app, client):

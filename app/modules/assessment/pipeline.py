@@ -1,4 +1,9 @@
-"""Grades one finished run: collect turns, safety stop, pronunciation, grade, store report and mistakes."""
+"""Grades one finished run on the six skills (owner's speaking tool, 11 Dec 2026; docs/assessment-v1.md):
+collect and transcribe turns, find swear-word candidates, score pronunciation / intonation / fluency (Azure,
+Kazakh and Russian stretches left out), grade cover / grammar / vocabulary and write the texts (Claude), then
+average, take points off for swear words, sort the skills into «Nicely done» and «Things to improve», and
+store the report and mistakes. Swearing no longer stops grading: the attempt is always graded.
+"""
 
 import logging
 import re
@@ -11,7 +16,6 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.assessment.models import (
-    BLOCKED,
     DONE,
     PARTIAL,
     QUEUED,
@@ -20,21 +24,45 @@ from app.modules.assessment.models import (
     Assessment,
     Mistake,
 )
-from app.modules.assessment.ports import GradeInput, GradeOutput, Grader, PronunciationScorer, TurnInput
+from app.modules.assessment.ports import (
+    Clip,
+    GradeInput,
+    GradeOutput,
+    Grader,
+    PronunciationResult,
+    PronunciationScorer,
+    TurnInput,
+)
+from app.modules.assessment.profanity import AUTO, check, mask
 from app.modules.assessment.report import (
     AREA_MAX,
-    GOOD_SHARE,
-    WEAK_SHARE,
+    SIX_SKILLS,
     Area,
+    Correction,
     PointResult,
     Report,
     TurnSummary,
     band_for,
     stored_report,
-    tier_share,
     total_for,
 )
-from app.modules.assessment.safety import contains_profanity
+from app.modules.assessment.six_skills import (
+    SKILLS,
+    Candidate,
+    Heard,
+    counted_swears,
+    deduction,
+    facts,
+    fix_labels,
+    heard_for_report,
+    heard_words,
+    masked_text,
+    non_english_spans,
+    split_boxes,
+    swear_candidates,
+    swear_lines,
+)
+from app.modules.assessment.stub import fallback_texts
 from app.modules.content.models import TilmateTask
 from app.modules.library.repository import grammar_topics_upto
 from app.modules.mission.runs import MissionRun, MissionTurn, lock_live_run_owner
@@ -50,36 +78,7 @@ _WORD = re.compile(r"[^\W\d_]+(?:['’][^\W\d_]+)*")
 FIRST_REVIEW_AFTER = timedelta(days=1)
 RESCUE_BELOW_ENGLISH_SHARE = 0.5
 MAX_PRONUNCIATION_WORDS = 10
-# Kazakh and Russian notes are drafts for native-speaker review (same tone rules as the other areas).
-# Thresholds are shares of the area's maximum (the old 1.2 and 0.7 of 1.5).
-PRONUNCIATION_NOTES = (
-    (
-        GOOD_SHARE,
-        "Айтылымыңыз анық, тыңдауға жеңіл.",
-        "Произношение чёткое, вас легко понимать.",
-        "Your pronunciation is clear and easy to understand.",
-    ),
-    (
-        WEAK_SHARE,
-        "Жақсы. Белгіленген сөздерді тағы айтып көріңіз.",
-        "Хорошо. Повторите отмеченные слова ещё раз.",
-        "Good. Say the marked words one more time.",
-    ),
-    (
-        0.0,
-        "Белгіленген сөздерді баяу, анық айтып көріңіз.",
-        "Попробуйте медленно и чётко сказать отмеченные слова.",
-        "Try to say the marked words slowly and clearly.",
-    ),
-)
-
-
-def pronunciation_area(score: float) -> Area:
-    score = round(min(max(score, 0.0), AREA_MAX), 1)
-    _, note_kk, note_ru, note_en = next(n for n in PRONUNCIATION_NOTES if tier_share(score) >= n[0])
-    return Area(
-        id="pronunciation", score=score, max=AREA_MAX, note_kk=note_kk, note_ru=note_ru, note_en=note_en
-    )
+MAX_HARD_WORDS = 10
 
 
 def task_context(script: MissionScript) -> str:
@@ -110,6 +109,7 @@ async def _transcribe_pending(
         turn.text = heard.text
         turn.languages = heard.languages
         turn.rescue = bool(heard.text) and heard.english_share < RESCUE_BELOW_ENGLISH_SHARE
+        turn.words = [w.as_json() for w in heard.words] or None
         turn.needs_transcript = False
         await session.commit()
 
@@ -176,6 +176,14 @@ def _language_share(turns: list[MissionTurn]) -> dict[str, float]:
     )
 
 
+def _without_swearing(text: str) -> str:
+    """Words the list is sure of, masked in place (same length): a report never shows one."""
+    for hit in check(text):
+        if hit.decide == AUTO:
+            text = text[: hit.start] + mask(text[hit.start : hit.end]) + text[hit.end :]
+    return text
+
+
 def _base_report(status: str, grader: str, script: MissionScript, turns: list[MissionTurn]) -> Report:
     covered = {t.point_id for t in turns if t.covered}
     return Report(
@@ -184,7 +192,10 @@ def _base_report(status: str, grader: str, script: MissionScript, turns: list[Mi
         level=script.level,
         languages=_language_share(turns),
         points=[PointResult(id=p.id, goal=p.goal, covered=p.id in covered) for p in script.points],
-        turns=[TurnSummary(index=t.index, point_id=t.point_id, text=t.text, rescue=t.rescue) for t in turns],
+        turns=[
+            TurnSummary(index=t.index, point_id=t.point_id, text=_without_swearing(t.text), rescue=t.rescue)
+            for t in turns
+        ],
     )
 
 
@@ -271,58 +282,32 @@ async def _assess(
         report = _base_report(PARTIAL, "none", script, turns)
         await _store(session, run_id, report, now)
         return report
-    grader_name = getattr(grader, "name", type(grader).__name__)
-
-    if any(contains_profanity(t.text) for t in turns):
-        report = Report(status=BLOCKED, grader=grader_name, level=script.level)
-        await _store(session, run_id, report, now)
-        return report
-
+    topics = await grammar_topics_upto(session, script.level)
+    texts = {t.index: t.text for t in turns}
+    words = [w for t in turns for w in heard_words(t.index, t.text, t.words, _main_language(t))]
+    candidates = swear_candidates(words, texts)
+    words = fix_labels(words, candidates, {})
     inputs = [
         TurnInput(t.index, t.point_id, t.text, t.languages or {}, t.rescue, t.covered, t.duration_ms)
         for t in turns
     ]
-    pronunciation = None
-    if scorer is not None:
-        clips = [
-            await audio.read(t.audio_key)
-            for t, i in zip(turns, inputs, strict=True)
-            if i.english and t.audio_key
-        ]
-        pronunciation = await scorer.score(clips, script.level) if clips else None
-
-    topics = await grammar_topics_upto(session, script.level)
+    durations = {t.index: t.duration_ms for t in turns}
+    scores = await _score_speech(turns, inputs, words, scorer, audio, script.level)
     graded = await grader.grade(
-        GradeInput(script=script, turns=inputs, pronunciation=pronunciation, grammar_topics=topics)
+        GradeInput(
+            script=script,
+            turns=inputs,
+            pronunciation=scores,
+            grammar_topics=topics,
+            words=words,
+            facts=facts(words, durations),
+            swear_candidates=candidates,
+        )
     )
-    areas = [
-        pronunciation_area(pronunciation.score)
-        if a.id == "pronunciation" and pronunciation is not None
-        else a
-        for a in graded.areas
-    ]
-    total = total_for(areas)
-    base = _base_report(DONE, graded.grader, script, turns)
+    words = fix_labels(words, candidates, graded.language_labels)
+    report = _six_skill_report(script, turns, words, candidates, durations, scores, graded)
     if graded.points_covered is not None:
-        base = _with_points(base, script, graded.points_covered)
         run.points_covered = [p.id for p in script.points if p.id in graded.points_covered]
-    report = base.model_copy(
-        update={
-            "provisional": graded.provisional,
-            "areas": areas,
-            "total": total,
-            "band": band_for(total),
-            "corrections": graded.corrections,
-            "praise_kk": graded.praise_kk,
-            "praise_ru": graded.praise_ru,
-            "praise_en": graded.praise_en,
-            "practise_words": graded.practise_words,
-            "praise": graded.praise,
-            "priorities": graded.priorities,
-            "word_count": sum(len(_WORD.findall(t.text)) for t in turns),
-            "pronunciation_words": pronunciation.words[:MAX_PRONUNCIATION_WORDS] if pronunciation else [],
-        }
-    )
     await session.execute(
         delete(Mistake).where(Mistake.run_id == run_id)
     )  # a retry replaces, never duplicates
@@ -340,11 +325,145 @@ async def _assess(
             created_at=now,
             next_review_at=now + FIRST_REVIEW_AFTER,
         )
-        for c in graded.corrections
+        for c in report.corrections
     )
     await _update_practice(session, run, report, graded, " ".join(t.text for t in turns), now)
     await _store(session, run_id, report, now)
     return report
+
+
+def _main_language(turn: MissionTurn) -> str:
+    languages = turn.languages or {}
+    return max(languages, key=languages.get) if languages else "en"
+
+
+async def _score_speech(
+    turns: list[MissionTurn],
+    inputs: list[TurnInput],
+    words: list[Heard],
+    scorer: PronunciationScorer | None,
+    audio: AudioStore,
+    level: str,
+) -> PronunciationResult | None:
+    """Azure hears the English turns; inside them, stretches heard as Kazakh or Russian are left out."""
+    if scorer is None:
+        return None
+    clips = [
+        Clip(await audio.read(t.audio_key), non_english_spans(words, t.index))
+        for t, i in zip(turns, inputs, strict=True)
+        if i.english and t.audio_key
+    ]
+    return await scorer.score(clips, level) if clips else None
+
+
+def _measured_score(value: int | None) -> float | None:
+    return None if value is None else round(min(max(value, 0), 100) / 100 * AREA_MAX, 1)
+
+
+def _skills(scores: PronunciationResult | None, graded: GradeOutput) -> list[Area]:
+    """All six skills in chart order: the scorer's three (fluency falls back to the grader's estimate when
+    there is no scorer), the grader's three; a skill nobody measured is `not_scored`."""
+    judged = {a.id: a for a in graded.areas}
+    measured = {
+        "pronunciation": _measured_score(scores.accuracy) if scores else None,
+        "intonation": _measured_score(scores.prosody) if scores else None,
+        "fluency": _measured_score(scores.fluency) if scores else None,
+    }
+    areas = []
+    for skill in SKILLS:
+        score = measured.get(skill)
+        if score is None and skill in judged and not judged[skill].not_scored:
+            score = judged[skill].score
+        texts = graded.texts.get(skill) or fallback_texts(skill, score)
+        areas.append(Area(id=skill, score=score, not_scored=score is None, texts=texts))
+    return areas
+
+
+def _with_box_notes(areas: list[Area], done: list[str]) -> list[Area]:
+    """Each skill's short note is the text of the box it sits in (older apps show only the note)."""
+    noted = []
+    for area in areas:
+        if area.not_scored:
+            noted.append(area)
+            continue
+        praise = area.id in done
+        notes = {lang: (text.praise if praise else text.improve) for lang, text in area.texts.items()}
+        noted.append(
+            area.model_copy(
+                update={
+                    "note_kk": notes.get("kk", ""),
+                    "note_ru": notes.get("ru", ""),
+                    "note_en": notes.get("en", ""),
+                }
+            )
+        )
+    return noted
+
+
+def _masked_corrections(corrections: list[Correction]) -> list[Correction]:
+    return [c.model_copy(update={"original": _without_swearing(c.original)}) for c in corrections]
+
+
+def _six_skill_report(
+    script: MissionScript,
+    turns: list[MissionTurn],
+    words: list[Heard],
+    candidates: list[Candidate],
+    durations: dict[int, int],
+    scores: PronunciationResult | None,
+    graded: GradeOutput,
+) -> Report:
+    texts = {t.index: t.text for t in turns}
+    counted = counted_swears(words, candidates, graded.swear_verdicts)
+    last = {c.index: c.last for c in candidates}
+    hidden = {j for i, _ in counted for j in range(i, max(last.get(i, i), i) + 1)}
+    hidden |= {j for c in candidates if c.decide == AUTO for j in c.indexes}
+    areas = _skills(scores, graded)
+    average = total_for(areas)
+    minus = deduction(counted)
+    total = None if average is None else max(0.0, round(average - minus, 1))
+    done, improve = split_boxes(areas)
+    base = _base_report(DONE, graded.grader, script, turns)
+    if graded.points_covered is not None:
+        base = _with_points(base, script, graded.points_covered)
+    summaries = [
+        TurnSummary(
+            index=t.index,
+            point_id=t.point_id,
+            text=_without_swearing(
+                masked_text(t.text, words, sorted(i for i in hidden if words[i].turn == t.index))
+            ),
+            rescue=t.rescue,
+            words=heard_for_report(words, t.index, hidden),
+        )
+        for t in turns
+    ]
+    return base.model_copy(
+        update={
+            "version": SIX_SKILLS,
+            "provisional": graded.provisional,
+            "areas": _with_box_notes(areas, done),
+            "average": average,
+            "deduction": minus,
+            "total": total,
+            "band": band_for(total),
+            "swears": swear_lines(words, counted, texts, candidates),
+            "nicely_done": done,
+            "to_improve": improve,
+            "facts": facts(words, durations),
+            "turns": summaries,
+            "corrections": _masked_corrections(graded.corrections),
+            "praise_kk": graded.praise_kk,
+            "praise_ru": graded.praise_ru,
+            "praise_en": graded.praise_en,
+            "practise_words": graded.practise_words,
+            "praise": graded.praise,
+            "priorities": graded.priorities,
+            "word_count": sum(len(_WORD.findall(t.text)) for t in turns),
+            "pronunciation_words": scores.words[:MAX_PRONUNCIATION_WORDS] if scores else [],
+            "hard_words": scores.mispronounced[:MAX_HARD_WORDS] if scores else [],
+        }
+    )
 
 
 async def _update_practice(

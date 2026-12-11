@@ -31,10 +31,10 @@ def test_all_points_covered_at_a_natural_pace_scores_high():
     )
 
     s = scores(result)
-    assert s["task"] == 2.5
-    assert s["fluency"] >= 2.0
-    assert s["language"] >= 2.0
-    assert s["pronunciation"] is None
+    assert s["cover"] == 10.0
+    assert s["fluency"] >= 8.0
+    assert s["vocabulary"] >= 8.0
+    assert s["grammar"] is None and "pronunciation" not in s  # the speech scorer gives pronunciation
 
 
 def test_missing_points_lower_the_task_score():
@@ -45,7 +45,7 @@ def test_missing_points_lower_the_task_score():
         ("ok", True, False, 1000),
     )
 
-    assert scores(result)["task"] == 0.8
+    assert scores(result)["cover"] == 3.3
 
 
 def test_slow_speech_lowers_fluency_and_rescue_turns_do_not_count():
@@ -56,18 +56,19 @@ def test_slow_speech_lowers_fluency_and_rescue_turns_do_not_count():
         ("Yes", True, False, 6000),
     )
 
-    assert scores(result)["fluency"] < 0.8
+    assert scores(result)["fluency"] < 3.2
 
 
 def test_notes_come_in_both_languages_and_there_are_no_invented_corrections():
     result = grade("A2", ("Hello, I am here today with my family", True, True, 4000))
 
-    assert all(a.note_kk and a.note_ru for a in result.areas if not a.not_scored)
+    for area in (a for a in result.areas if not a.not_scored):
+        assert all(result.texts[area.id][lang].praise for lang in ("kk", "ru", "en"))
     assert result.corrections == [] and result.practise_words == []
     assert result.praise_kk and result.praise_ru
 
 
-def test_the_task_note_says_all_done_only_when_every_point_is_covered():
+def test_cover_counts_the_points_said():
     script = script_from_task(task("S-X", points_en=["a", "b", "c", "d", "e"]))
     four_of_five = [
         TurnInput(i, f"p{i}", "Hello there my good friend", {"en": 1.0}, False, i != 3, 3000)
@@ -78,9 +79,7 @@ def test_the_task_note_says_all_done_only_when_every_point_is_covered():
         StubGrader().grade(GradeInput(script=script, turns=four_of_five, pronunciation=None))
     )
 
-    task_area = next(a for a in result.areas if a.id == "task")
-    assert task_area.score == 2.0
-    assert not task_area.note_kk.startswith("Барлық") and not task_area.note_ru.startswith("Вы выполнили всё")
+    assert scores(result)["cover"] == 8.0
 
 
 def test_one_recorded_answer_estimates_points_from_its_english_length():
@@ -90,13 +89,14 @@ def test_one_recorded_answer_estimates_points_from_its_english_length():
     result = asyncio.run(StubGrader().grade(GradeInput(script=script, turns=answer, pronunciation=None)))
 
     assert result.points_covered == ("p1", "p2", "p3")
-    assert next(a for a in result.areas if a.id == "task").score == 2.5
+    assert scores(result)["cover"] == 10.0
 
 
-def test_note_tiers_sit_where_they_did_on_the_old_scale():
-    """Good from 2.0 (was 1.2 of 1.5), a next step below 1.17 (was 0.7 of 1.5)."""
-    from app.modules.assessment.stub import NOTES, _area
+def test_fallback_texts_follow_the_tools_lines():
+    """Praise always; the next step for «Keep going» (below 6 of 10) is the gentler, more basic one."""
+    from app.modules.assessment.stub import NOTES, fallback_texts
 
-    notes = {score: _area("fluency", score / 2.5).note_en for score in (2.0, 1.9, 1.2, 1.1)}
-    best, middle, lowest = (tier[2] for tier in NOTES["fluency"])
-    assert notes == {2.0: best, 1.9: middle, 1.2: middle, 1.1: lowest}
+    _, middle, lowest = tuple(t[2] for t in NOTES["fluency"])
+    assert fallback_texts("fluency", 6.0)["en"].improve == middle
+    assert fallback_texts("fluency", 5.9)["en"].improve == lowest
+    assert fallback_texts("fluency", None)["kk"].praise_title

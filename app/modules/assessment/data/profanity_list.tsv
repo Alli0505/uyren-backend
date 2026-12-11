@@ -1,0 +1,148 @@
+id	lang	word	match	severity	also_written	not_these	pattern	note	status	owner_ok	owner_comment
+EN-001	en	fuck	start	obscene	fck, fuk, fuc, phuck, fcuk, fking, fkn, fcking				ok		
+EN-002	en	motherfucker	any	obscene	mofo, mf				ok		
+EN-003	en	shit	any	obscene	sht, shite, shiit	shiitake, shitake, mishit			ok		
+EN-004	en	bitch	any	obscene	biatch, bich				ok		
+EN-005	en	asshole	any	obscene	arsehole, ahole				ok		
+EN-006	en	ass, arse	whole	mild				whole word only: class, assess, pass, grass are never matched	ok		
+EN-007	en	bastard	start	obscene					ok		
+EN-008	en	dickhead	any	obscene					ok		
+EN-009	en	dick	whole	obscene				also a man's name (Dick) -> the model decides	context		
+EN-010	en	cocksucker	any	obscene					ok		
+EN-011	en	cock	whole	obscene				also a rooster -> the model decides; cockpit, cocktail, peacock never matched	context		
+EN-012	en	pussy	whole	obscene				pussy cat -> the model decides	context		
+EN-013	en	cunt	start	obscene				start of word only: Scunthorpe is never matched	ok		
+EN-014	en	wanker, wank	start	obscene					ok		
+EN-015	en	twat	whole	obscene					ok		
+EN-016	en	prick	whole	obscene				to prick a finger -> the model decides	context		
+EN-017	en	bollocks	start	obscene					ok		
+EN-018	en	bullshit	any	obscene	bs				ok		
+EN-019	en	piss	start	mild		pissarro			ok		
+EN-020	en	slut	start	obscene		slutsk			ok		
+EN-021	en	whore	any	obscene					ok		
+EN-022	en	blowjob	any	obscene					ok		
+EN-023	en	jerk off	phrase	obscene					ok		
+EN-024	en	stfu	whole	obscene					ok		
+EN-025	en	wtf	whole	mild	omfg, lmfao				ok		
+EN-026	en	damn	start	mild	dammit, goddamn, goddamned				ok		
+EN-027	en	what the hell, go to hell, the hell	phrase	mild				'hell' alone is an ordinary word	ok		
+EN-028	en	crap	start	mild		crape			ok		
+EN-029	en	bloody	whole	mild				a bloody nose -> the model decides	context		
+EN-030	en	freaking	whole	mild	frigging, fricking, effing				ok		
+EN-031	en	sucks	whole	mild				'this sucks' vs 'the baby sucks' -> the model decides	context		
+EN-032	en	screw you	phrase	mild					ok		
+EN-033	en	bugger	start	mild					ok		
+EN-034	en	sod off	phrase	mild					ok		
+EN-035	en	tits	whole	mild	boobs				ok		
+EN-036	en	douche	start	mild					ok		
+EN-037	en	idiot	start	mild				insult	ok		
+EN-038	en	moron	start	mild				insult	ok		
+EN-039	en	stupid, dumb, loser, jerk	whole	mild				insult only when aimed at a person -> the model decides	context		
+EN-040	en	retard, retarded	whole	abuse	retards				ok		
+EN-041	en	nigger	start	abuse	nigga, niggas				ok		
+EN-042	en	faggot	start	abuse					ok		
+EN-043	en	fag	whole	abuse				UK slang for a cigarette -> the model decides	context		
+EN-044	en	chink, spic, kike, paki, gook, tranny	whole	abuse	chinks, spics, kikes, pakis, gooks				ok		
+EN-045	en	dyke	whole	abuse				also a wall against water -> the model decides	context		
+RU-001	ru	хуй, хуя, хуе, хую, хуи	any	obscene	hui, huy, xuy, khuy, huynya, нах, пох	страху, застраху, подстраху, перестраху, психу, запсиху	ху[йеяюи]	covers нахуй, похуй, хуйня, охуеть, хуевый, хуесос; страхуй / психует are excluded	ok		
+RU-002	ru	хули	whole	obscene					ok		
+RU-003	ru	пизда, пиздец	any	obscene	pizda, pizdec, pizdets, pzdc, пздц		п[ие]зд	covers пиздить, спиздить, распиздяй, пиздеж	ok		
+RU-004	ru	ебать	regex	obscene	ebat, yebat, ebal, zaebal, zaebis, епт, епта, ебт		^(?:за|вы|у|на|съ|отъ|до|про|въ|разъ|пере|по|объ|подъ|при|изъ|недо|долбо|мудо|зло)?еб(?:а|у|и|л|ну|ет|ут|ок|ыв|ан|ен|ищ|ло|$)	only at the start of a word (with a prefix): хлеб, небо, тебя, учебник, употреблять are never matched	ok		
+RU-005	ru	блядь, блять	start	obscene	бля, бл, блэт, blyat, blyad, blya, bliat, blet		бля[дт]	start of word only: употреблять, оскорблять, корабля, рубля are never matched	ok		
+RU-006	ru	выблядок	start	abuse			выбляд		ok		
+RU-007	ru	мля	whole	mild					ok		
+RU-008	ru	сука, суки, суке, суку, сукой, суками, сучка, сучки, сучку, сучара, ссука, сцука, сцуко	whole	obscene	suka, cyka, suki			whole word only: барсука, сукно are never matched ('сука' = of a branch is rare)	ok		
+RU-009	ru	сукин сын, сукины дети	phrase	obscene					ok		
+RU-010	ru	мудак	start	obscene	mudak		муда[кч]|мудил|мудозв	мудрый, мудрость are never matched	ok		
+RU-011	ru	говно	any	obscene	govno, гавно		г[оа]вн		ok		
+RU-012	ru	дерьмо	start	mild	dermo		дерьм		ok		
+RU-013	ru	срать	regex	obscene			^(?:на|об|обо|за|вы|по|у|про)?сра(?:ть|л|ла|ли|ный|ная|ное|ные|нь|ка|ться|лся|лась)$|^(?:на|обо|за)?ср(?:ет|ут|у|ешь)$|^засран	сразу, сравнить, сражение, страна are never matched	ok		
+RU-014	ru	жопа	any	obscene	zhopa, jopa		жоп		ok		
+RU-015	ru	хер	regex	obscene			^(?:на|по|ни|до)?хер(?:а|у|ом|ня|ни|ню|ней|ово|овый|овая|ов|ачить|ить)?$	херувим, херес, Херсон are never matched	ok		
+RU-016	ru	хрен	regex	mild			^(?:на|по|ни|до)?хрен(?:а|у|ом|ь|ово|овый|овая|ов|еть|ел)?$|^[оа]хрен	also the plant (horseradish)	ok		
+RU-017	ru	фиг	regex	mild			^(?:на|по|ни|до)?фиг(?:а|у|ня|ни|ню|ово|овый)?$|^[оа]фиг	фигура, фигурист are never matched	ok		
+RU-018	ru	блин	whole	mild				also a pancake -> the model decides	context		
+RU-019	ru	черт, черта, черту, чертов, чертова, чертовы	whole	mild				'черт возьми' vs a fairy-tale devil -> the model decides	context		
+RU-020	ru	черт возьми, к черту, какого черта, черт побери	phrase	mild					ok		
+RU-021	ru	пидор	start	abuse	pidor, pidr, пидр		пид[оа]р|педик|педераст		ok		
+RU-022	ru	гандон	start	obscene			г[ао]ндон		ok		
+RU-023	ru	залупа	start	obscene			залуп		ok		
+RU-024	ru	манда, манды, манду, мандой	whole	obscene				whole word only: команда, мандарин, мандат are never matched	ok		
+RU-025	ru	мандавошка	start	obscene			мандавош		ok		
+RU-026	ru	дрочить	start	obscene			дроч		ok		
+RU-027	ru	шлюха, шалава	start	abuse	shluha		шлюх|шалав		ok		
+RU-028	ru	ублюдок	start	abuse			ублюд		ok		
+RU-029	ru	мразь	start	abuse			мраз		ok		
+RU-030	ru	сволочь	start	abuse			сволоч		ok		
+RU-031	ru	падла	start	abuse			падл		ok		
+RU-032	ru	гнида, гниды, гниду, гнидой	whole	abuse					ok		
+RU-033	ru	чмо	whole	abuse	чмошник, чмошница				ok		
+RU-034	ru	тварь, твари, тварью	whole	abuse				also 'creature' -> the model decides	context		
+RU-035	ru	дебил	start	mild	debil			insult	ok		
+RU-036	ru	идиот	start	mild				insult	ok		
+RU-037	ru	дурак	start	mild		дурач	дурак	insult; дурачиться is not matched	ok		
+RU-038	ru	дура, дуры, дуру, дурой	whole	mild				insult	ok		
+RU-039	ru	придурок	start	mild			придур	insult	ok		
+RU-040	ru	кретин	start	mild				insult	ok		
+RU-041	ru	тупица	start	mild			тупиц	insult	ok		
+RU-042	ru	лох, лоха, лохи	whole	mild				insult	ok		
+RU-043	ru	урод, урода, уроды, уродина, тупой, тупая, козел, скотина	whole	mild				insult only when aimed at a person -> the model decides	context		
+RU-044	ru	капец, пипец, звездец, трындец, кабздец, ппц	whole	mild					ok		
+RU-045	ru	писец, песец	whole	mild				also an arctic fox / a scribe -> the model decides	context		
+RU-046	ru	е-мое, елки-палки, екарный бабай	phrase	mild	епрст				ok		
+RU-047	ru	задолбал	start	mild			задолб		ok		
+RU-048	ru	хз	whole	mild					ok		
+RU-049	ru	чурка, чурки, чурок	whole	abuse				ethnic slur; also a block of wood -> the model decides	context		
+RU-050	ru	хач, хачи, хачик, хачики	whole	abuse				ethnic slur	ok		
+RU-051	ru	жид, жиды, жида, жидов, жидовка	whole	abuse				ethnic slur; жидкий, жидкость are never matched	ok		
+RU-052	ru	хохол, хохлы, хохла, хохлов	whole	abuse				ethnic slur; also a tuft of hair -> the model decides	context		
+RU-053	ru	черномазый	start	abuse			черномаз	racial slur	ok		
+RU-054	ru	узкоглазый	start	abuse			узкоглаз	racial slur	ok		
+RU-055	ru	нигер, нигеры, ниггер, ниггеры	whole	abuse				racial slur; Нигер / Нигерия the countries -> the model decides	context		
+RU-056	ru	чучмек	start	abuse				ethnic slur	ok		
+RU-057	ru	калбит	start	abuse				slur for Kazakhs	ok		
+RU-058	ru	мамбет	start	abuse				slur ('uncultured villager')	ok		
+KK-001	kk	қотақ	start	obscene	котак, котакбас, qotaq, kotak, qotak		қота[қғ]	covers қотағым, қотақбас	ok	✓	
+KK-002	kk	сігу: сігейін, сіктір, сіккен	start	obscene	сиктир, сиктым, сигейин, сигейін, сикпе, сиккен, siktir, sigeyin, sikeyin	сікір, секір	сі[кг]	start of word only: есік, бесік, тесік, кесік are never matched	ok	✓	
+KK-003	kk	ам, амың, амын, амына, амыңды	whole	obscene				only as a separate word -> the model decides	context	✓	
+KK-004	kk	көт, көтің, көтіңе, көтіңді, көтін, көтіне, көтке	whole	obscene				whole word only: көтеру, көтерме, көтерілу are never matched	ok	✓	
+KK-005	kk	кот, котын, котине	whole	obscene				Kazakh көт typed without ө; in Russian 'кот' is a cat -> the model decides	context	✓	
+KK-006	kk	көтлек	start	abuse	котлек			slur	ok	✓	
+KK-007	kk	боқ, боғы, боғың, боқты	whole	obscene	boq			боқтау, боқтық, боқтама (= to swear, swearing) are ordinary words and are not matched	ok	✓	
+KK-008	kk	боқмұрын, боқбас	start	mild	бокмурын, бокбас		боқмұрын|боқбас	insult	ok	✓	
+KK-009	kk	бок	whole	obscene				Kazakh боқ typed without қ; in Russian 'бок' is a side -> the model decides	context	✓	
+KK-010	kk	боқ жеме	phrase	obscene	бок жеме				ok	✓	
+KK-011	kk	жәлеп	start	abuse	жалеп, jalep, zhalep		жәлеп|жәлап		ok	✓	
+KK-012	kk	жалап	whole	abuse				жәлеп typed without ә; also 'licking' (жалау) -> the model decides	context	✓	
+KK-013	kk	қаншық	start	abuse	каншык, qanshyq, kanshyk		қанш[ыі][қғ]		ok	✓	
+KK-014	kk	жезөкше	start	abuse	жезокше			ordinary word (prostitute); abuse only when aimed at a person -> the model decides	context	✓	
+KK-015	kk	енеңді ұрайын	phrase	obscene	ененди урайын, енеңді урайын				ok	✓	
+KK-016	kk	аузыңды ұрайын	phrase	obscene	аузынды урайын, аузыңды урайын				ok	✓	
+KK-017	kk	әкеңнің аузын	phrase	obscene	акеннин аузын, әкеңнің аузын ұрайын				ok	✓	
+KK-018	kk	шешеңнің амы, шешеңді сігейін, анаңды сігейін	phrase	obscene	шешеннин амы, шешенди сигейин, ананды сигейин				ok	✓	
+KK-019	kk	атаңа нәлет	phrase	mild	атана налет, атаңа нәлет				ok	✓	
+KK-020	kk	нәлет	whole	mild				curse word -> the model decides	context	✓	
+KK-021	kk	қарғыс атқыр, құрып кет, шайтан алғыр	phrase	mild	каргыс аткыр, курып кет, шайтан алгыр				ok	✓	
+KK-022	kk	иттің баласы, иттің күшігі, доңыздың баласы	phrase	abuse	иттин баласы, доныздын баласы				ok	✓	
+KK-023	kk	итсің, малсың, есексің, доңызсың, шошқасың	whole	abuse	итсин, малсын, есексин			'you are a dog / cattle / donkey / pig'	ok	✓	
+KK-024	kk	ит, доңыз, шошқа, есек	whole	abuse				ordinary animal words; insult only when aimed at a person -> the model decides	context	✓	
+KK-025	kk	ақымақ	start	mild	акымак, акмак, aqymaq		ақыма[қғ]|ақма[қғ]	insult (fool)	ok	✓	
+KK-026	kk	нақұрыс	start	mild	накурыс			insult (idiot)	ok	✓	
+KK-027	kk	миғұла	start	mild	мигула			insult (moron)	ok	✓	
+KK-028	kk	есуас	start	mild				insult	ok	✓	
+KK-029	kk	оңбаған	start	mild	онбаган			insult (scoundrel)	ok	✓	
+KK-030	kk	сұмырай	start	mild	сумырай			insult	ok	✓	
+KK-031	kk	жексұрын	start	mild	жексурын			insult	ok	✓	
+KK-032	kk	малғұн	start	mild	малгун			insult	ok	✓	
+KK-033	kk	антұрған	start	mild	антурган			insult	ok	✓	
+KK-034	kk	жүзіқара, қарабет	start	mild	жузикара, карабет		жүзіқара|қарабет	insult (shameless)	ok	✓	
+KK-035	kk	көргенсіз	start	mild	коргенсиз			insult (ill-bred)	ok	✓	
+KK-036	kk	жынды, топас, хайуан	whole	mild				crazy / dull / beast: insult only when aimed at a person -> the model decides	context	✓	
+KK-037	kk	шайтан	whole	mild				devil; mild curse -> the model decides	context	✓	
+KK-038	kk	мәңгүрт	start	abuse	мангурт			insult	ok	✓	
+KK-039	kk	мәмбет	start	abuse	мамбет			slur ('uncultured villager')	ok	✓	
+KK-040	kk	кәпір	start	abuse	капир			religious insult (infidel) -> the model decides	context	✓	
+KK-041	kk	қатын	whole	mild				plain 'wife / woman' in many uses; rude in others -> the model decides	context	✓	
+KK-042	kk	тышқақ	whole	mild	тышкак			insult	ok	✓	
+KK-043	kk	сайқал	whole	mild				-> the model decides	context	✓	
+KK-044	kk	қаншер, қанішер	start	mild	каншер, канишер		қаншер|қанішер	insult; added at the owner's request 11.12 (severity is Claude's guess: mild)	ok	✓	

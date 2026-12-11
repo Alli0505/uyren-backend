@@ -74,7 +74,7 @@ class Settings(BaseSettings):
     soniox_async_url: str = "https://api.soniox.com"  # sent answers (docs/answers-v1.md)
     # Grading (docs/answers-v1.md). Without a key the stub grader is used.
     anthropic_api_key: SecretStr | None = None
-    grader_model: str = "claude-sonnet-5-5"
+    grader_model: str = "claude-haiku-5-5"  # the speaking tool's grader (11 Dec 2026)
     # Pronunciation (Azure AI Speech). Without both, the area is `not_scored`.
     azure_speech_key: SecretStr | None = None
     azure_speech_region: str | None = None

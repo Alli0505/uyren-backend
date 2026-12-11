@@ -2,8 +2,8 @@
 
 Protocol (docs.soniox.com, checked 2026-11-30): `Authorization: Bearer`, `POST /v1/files` (multipart field
 `file`), `POST /v1/transcriptions` with `file_id`, `GET /v1/transcriptions/{id}` until `completed` or `error`,
-`GET /v1/transcriptions/{id}/transcript` → tokens (`text`, `start_ms`, `end_ms`, `language`). Files and
-transcriptions are deleted afterwards: the vendor keeps them 30 days otherwise.
+`GET /v1/transcriptions/{id}/transcript` → tokens (`text`, `start_ms`, `end_ms`, `language`, `confidence`).
+Files and transcriptions are deleted afterwards: the vendor keeps them 30 days otherwise.
 """
 
 import asyncio
@@ -60,7 +60,17 @@ class SonioxTranscriber:
             result = await self._call("GET", f"/v1/transcriptions/{transcription_id}/transcript")
         finally:
             await self._clean_up(file_id, transcription_id)
-        tokens = [Token(t.get("text", ""), t.get("language"), True) for t in result.get("tokens", [])]
+        tokens = [
+            Token(
+                t.get("text", ""),
+                t.get("language"),
+                True,
+                start_ms=t.get("start_ms"),
+                end_ms=t.get("end_ms"),
+                confidence=t.get("confidence"),
+            )
+            for t in result.get("tokens", [])
+        ]
         return build_transcript(tokens)
 
     async def _wait(self, transcription_id: str) -> None:

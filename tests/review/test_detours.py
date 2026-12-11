@@ -199,9 +199,10 @@ async def test_account_deletion_erases_detours(app, client):
 
 
 def test_weak_is_judged_against_each_areas_own_maximum():
-    """Below 0.7 of 1.5 on an old report is below 1.17 of 2.5 on a new one."""
-    assert [is_weak(Area(id="task", score=s, max=1.5)) for s in (0.6, 0.7)] == [True, False]
-    assert [is_weak(Area(id="task", score=s, max=2.5)) for s in (1.1, 1.2)] == [True, False]
+    """Below 60 % of the area's own maximum (the tool's «Keep going»), on every scale."""
+    assert [is_weak(Area(id="task", score=s, max=1.5)) for s in (0.8, 0.9)] == [True, False]
+    assert [is_weak(Area(id="task", score=s, max=2.5)) for s in (1.4, 1.5)] == [True, False]
+    assert [is_weak(Area(id="grammar", score=s, max=10.0)) for s in (5.9, 6.0)] == [True, False]
     assert not is_weak(Area(id="pronunciation", score=None, not_scored=True))
 
 

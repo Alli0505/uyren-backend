@@ -102,8 +102,21 @@ async def test_report_endpoint_follows_the_assessment(app, client):
     done = (await client.get(f"/v1/runs/{run_id}/report", headers=headers)).json()["data"]
 
     assert done["status"] == "done"
-    assert done["report"]["max_total"] == 10.0 and len(done["report"]["areas"]) == 4
-    assert all(area["max"] == 2.5 for area in done["report"]["areas"])
+    report = done["report"]
+    assert report["max_total"] == 10.0 and report["version"] == "six-skills-v1"
+    assert [a["id"] for a in report["areas"]] == [
+        "pronunciation",
+        "intonation",
+        "cover",
+        "fluency",
+        "grammar",
+        "vocabulary",
+    ]
+    assert all(area["max"] == 10.0 for area in report["areas"])
+    assert report["average"] == report["total"] and report["deduction"] == 0.0
+    assert set(report["nicely_done"] + report["to_improve"]) == {
+        a["id"] for a in report["areas"] if not a["not_scored"]
+    }
 
 
 async def test_someone_elses_report_is_not_found(app, client):
