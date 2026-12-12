@@ -9,6 +9,17 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 _INSECURE_SECRETS = {"", "change-me", "dev-only-secret"}
 _DEV_DATABASE_URL = "postgresql+asyncpg://uyren:uyren@localhost:5441/uyren"
 _MIN_SECRET_LENGTH = 32
+# Hosts (Railway, Heroku-style) hand out plain Postgres URLs; the app and migrations talk asyncpg.
+_PLAIN_POSTGRES_SCHEMES = ("postgresql://", "postgres://")
+_ASYNC_POSTGRES_SCHEME = "postgresql+asyncpg://"
+
+
+def asyncpg_url(url: str) -> str:
+    """`url` with a plain `postgresql://` or `postgres://` scheme swapped for asyncpg's; others unchanged."""
+    for scheme in _PLAIN_POSTGRES_SCHEMES:
+        if url.startswith(scheme):
+            return _ASYNC_POSTGRES_SCHEME + url[len(scheme) :]
+    return url
 
 
 class Settings(BaseSettings):
@@ -139,6 +150,11 @@ class Settings(BaseSettings):
             return None
         return value
 
+    @field_validator("database_url", mode="after")
+    @classmethod
+    def _database_url_uses_asyncpg(cls, value: str) -> str:
+        return asyncpg_url(value)
+
     @field_validator("apns_key_id", "apns_team_id", "apns_topic", "azure_speech_region", mode="after")
     @classmethod
     def _empty_is_unset(cls, value: str | None) -> str | None:
@@ -206,6 +222,11 @@ class DatabaseOnlySettings(BaseSettings):
     model_config = SettingsConfigDict(env_prefix="UYREN_", env_file=".env", extra="ignore", frozen=True)
 
     database_url: str = _DEV_DATABASE_URL
+
+    @field_validator("database_url", mode="after")
+    @classmethod
+    def _database_url_uses_asyncpg(cls, value: str) -> str:
+        return asyncpg_url(value)
 
 
 @lru_cache
