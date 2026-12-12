@@ -119,3 +119,25 @@ their own volumes) or run them on a separate monitoring VM — the owner's choic
   pins that network to `172.28.0.0/24`; change both together if it clashes with another network on the VM.
 - Apple sign-in also requires revoking Apple tokens when an account is deleted (App Store rule); that needs the
   Apple key from your developer account and is not built yet.
+
+## Railway (test server)
+
+A Railway project runs the backend as **one service** built from the `Dockerfile`; `railway.toml` replaces the
+container command with `scripts/railway-start.sh`, which runs `alembic upgrade head`, then the grading worker and
+the API together, because the worker reads the recordings the API writes and two Railway services cannot share a
+volume. If either process stops, the container exits and Railway restarts it.
+
+Add a **Postgres** and a **Redis** service to the project, a volume mounted at `/data/audio` on the backend, and
+these variables on the backend service:
+
+| Variable | Value |
+|---|---|
+| `UYREN_ENV` | `dev` for a test server (dev sign-in on, prod checks off); `prod` needs everything in "Before the first release" |
+| `UYREN_DATABASE_URL` | `${{Postgres.DATABASE_URL}}` (the plain `postgresql://` URL is switched to asyncpg by the app) |
+| `UYREN_REDIS_URL` | `${{Redis.REDIS_URL}}` |
+| `UYREN_JWT_SECRET` | 32+ random characters (`openssl rand -hex 32`); the dev default is public |
+| `UYREN_DEV_SOCIAL_SIGN_IN` | `true` on a test server only |
+| `UYREN_SONIOX_API_KEY`, `UYREN_ANTHROPIC_API_KEY`, `UYREN_AZURE_SPEECH_KEY`, `UYREN_AZURE_SPEECH_REGION` | the vendors' keys |
+| `RAILWAY_RUN_UID` | `0`, so the container can write to the volume Railway mounts as root |
+
+Give the service a public domain on port `8100` (or let Railway set `$PORT`).

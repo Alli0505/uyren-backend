@@ -106,3 +106,32 @@ def test_the_deploy_files_carry_the_hardening_flags():
         assert flag in dockerfile
     assert "max_size 256KB" in caddy and "includeSubDomains" in caddy
     assert 'X-Frame-Options "DENY"' in caddy and "Referrer-Policy" in caddy
+
+
+@pytest.mark.parametrize(
+    "given",
+    [
+        "postgresql://u:p@db.internal:5432/railway",
+        "postgres://u:p@db.internal:5432/railway",
+        "postgresql+asyncpg://u:p@db.internal:5432/railway",
+    ],
+)
+def test_a_hosts_plain_postgres_url_is_used_with_asyncpg(given):
+    """Railway and most hosts hand out `postgresql://` (or `postgres://`); the app talks asyncpg."""
+    from app.core.config import DatabaseOnlySettings
+
+    expected = "postgresql+asyncpg://u:p@db.internal:5432/railway"
+    assert Settings(_env_file=None, env="dev", database_url=given).database_url == expected
+    assert DatabaseOnlySettings(_env_file=None, database_url=given).database_url == expected
+
+
+def test_the_railway_start_script_migrates_then_runs_worker_and_api():
+    from pathlib import Path
+
+    script = Path("scripts/railway-start.sh").read_text()
+    config = Path("railway.toml").read_text()
+
+    assert script.index("alembic upgrade head") < script.index("arq app.worker.WorkerSettings")
+    assert '--port "${PORT:-8100}"' in script
+    assert "--ws-max-size 65536" in script and "--limit-concurrency 2000" in script
+    assert 'startCommand = "sh scripts/railway-start.sh"' in config
