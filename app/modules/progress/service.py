@@ -28,6 +28,7 @@ from app.modules.mission.script import PLACEMENT_TASK_ID
 from app.modules.placement.levelup import path_completed
 from app.modules.practice.skills import skills
 from app.modules.progress.days import Streak, local_day, streaks, week
+from app.modules.progress.passed import passed_sessions
 from app.modules.writing.models import GRADED, WritingAttempt
 
 TREND_SIZE = 10
@@ -170,6 +171,7 @@ async def progress(session: AsyncSession, user_id: uuid.UUID, level: str, now: d
         "scale": {"max_total": MAX_TOTAL, "area_max": AREA_MAX},  # what `trend` and `areas` are out of
         "level": await _level(session, user_id, level),
         "skills": await skills(session, user_id, level),  # grammar and vocabulary (docs/practice-v1.md)
+        "sessions": await passed_sessions(session, user_id, level),  # passed with 80+, per skill
     }
 
 

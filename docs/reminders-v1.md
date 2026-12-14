@@ -35,12 +35,12 @@ The message is the first that applies:
 | Kind | When | kk | ru |
 |---|---|---|---|
 | `warmup` | fixes are due in the warm-up | Қайта айт: {n} түзету сізді күтіп тұр | Повтори: вас ждут исправления ({n}) |
-| `streak` | a streak of 2+ days would break today | {n} күн қатарынан! Бүгін де Данамен сөйлесіңіз | Серия {n} дн. подряд — поговорите с Даной и сегодня |
-| `daily` | otherwise | Бүгінгі миссия дайын. Дана сізді күтеді | Миссия дня готова. Дана ждёт вас |
+| `streak` | a streak of 2+ days would break today | {n} күн қатарынан! Бүгін де сөйлеңіз | Серия {n} дн. подряд — говорите и сегодня |
+| `daily` | otherwise | Бүгінгі миссия дайын | Миссия дня готова |
 
 Title: «Uyren». Payload data: `{"kind": "warmup" | "streak" | "daily", "route": "/warmup" | "/home/today"}`.
 The language is the device's `lang` (`en`, `kk` or `ru`). English: «Say it again: {n} fixes are waiting for you»,
-«{n} days in a row! Talk to Dana today too», «Today's mission is ready. Dana is waiting for you». Kazakh and
+«{n} days in a row! Speak today too», «Today's mission is ready». Kazakh and
 Russian text are drafts for native review.
 
 A reminder counts as sent once at least one device accepted it (`reminders_sent`, one row per learner per day);

@@ -69,3 +69,11 @@ of the last five graded answers (null before any, and skipping a report with no 
 10.0; answers graded on the old 6 scale are brought to 10 first. The level check never counts. See
 `docs/app-clear-path-v1.md`. The two skills have different maximums: the app reads `max_total`, never assumes one
 (added 8 Dec 2026).
+
+## Passed sessions (added 14 Dec 2026)
+
+`sessions` = `{pass_score: 80, speaking: {passed, total}, listening: {…}, reading: {…}, writing: {…}}`.
+`total` is how many missions of that skill the published path has at the level asked for (retired ones left
+out); `passed` is how many of them the learner's **best** result brings to 80 of 100 or more: the report's
+total for speaking (an old report by its own maximum), the share of right answers for listening and reading,
+the total for writing. The app draws each skill's bar from it: `10 / 90`.
