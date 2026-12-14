@@ -43,10 +43,10 @@ async def test_the_reminder_goes_to_every_device_in_its_language(app, client):
 
     assert result == stats(due=1, sent=1)
     [(token, message)] = ios.sent
-    assert token == ios_token() and message.body == "Бүгінгі миссия дайын. Дана сізді күтеді"
+    assert token == ios_token() and message.body == "Бүгінгі миссия дайын"
     assert message.title == "Uyren" and message.data == {"kind": "daily", "route": "/home/today"}
     [(token, message)] = android.sent
-    assert token == "ru-tablet" and message.body == "Миссия дня готова. Дана ждёт вас"
+    assert token == "ru-tablet" and message.body == "Миссия дня готова"
     [row] = await sent_rows(app)
     assert (row.user_id, row.day, row.kind) == (user_id, local_day(app.state.clock()), "daily")
     assert row.sent_at == app.state.clock()

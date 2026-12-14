@@ -207,10 +207,10 @@ async def test_learners_are_picked_independently(app, client):
     [
         ("warmup", 3, "kk", "Қайта айт: 3 түзету сізді күтіп тұр", "/warmup"),
         ("warmup", 3, "ru", "Повтори: вас ждут исправления (3)", "/warmup"),
-        ("streak", 4, "kk", "4 күн қатарынан! Бүгін де Данамен сөйлесіңіз", "/home/today"),
-        ("streak", 4, "ru", "Серия 4 дн. подряд — поговорите с Даной и сегодня", "/home/today"),
-        ("daily", 0, "kk", "Бүгінгі миссия дайын. Дана сізді күтеді", "/home/today"),
-        ("daily", 0, "ru", "Миссия дня готова. Дана ждёт вас", "/home/today"),
+        ("streak", 4, "kk", "4 күн қатарынан! Бүгін де сөйлеңіз", "/home/today"),
+        ("streak", 4, "ru", "Серия 4 дн. подряд — говорите и сегодня", "/home/today"),
+        ("daily", 0, "kk", "Бүгінгі миссия дайын", "/home/today"),
+        ("daily", 0, "ru", "Миссия дня готова", "/home/today"),
     ],
 )
 def test_messages(kind, count, lang, body, route):
