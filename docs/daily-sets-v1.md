@@ -179,6 +179,8 @@ A set takes about 30 minutes; it is the day's practice.
   not done is `open`, and may be started in any order), a level chosen by hand at any time (`can_choose` stays
   true and `PUT /v1/level` always takes the choice) and the level check with no daily limit. The product
   owner's own accounts are VIP. Removing the flag uses the same script; the learner's done missions stay done.
+  On test servers a learner may also turn this on for themselves from the app's Dev controls; that is a
+  separate flag (`dev_open`), ignored in prod, and it never changes the VIP list (docs/dev-flags-v1.md).
 - The path tells the app why a set is closed: `lock` = `null` | `"tomorrow"` (with `opens_at`) | `"plus"`.
   The app shows the time or the Plus offer.
 

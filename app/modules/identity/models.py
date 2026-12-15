@@ -24,6 +24,9 @@ class User(Timestamped, Base):
     # Every set of every level opens at once, with Plus (docs/daily-sets-v1.md, "VIP"). Set only by
     # `scripts/vip.py`, never through the API.
     vip: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
+    # The learner's own "open everything" switch on test servers (docs/dev-flags-v1.md), set through
+    # `PUT /v1/dev/flags`. Opens what VIP opens, but only outside prod; prod ignores it.
+    dev_open: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
 
 
 class AuthIdentity(Timestamped, Base):

@@ -38,6 +38,7 @@ from app.modules.content import writing_models as _writing_content_models  # noq
 from app.modules.curriculum import api as curriculum_api
 from app.modules.curriculum import models as _curriculum_models  # noqa: F401  (register tables)
 from app.modules.curriculum.gate import DbQuotaGate
+from app.modules.dev import api as dev_api
 from app.modules.identity import api as identity_api
 from app.modules.identity.social import SocialVerifier
 from app.modules.library import models as _library_models  # noqa: F401  (register tables)
@@ -112,7 +113,7 @@ def create_app(
     app.state.metrics = Metrics()
     app.state.mission_observer = MissionMetrics(app.state.metrics)
     app.state.engine = engine
-    app.state.sessionmaker = make_sessionmaker(engine)
+    app.state.sessionmaker = make_sessionmaker(engine, honour_dev_flags=settings.env != "prod")
     app.state.redis = redis or Redis.from_url(settings.redis_url, decode_responses=True)
     app.state.clock = clock or system_clock
     app.state.stt = build_stt(settings)
@@ -188,6 +189,7 @@ def create_app(
     app.include_router(beta_api.router)
     app.include_router(profile_api.router)
     app.include_router(topics_api.router)
+    app.include_router(dev_api.router)  # 404 in prod (docs/dev-flags-v1.md)
     if settings.checkout_provider == "dev":
         app.include_router(dev_checkout.router)
 

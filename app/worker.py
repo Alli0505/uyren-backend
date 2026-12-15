@@ -293,7 +293,7 @@ async def startup(ctx: dict[str, Any]) -> None:
         vendor_client=vendor_client,
         transcriber=build_transcriber(settings, vendor_client),
         engine=engine,
-        sessionmaker=make_sessionmaker(engine),
+        sessionmaker=make_sessionmaker(engine, honour_dev_flags=settings.env != "prod"),
         grader=_grader(settings),
         writing_grader=build_writing_grader(settings),
         scorer=build_scorer(settings, vendor_client),

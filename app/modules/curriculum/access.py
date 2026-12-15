@@ -1,8 +1,9 @@
 """Which sets a learner may work on (docs/daily-sets-v1.md, "Limits: one set a day").
 
 One new set a day on every plan; a learner without Plus has only the first set of a level; a VIP learner has
-every set and every mission of every level at once, in any order. A set is closed by a `lock`: "plus" (needs
-Plus) or "tomorrow" (opens at the next midnight, Kazakhstan time).
+every set and every mission of every level at once, in any order. On a test server a learner who turned on
+"open everything" (`users.dev_open`, docs/dev-flags-v1.md) counts as VIP; prod ignores that flag. A set is
+closed by a `lock`: "plus" (needs Plus) or "tomorrow" (opens at the next midnight, Kazakhstan time).
 """
 
 import uuid
@@ -12,6 +13,7 @@ from datetime import UTC, datetime, time, timedelta
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.db import HONOUR_DEV_FLAGS
 from app.modules.billing.entitlements import active_plus
 from app.modules.identity.models import User
 from app.modules.progress.days import KZ, local_day
@@ -27,9 +29,18 @@ class SetAccess:
     now: datetime
 
 
+def dev_flags_honoured(session: AsyncSession) -> bool:
+    """Whether learners' dev flags count in this session: outside prod only (`make_sessionmaker`)."""
+    return bool(session.info.get(HONOUR_DEV_FLAGS, False))
+
+
 async def is_vip(session: AsyncSession, user_id: uuid.UUID) -> bool:
-    """On the private VIP list: the `vip` flag, set only by `scripts/vip.py` on the server."""
-    return bool(await session.scalar(select(User.vip).where(User.id == user_id)))
+    """Everything is open to the learner: on the private VIP list (the `vip` flag, set only by
+    `scripts/vip.py` on the server), or, on a test server, with their own dev flag `dev_open` on."""
+    row = (await session.execute(select(User.vip, User.dev_open).where(User.id == user_id))).first()
+    if row is None:
+        return False
+    return bool(row.vip or (row.dev_open and dev_flags_honoured(session)))
 
 
 async def set_access(session: AsyncSession, user_id: uuid.UUID, now: datetime) -> SetAccess:
