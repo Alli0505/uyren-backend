@@ -13,6 +13,7 @@ from datetime import UTC, datetime, time, timedelta
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.modules.curriculum.access import is_vip
 from app.modules.mission.runs import MissionRun
 from app.modules.mission.script import PLACEMENT_TASK_ID
 from app.modules.progress.days import KZ, local_day
@@ -20,7 +21,8 @@ from app.modules.writing.models import WritingAttempt
 
 # A mission cut off before it finished may be tried again the same day, at most this many times in all.
 MAX_TRIES_PER_MISSION = 3
-# The level check has its own allowance, for free and Plus learners alike (docs/placement-v1.md).
+# The level check has its own allowance, for free and Plus learners alike (docs/placement-v1.md); VIP has
+# no limit.
 PLACEMENTS_PER_DAY = 1
 
 
@@ -83,7 +85,9 @@ def within_quota(runs: list[CountedRun], task_id: str, daily_limit: int) -> bool
 async def placement_allowed(
     session: AsyncSession, user_id: uuid.UUID, now: datetime, exclude_run: uuid.UUID | None = None
 ) -> bool:
-    """One finished level check a day; a cut-off one may be retried like a mission."""
+    """One finished level check a day; a cut-off one may be retried like a mission. VIP has no limit."""
+    if await is_vip(session, user_id):
+        return True
     runs = await counted_today(session, user_id, now, exclude_run, placement=True)
     return within_quota(runs, PLACEMENT_TASK_ID, PLACEMENTS_PER_DAY)
 

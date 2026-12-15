@@ -8,10 +8,12 @@ Dana or chosen by hand, and the app opens the path at that level.
 - `GET /v1/level` → `{"level": "B1" | null, "source": "placement" | "chosen" | "path_completed" | null,
   "updated_at": … | null, "placement_available": true, "can_choose": false}`. `level: null` means never set: the
   app offers the placement call (or a choice). `placement_available` is false once today's placement is used (see
-  limits). `can_choose` is true only while there is no level.
+  limits). `can_choose` is true only while there is no level, or always for a VIP learner (docs/daily-sets-v1.md,
+  "VIP"), who may choose any level at any time and has no daily limit on the level check.
 - `PUT /v1/level` with `{"level": "A2"}` → the same object, `source: "chosen"`. Any of A1, A2, B1, B2, C1. **Only
   the first choice** (onboarding): once the learner has a level, a different one is refused with `409
-  level_locked`. Sending the level they already have changes nothing and answers `200`.
+  level_locked` (a VIP learner's choice is always taken). Sending the level they already have changes nothing
+  and answers `200`.
 - A finished placement sets the level with `source: "placement"`, replacing any earlier level: taking the
   check is an explicit request.
 - Account deletion erases the level.

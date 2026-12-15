@@ -12,6 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import AppError
 from app.modules.billing.quota import placement_allowed
+from app.modules.curriculum.access import is_vip
 from app.modules.mission.runs import (
     AccountClosed,
     MissionRun,
@@ -34,8 +35,9 @@ async def level_view(session: AsyncSession, user_id: uuid.UUID, now: datetime) -
         "source": row.source if row else None,
         "updated_at": row.updated_at.isoformat() if row else None,
         "placement_available": await placement_allowed(session, user_id, now),
-        # Choosing by hand is for onboarding only: once there is a level, `PUT /v1/level` is refused.
-        "can_choose": row is None,
+        # Choosing by hand is for onboarding only: once there is a level, `PUT /v1/level` is refused, except
+        # for VIP, who may choose any level at any time.
+        "can_choose": row is None or await is_vip(session, user_id),
     }
 
 
@@ -51,7 +53,11 @@ async def learner_level_view(session: AsyncSession, user_id: uuid.UUID) -> dict[
 
 async def choose_first_level(session: AsyncSession, user_id: uuid.UUID, level: str, now: datetime) -> bool:
     """The learner's own choice in onboarding. False, changing nothing, when they already have a different
-    level (sending the same choice again is fine). Raises AccountClosed for a deleted learner."""
+    level (sending the same choice again is fine), unless they are VIP: a VIP learner's choice always replaces
+    their level. Raises AccountClosed for a deleted learner."""
+    if await is_vip(session, user_id):
+        await set_level(session, user_id, level, CHOSEN, now)
+        return True
     await lock_live_learner(session, user_id)
     result = await session.execute(
         insert(LearnerLevel)

@@ -388,9 +388,12 @@ async def _level_steps(
     return units
 
 
-def _unlocked(units: list[_UnitSteps]) -> list[_UnitSteps]:
+def _unlocked(units: list[_UnitSteps], everything: bool = False) -> list[_UnitSteps]:
     """Sets open in order, each once the one before is passed; every set up to the furthest one holding a done
-    mission is open too, so a rebuilt curriculum never pulls a learner back."""
+    mission is open too, so a rebuilt curriculum never pulls a learner back. With `everything` (VIP) every set
+    is open."""
+    if everything:
+        return list(units)
     furthest = max((i for i, steps in enumerate(units) if steps.has_done), default=-1)
     unlocked: list[_UnitSteps] = []
     for index, steps in enumerate(units):
@@ -400,10 +403,12 @@ def _unlocked(units: list[_UnitSteps]) -> list[_UnitSteps]:
     return unlocked
 
 
-def _states(unlocked: list[_UnitSteps]) -> dict[uuid.UUID, str]:
+def _states(unlocked: list[_UnitSteps], any_order: bool = False) -> dict[uuid.UUID, str]:
     """Missions go strictly in order (docs/daily-sets-v1.md): the first one not done is `now`, every other
     one not done waits (`locked`) until its turn, done ones stay `done` wherever a rebuilt curriculum put
-    them. Every mission counts toward moving up."""
+    them. With `any_order` (VIP) the ones after `now` are `open`: they may be started at once. Every mission
+    counts toward moving up."""
+    ahead = "open" if any_order else "locked"
     states: dict[uuid.UUID, str] = {}
     now_found = False
     for step in (s for u in unlocked for s in u.visible):
@@ -413,7 +418,7 @@ def _states(unlocked: list[_UnitSteps]) -> dict[uuid.UUID, str]:
             states[step.mission.id] = "now"
             now_found = True
         else:
-            states[step.mission.id] = "locked"
+            states[step.mission.id] = ahead
     return states
 
 
@@ -457,10 +462,11 @@ async def path_for(
         return {"level": level, "version": None, "units": [], "next": None, "done": 0, "total": 0}
     done = await _Done.load(session, user_id)
     units = await _level_steps(session, version.id, level, user_id, writing, done, details)
-    unlocked = _unlocked(units)
+    vip = access is not None and access.vip
+    unlocked = _unlocked(units, everything=vip)
     open_ids = {steps.unit.id for steps in unlocked}
     locks = await _locks(session, version.id, user_id, done, units, open_ids, access)
-    states = _states([steps for steps in unlocked if locks.get(steps.unit.id) is None])
+    states = _states([steps for steps in unlocked if locks.get(steps.unit.id) is None], any_order=vip)
     views: list[dict[str, Any]] = []
     next_mission = None
     for steps in units:

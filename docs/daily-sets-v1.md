@@ -172,10 +172,13 @@ A set takes about 30 minutes; it is the day's practice.
 - A set finished after midnight (started at 23:50, passed at 00:20) still opens the next set only at the
   following midnight, so a learner never opens two new sets in one Kazakhstan day.
 - **Retries** of missions already done are not limited by this rule; the existing per-hour abuse limits stay.
-- **VIP.** A `vip` flag on the learner, set only by a server script (`scripts/vip.py <user id>`), never by
-  the API. VIP has Plus and no one-set-a-day rule: every set of every level opens as soon as the one before it
-  is passed. The product owner's own accounts are VIP: the local test accounts now, and their production
-  account once they sign in there. Removing the flag uses the same script.
+- **VIP.** A `vip` flag on the learner: a private list kept only in the server's database, set only by a
+  server script (`scripts/vip.py <user id>`; `scripts/vip.py find <name>` gives a learner's id), never by the
+  API or the app. VIP opens everything (owner, 15 Dec 2026): Plus, every set and every mission of every level
+  at once (`open` = true and `lock` = null on every set; the first mission not done is `now`, every other one
+  not done is `open`, and may be started in any order), a level chosen by hand at any time (`can_choose` stays
+  true and `PUT /v1/level` always takes the choice) and the level check with no daily limit. The product
+  owner's own accounts are VIP. Removing the flag uses the same script; the learner's done missions stay done.
 - The path tells the app why a set is closed: `lock` = `null` | `"tomorrow"` (with `opens_at`) | `"plus"`.
   The app shows the time or the Plus offer.
 

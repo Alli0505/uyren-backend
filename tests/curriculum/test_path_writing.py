@@ -12,7 +12,7 @@ from app.modules.placement.models import CHOSEN
 from app.modules.placement.service import set_level
 from app.modules.writing.models import GRADED, OFF_TOPIC, WritingAttempt
 from tests.comprehension.test_models import _unit
-from tests.curriculum.done_helpers import done, done_all, make_vip
+from tests.curriculum.done_helpers import done, done_all, make_ordered
 from tests.curriculum.sets_helpers import publish_sets, seed_content, seed_sets, set_missions
 from tests.curriculum.test_path import user
 from tests.writing.helpers import seed_writing
@@ -98,14 +98,14 @@ async def test_graded_attempt_makes_writing_done_with_best_total(app, client, wr
     assert first["missions"][2]["best_total"] == 4.41
 
 
-async def test_new_version_adding_writing_behind_progress_shows_it_open(app, client):
+async def test_new_version_adding_writing_behind_progress_shows_it_open(app, client, monkeypatch):
     await seed_content(app, {"A1": 2})
     async with app.state.sessionmaker() as session:
         await session.execute(update(WritingTask).values(retired_at=app.state.clock()))
         await session.commit()
     await publish_sets(app, "no-writing")
     user_id, headers = await user(client)
-    await make_vip(app, user_id)
+    await make_ordered(app, user_id, monkeypatch)
     first, second = await set_missions(app)
     await done_all(app, user_id, first)
     await done(app, user_id, second[0])

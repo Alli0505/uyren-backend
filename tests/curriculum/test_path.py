@@ -8,7 +8,7 @@ from app.modules.content.models import TilmateTask
 from app.modules.curriculum.models import Mission, Unit
 from app.modules.curriculum.service import create_draft_from_mirror, publish, published_version
 from app.modules.mission.runs import record_start
-from tests.curriculum.done_helpers import done, done_all, make_vip
+from tests.curriculum.done_helpers import done, done_all, make_ordered
 from tests.curriculum.sets_helpers import seed_sets, set_missions
 from tests.sign_in import tokens_for
 
@@ -81,9 +81,9 @@ async def test_finished_missions_are_done_and_next_moves_on(app, client, curricu
     assert path["next"]["id"] == str(first[1].id)
 
 
-async def test_the_next_set_opens_only_once_every_mission_is_done(app, client, curriculum):
+async def test_the_next_set_opens_only_once_every_mission_is_done(app, client, curriculum, monkeypatch):
     user_id, headers = await user(client)
-    await make_vip(app, user_id)
+    await make_ordered(app, user_id, monkeypatch)
     first, second = await set_missions(app)
     await done_all(app, user_id, first[:-1])
     assert set(states((await get_path(client, headers))["units"][1])) == {"locked"}
@@ -164,9 +164,9 @@ async def test_publishing_a_new_version_retires_the_old_one(app, curriculum):
         assert (await published_version(session)).id == newer.id
 
 
-async def test_a_retired_mission_does_not_block_a_pass(app, client, curriculum):
+async def test_a_retired_mission_does_not_block_a_pass(app, client, curriculum, monkeypatch):
     user_id, headers = await user(client)
-    await make_vip(app, user_id)
+    await make_ordered(app, user_id, monkeypatch)
     first, _ = await set_missions(app)
     await retire(app, first[3].tilmate_task_id)
     await done_all(app, user_id, first[:3] + first[4:])
@@ -177,9 +177,11 @@ async def test_a_retired_mission_does_not_block_a_pass(app, client, curriculum):
     assert states(path["units"][1])[:1] == ["now"]
 
 
-async def test_a_passed_set_whose_mission_is_retired_later_keeps_the_next_set_open(app, client, curriculum):
+async def test_a_passed_set_whose_mission_is_retired_later_keeps_the_next_set_open(
+    app, client, curriculum, monkeypatch
+):
     user_id, headers = await user(client)
-    await make_vip(app, user_id)
+    await make_ordered(app, user_id, monkeypatch)
     first, _ = await set_missions(app)
     await done_all(app, user_id, first)
     await retire(app, first[-1].tilmate_task_id)
