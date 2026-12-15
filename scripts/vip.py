@@ -1,8 +1,11 @@
-"""VIP learners: every set of every level opens at once, with Plus (docs/daily-sets-v1.md, "VIP").
+"""VIP learners: every set and mission of every level opens at once, a level may be chosen at any time and the
+level check has no daily limit (docs/daily-sets-v1.md, "VIP"). The list is private: it lives only in the
+server's database and is changed only by this script.
 
     uv run python -m scripts.vip <user id>          # make VIP
     uv run python -m scripts.vip <user id> --off    # back to their plan
     uv run python -m scripts.vip list
+    uv run python -m scripts.vip find <name>        # user ids of learners whose name holds <name>
 
 The flag is never set through the API. Changes are refused against a database that is not on this machine
 unless `--i-know-this-is-not-prod` is given (on the server, run it inside the api container with the flag).
@@ -20,13 +23,15 @@ from app.core.config import get_settings
 from app.core.db import make_engine, make_sessionmaker
 from app.main import create_app  # noqa: F401  (imports every module, so all tables are registered)
 from app.modules.identity.models import User
+from app.modules.profile.models import LearnerProfile
 from scripts.beta import refuse_remote_writes
 
-LIST = "list"
+LIST, FIND = "list", "find"
+FOUND_MAX = 20
 
 
 def _user(value: str) -> str:
-    if value != LIST:
+    if value not in (LIST, FIND):
         try:
             uuid.UUID(value)
         except ValueError as error:
@@ -36,10 +41,14 @@ def _user(value: str) -> str:
 
 def parse_args(argv: Sequence[str]) -> argparse.Namespace:
     parser = argparse.ArgumentParser(prog="python -m scripts.vip")
-    parser.add_argument("user", type=_user, help="a learner's user id, or `list`")
+    parser.add_argument("user", type=_user, help="a learner's user id, `list` or `find`")
+    parser.add_argument("name", nargs="?", help="with `find`: part of the learner's name")
     parser.add_argument("--off", action="store_true", help="take the flag away")
     parser.add_argument("--i-know-this-is-not-prod", dest="allow_remote", action="store_true")
-    return parser.parse_args(argv)
+    args = parser.parse_args(argv)
+    if args.user == FIND and not (args.name or "").strip():
+        parser.error("`find` needs part of a name")
+    return args
 
 
 async def set_vip(sessionmaker: async_sessionmaker[AsyncSession], user_id: uuid.UUID, on: bool) -> bool:
@@ -63,6 +72,24 @@ async def vip_ids(sessionmaker: async_sessionmaker[AsyncSession]) -> list[uuid.U
         )
 
 
+async def find_learners(
+    sessionmaker: async_sessionmaker[AsyncSession], name: str
+) -> list[tuple[uuid.UUID, str, bool]]:
+    """Live learners whose profile name holds `name` (any case): id, name, VIP."""
+    async with sessionmaker() as session:
+        rows = await session.execute(
+            select(User.id, LearnerProfile.display_name, User.vip)
+            .join(LearnerProfile, LearnerProfile.user_id == User.id)
+            .where(
+                User.deleted_at.is_(None),
+                LearnerProfile.display_name.icontains(name.strip(), autoescape=True),
+            )
+            .order_by(LearnerProfile.display_name, User.id)
+            .limit(FOUND_MAX)
+        )
+        return [(row.id, row.display_name, row.vip) for row in rows]
+
+
 async def main(args: argparse.Namespace) -> None:
     settings = get_settings()
     engine = make_engine(settings.database_url)
@@ -71,6 +98,10 @@ async def main(args: argparse.Namespace) -> None:
         if args.user == LIST:
             for user_id in await vip_ids(sessionmaker):
                 print(user_id)
+            return
+        if args.user == FIND:
+            for user_id, name, vip in await find_learners(sessionmaker, args.name):
+                print(f"{user_id}  {name}{'  (VIP)' if vip else ''}")
             return
         refuse_remote_writes(settings.database_url, args.allow_remote)
         user_id = uuid.UUID(args.user)

@@ -8,7 +8,7 @@ from sqlalchemy import select
 from app.modules.assessment.models import DONE, Assessment
 from app.modules.curriculum.models import Unit
 from app.modules.mission.runs import MissionRun
-from tests.curriculum.done_helpers import done, done_all, vip_learner
+from tests.curriculum.done_helpers import done, done_all, ordered_learner
 from tests.curriculum.sets_helpers import seed_sets, set_missions
 
 START = datetime(2026, 11, 18, 8, 0, tzinfo=UTC)
@@ -42,9 +42,9 @@ async def grade_speaking(app, user_id, total):
         await session.commit()
 
 
-async def test_summary_of_a_passed_set(app, client):
+async def test_summary_of_a_passed_set(app, client, monkeypatch):
     await seed_sets(app, {"A1": 2})
-    user_id, auth = await vip_learner(app, client)
+    user_id, auth = await ordered_learner(app, client, monkeypatch)
     first, _ = await set_missions(app)
     for minute, mission in enumerate(first):
         await done(app, user_id, mission, START + timedelta(minutes=minute * 3), total=7.5)  # out of 10
@@ -72,9 +72,9 @@ async def test_summary_of_a_passed_set(app, client):
     }
 
 
-async def test_pending_grades_are_null(app, client):
+async def test_pending_grades_are_null(app, client, monkeypatch):
     await seed_sets(app, {"A1": 1})
-    user_id, auth = await vip_learner(app, client)
+    user_id, auth = await ordered_learner(app, client, monkeypatch)
     (first,) = await set_missions(app)
     await done_all(app, user_id, [m for m in first if m.kind == "task"], START)
     (only,) = await unit_ids(app)
@@ -86,9 +86,9 @@ async def test_pending_grades_are_null(app, client):
     assert data["passed"] is False and data["next"] is None
 
 
-async def test_a_long_set_has_no_minutes(app, client):
+async def test_a_long_set_has_no_minutes(app, client, monkeypatch):
     await seed_sets(app, {"A1": 1})
-    user_id, auth = await vip_learner(app, client)
+    user_id, auth = await ordered_learner(app, client, monkeypatch)
     (first,) = await set_missions(app)
     await done(app, user_id, first[0], START)
     await done_all(app, user_id, first[1:], START + timedelta(hours=5))
@@ -97,9 +97,9 @@ async def test_a_long_set_has_no_minutes(app, client):
     assert (await summary(client, auth, only)).json()["data"]["minutes"] is None
 
 
-async def test_unknown_set_is_404(app, client):
+async def test_unknown_set_is_404(app, client, monkeypatch):
     await seed_sets(app, {"A1": 1})
-    _, auth = await vip_learner(app, client)
+    _, auth = await ordered_learner(app, client, monkeypatch)
 
     response = await summary(client, auth, uuid.uuid4())
 

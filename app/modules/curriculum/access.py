@@ -1,8 +1,8 @@
 """Which sets a learner may work on (docs/daily-sets-v1.md, "Limits: one set a day").
 
 One new set a day on every plan; a learner without Plus has only the first set of a level; a VIP learner has
-every set at once. A set is closed by a `lock`: "plus" (needs Plus) or "tomorrow" (opens at the next midnight,
-Kazakhstan time).
+every set and every mission of every level at once, in any order. A set is closed by a `lock`: "plus" (needs
+Plus) or "tomorrow" (opens at the next midnight, Kazakhstan time).
 """
 
 import uuid
@@ -27,8 +27,13 @@ class SetAccess:
     now: datetime
 
 
+async def is_vip(session: AsyncSession, user_id: uuid.UUID) -> bool:
+    """On the private VIP list: the `vip` flag, set only by `scripts/vip.py` on the server."""
+    return bool(await session.scalar(select(User.vip).where(User.id == user_id)))
+
+
 async def set_access(session: AsyncSession, user_id: uuid.UUID, now: datetime) -> SetAccess:
-    vip = bool(await session.scalar(select(User.vip).where(User.id == user_id)))
+    vip = await is_vip(session, user_id)
     plus = await active_plus(session, user_id, now) is not None
     return SetAccess(vip=vip, plus=plus, now=now)
 

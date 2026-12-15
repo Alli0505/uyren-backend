@@ -6,9 +6,11 @@ from datetime import datetime
 from sqlalchemy import update
 
 from app.modules.comprehension.models import ComprehensionRun
+from app.modules.curriculum import service
 from app.modules.curriculum.models import Mission
 from app.modules.identity.models import User
 from app.modules.mission.runs import record_finish, record_start
+from tests.billing.helpers import grant_plus
 from tests.sign_in import tokens_for
 from tests.writing.helpers import graded_attempt
 
@@ -68,8 +70,25 @@ async def make_vip(app, user_id: uuid.UUID) -> None:
         await session.commit()
 
 
-async def vip_learner(app, client) -> tuple[uuid.UUID, dict[str, str]]:
-    """A learner every set is open to, for tests of the path's own order."""
+def without_day_rule(monkeypatch) -> None:
+    """Sets open as soon as the one before is passed (no one-set-a-day wait), for tests of the path's own
+    order. VIP no longer suits them: it opens every set and mission at once."""
+    original = service.set_lock
+
+    def set_lock(position, has_done, reachable, access, _passed_today):
+        return original(position, has_done, reachable, access, False)
+
+    monkeypatch.setattr(service, "set_lock", set_lock)
+
+
+async def make_ordered(app, user_id: uuid.UUID, monkeypatch) -> None:
+    """The learner has Plus, without the one-set-a-day wait: sets and missions open strictly in order."""
+    await grant_plus(app, user_id, app.state.clock())
+    without_day_rule(monkeypatch)
+
+
+async def ordered_learner(app, client, monkeypatch) -> tuple[uuid.UUID, dict[str, str]]:
+    """A learner whose sets open in order, each as soon as the one before is passed."""
     user_id, auth = await learner(client)
-    await make_vip(app, user_id)
+    await make_ordered(app, user_id, monkeypatch)
     return user_id, auth

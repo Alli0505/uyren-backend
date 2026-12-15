@@ -5,7 +5,7 @@ from sqlalchemy import select
 
 from app.modules.curriculum.models import WRITING, Mission
 from app.modules.library.models import LibraryItem
-from tests.curriculum.done_helpers import done, done_all, make_vip
+from tests.curriculum.done_helpers import done, done_all, make_ordered
 from tests.curriculum.sets_helpers import seed_sets, set_missions
 from tests.curriculum.test_path import user
 
@@ -48,9 +48,9 @@ async def test_finishing_it_moves_now_on(app, client, mixed_path):
     assert first_unit["done"] == 1 and first_unit["total"] == 7
 
 
-async def test_listening_and_reading_count_toward_a_pass(app, client, mixed_path):
+async def test_listening_and_reading_count_toward_a_pass(app, client, mixed_path, monkeypatch):
     user_id, headers = await user(client)
-    await make_vip(app, user_id)
+    await make_ordered(app, user_id, monkeypatch)
     first, _ = await _shown(app)
     await done_all(app, user_id, [m for m in first if m.kind == "task"])
     first_unit, second = (await _path(client, headers))["units"]
@@ -105,9 +105,9 @@ async def test_a_learner_with_nothing_done_starts_at_the_first_mission(app, clie
     assert _states(first) == ["now"] + ["locked"] * 6
 
 
-async def test_a_retired_clip_does_not_block_a_pass(app, client, mixed_path):
+async def test_a_retired_clip_does_not_block_a_pass(app, client, mixed_path, monkeypatch):
     user_id, headers = await user(client)
-    await make_vip(app, user_id)
+    await make_ordered(app, user_id, monkeypatch)
     first, _ = await _shown(app)
     await _retire_clip(app, "L-A1-01")
     await done_all(app, user_id, first[1:])
