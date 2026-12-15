@@ -91,14 +91,20 @@ async def test_fills_core_then_quizzable_then_level_below(app, client):
             core("a1", "eins", level="A1"),
             core("a2", "zwei", level="A1"),
             core("a3", "drei", level="A1"),
+            core("a4", "vier", level="A1"),
+            core("a5", "funf", level="A1"),
+            core("a6", "sechs", level="A1"),
+            core("a7", "sieben", level="A1"),
         ],
     )
     picked = [w.id for w in await _pick(app, user_id)]
+    assert MAX_WORDS == 10
     assert len(picked) == MAX_WORDS
     assert picked[0] == "w-tea"
     assert set(picked[1:3]) == {"c1", "c2"}
     assert set(picked[3:5]) == {"q1", "q2"}
-    assert picked[5] in {"a1", "a2", "a3"}
+    below = [i for i, w in enumerate(picked) if w.startswith("a")]
+    assert below and below == list(range(below[0], len(picked)))  # the level below comes last
 
 
 async def test_other_themes_and_retired_words_are_ignored(app, client):
@@ -124,12 +130,15 @@ async def test_order_is_stable_per_task(app, client):
 
 async def test_known_words_are_skipped_until_none_left(app, client):
     user_id, _ = await learner_at(app, client)
-    await seed_words(app, [core(f"c{i}", f"word{chr(97 + i)}x") for i in range(8)])
+    await seed_words(app, [core(f"c{i:02}", f"word{chr(97 + i)}x") for i in range(14)])
     before = [w.id for w in await _pick(app, user_id)]
     await _know(app, user_id, before[:2])
     after = [w.id for w in await _pick(app, user_id)]
     assert len(after) == MAX_WORDS and not set(before[:2]) & set(after)
     await _know(app, user_id, after)
+    last = [w.id for w in await _pick(app, user_id)]
+    assert len(last) == 2  # 14 words, 12 known
+    await _know(app, user_id, last)
     assert await _pick(app, user_id) == []
 
 

@@ -1,4 +1,4 @@
-"""The words Get ready shows for a task (docs/get-ready-v1.md): up to six from the task's theme, the card's
+"""The words Get ready shows for a task (docs/get-ready-v1.md): up to ten from the task's theme, the card's
 own words first."""
 
 import hashlib
@@ -14,7 +14,7 @@ from app.modules.library.models import LibraryItem
 from app.modules.practice.models import LearnerWord
 from app.modules.practice.words import stems
 
-MAX_WORDS = 6
+MAX_WORDS = 10  # owner, 15 Dec 2026; was 6
 LEVELS = ("A1", "A2", "B1", "B2", "C1")
 
 
@@ -90,7 +90,7 @@ async def _known(session: AsyncSession, user_id: uuid.UUID) -> set[str]:
 
 
 async def pick_words(session: AsyncSession, task: TilmateTask, user_id: uuid.UUID) -> list[ReadyWord]:
-    """Up to six theme words at the task's level, then one level below, skipping words the learner knows."""
+    """Up to ten theme words at the task's level, then one level below, skipping words the learner knows."""
     if task.level not in LEVELS:
         return []
     card = stems(_card_text(task.payload))

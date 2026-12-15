@@ -1,4 +1,4 @@
-"""Sessions passed with 80 of 100 or more, per skill (docs/progress-v1.md, "Passed sessions")."""
+"""Sessions passed with 60 of 100 or more, per skill (docs/progress-v1.md, "Passed sessions")."""
 
 from sqlalchemy import select
 
@@ -56,7 +56,7 @@ async def test_a_new_learner_has_the_totals_of_the_level(app, client):
     await seed_sets(app, {"A1": 2, "B1": 1})
     _, headers = await learner(client)
     data = await _sessions(client, headers)
-    assert data["pass_score"] == 80
+    assert data["pass_score"] == 60
     for skill in ("speaking", "listening", "reading", "writing"):
         kind = "task" if skill == "speaking" else skill
         assert data[skill] == {"passed": 0, "total": len(await _missions(app, "A1", kind))}
@@ -66,31 +66,32 @@ async def test_a_new_learner_has_the_totals_of_the_level(app, client):
 async def test_listening_and_reading_count_the_best_result_once(app, client):
     await seed_sets(app, {"A1": 2, "B1": 1})
     user_id, headers = await learner(client)
-    first, second, *_ = await _missions(app, "A1", "reading")
+    first, second, third, *_ = await _missions(app, "A1", "reading")
     await _answer(app, user_id, first, correct=5)
-    await _answer(app, user_id, first, correct=4)  # 80 exactly, the same text
+    await _answer(app, user_id, first, correct=4)  # the same text again
     await _answer(app, user_id, first, correct=1)  # a worse retake takes nothing away
-    await _answer(app, user_id, second, correct=3)  # 60
+    await _answer(app, user_id, second, correct=3)  # 60 exactly
+    await _answer(app, user_id, third, correct=2)  # 40
     data = await _sessions(client, headers)
-    assert data["reading"]["passed"] == 1 and data["listening"]["passed"] == 0
+    assert data["reading"]["passed"] == 2 and data["listening"]["passed"] == 0
 
 
 async def test_speaking_counts_by_the_reports_own_maximum(app, client):
     await seed_sets(app, {"A1": 2, "B1": 1})
     user_id, headers = await learner(client)
     a, b, c, *_ = await _missions(app, "A1", "task")
-    await _speak(app, user_id, a, total=8.0, max_total=10.0)
-    await _speak(app, user_id, b, total=7.9, max_total=10.0)
-    await _speak(app, user_id, c, total=5.0, max_total=None)  # out of 6: 83
+    await _speak(app, user_id, a, total=6.0, max_total=10.0)
+    await _speak(app, user_id, b, total=5.9, max_total=10.0)
+    await _speak(app, user_id, c, total=4.0, max_total=None)  # out of 6: 67
     assert (await _sessions(client, headers))["speaking"]["passed"] == 2
 
 
-async def test_writing_counts_from_eight_of_ten(app, client):
+async def test_writing_counts_from_six_of_ten(app, client):
     await seed_sets(app, {"A1": 2, "B1": 1})
     user_id, headers = await learner(client)
     a, b, *_ = await _missions(app, "A1", "writing")
-    await done(app, user_id, a, total=8.0)
-    await done(app, user_id, b, total=7.5)
+    await done(app, user_id, a, total=6.0)
+    await done(app, user_id, b, total=5.5)
     assert (await _sessions(client, headers))["writing"]["passed"] == 1
 
 

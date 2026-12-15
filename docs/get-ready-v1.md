@@ -8,7 +8,7 @@ Status: built, 1 Dec 2026 (backend `app/modules/getready/`; app in uyren-mobile 
 Uyren is for getting better at speaking. In the moment before pressing record, learners struggle most with **how
 to start** and **which words to use** (owner, 1 Dec 2026). Today the first thing a learner sees is the card and
 the prep countdown. Get ready is a short step before that: a few sentence starters for this kind of task, and
-about six words for this task's theme, so the recording starts with something to say.
+about ten words (six until 15 Dec 2026) for this task's theme, so the recording starts with something to say.
 
 It also feeds the fix loop: Get ready's words join the learner's word list (`source = get_ready`), are counted
 *used* when the transcript contains them, and come back in the warm-up review.
