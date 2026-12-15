@@ -38,7 +38,8 @@ async def status(
             "plan": "plus" if plus else "free",
             "plus": plus_json(plus),
             "quota": quota_json(now),
-            # Every set opens at once (docs/daily-sets-v1.md, "VIP").
+            # Every set opens at once (docs/daily-sets-v1.md, "VIP"). The effective value: on a test server
+            # also true with the learner's own dev flag on (docs/dev-flags-v1.md).
             "vip": (await set_access(session, user.id, now)).vip,
             "store_subscription": await store_subscription_active(session, user.id, now),
             "offers": offers_json(),

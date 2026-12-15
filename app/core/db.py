@@ -29,8 +29,15 @@ def make_engine(url: str, pool_size: int = 5, max_overflow: int = 10) -> AsyncEn
     return create_async_engine(url, pool_pre_ping=True, pool_size=pool_size, max_overflow=max_overflow)
 
 
-def make_sessionmaker(engine: AsyncEngine) -> async_sessionmaker[AsyncSession]:
-    return async_sessionmaker(engine, expire_on_commit=False)
+# `Session.info` key: whether learners' dev flags (`users.dev_open`, docs/dev-flags-v1.md) count. Off
+# unless the process says so; the API and worker turn it on outside prod.
+HONOUR_DEV_FLAGS = "honour_dev_flags"
+
+
+def make_sessionmaker(
+    engine: AsyncEngine, *, honour_dev_flags: bool = False
+) -> async_sessionmaker[AsyncSession]:
+    return async_sessionmaker(engine, expire_on_commit=False, info={HONOUR_DEV_FLAGS: honour_dev_flags})
 
 
 async def get_session(request: Request) -> AsyncIterator[AsyncSession]:
