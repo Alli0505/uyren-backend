@@ -1,6 +1,6 @@
 """Sessions passed with a good grade, for the skills on Прогресс (docs/progress-v1.md, "Passed sessions").
 
-A session is a mission of the level's published path. It is passed once its best result is 80 of 100 or
+A session is a mission of the level's published path. It is passed once its best result is 60 of 100 or
 more, whenever it was done: results are kept by task, so a new curriculum version keeps them."""
 
 import uuid
@@ -29,7 +29,7 @@ from app.modules.mission.runs import MissionRun
 from app.modules.writing.models import GRADED, WritingAttempt
 from app.modules.writing.report import MAX_TOTAL as WRITING_MAX_TOTAL
 
-PASS_SCORE = 80  # of 100
+PASS_SCORE = 60  # of 100 (owner, 15 Dec 2026; was 80)
 SPEAKING = "speaking"
 SKILLS = (SPEAKING, LISTENING, READING, WRITING)
 

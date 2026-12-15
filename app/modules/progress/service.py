@@ -171,7 +171,7 @@ async def progress(session: AsyncSession, user_id: uuid.UUID, level: str, now: d
         "scale": {"max_total": MAX_TOTAL, "area_max": AREA_MAX},  # what `trend` and `areas` are out of
         "level": await _level(session, user_id, level),
         "skills": await skills(session, user_id, level),  # grammar and vocabulary (docs/practice-v1.md)
-        "sessions": await passed_sessions(session, user_id, level),  # passed with 80+, per skill
+        "sessions": await passed_sessions(session, user_id, level),  # passed with 60+, per skill
     }
 
 

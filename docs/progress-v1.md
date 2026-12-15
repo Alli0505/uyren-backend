@@ -72,8 +72,8 @@ of the last five graded answers (null before any, and skipping a report with no 
 
 ## Passed sessions (added 14 Dec 2026)
 
-`sessions` = `{pass_score: 80, speaking: {passed, total}, listening: {…}, reading: {…}, writing: {…}}`.
+`sessions` = `{pass_score: 60, speaking: {passed, total}, listening: {…}, reading: {…}, writing: {…}}`.
 `total` is how many missions of that skill the published path has at the level asked for (retired ones left
-out); `passed` is how many of them the learner's **best** result brings to 80 of 100 or more: the report's
+out); `passed` is how many of them the learner's **best** result brings to 60 of 100 or more: the report's
 total for speaking (an old report by its own maximum), the share of right answers for listening and reading,
-the total for writing. The app draws each skill's bar from it: `10 / 90`.
+the total for writing. The app draws each skill's bar from it: `10 / 90`. The pass mark was 80 until 15 Dec 2026 (owner: 60).
