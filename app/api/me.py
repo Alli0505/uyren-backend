@@ -15,6 +15,4 @@ router = APIRouter(prefix="/v1", tags=["me"])
 async def me(user: CurrentUser, session: SessionDep) -> dict:
     consent = await consent_status(session, user.id)
     profile = await profile_view(session, user.id)
-    return envelope(
-        {"id": str(user.id), "phone": user.phone, "consent": consent.model_dump(), "profile": profile}
-    )
+    return envelope({"id": str(user.id), "consent": consent.model_dump(), "profile": profile})

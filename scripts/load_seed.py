@@ -3,15 +3,15 @@
     uv run python -m scripts.load_seed --users 500 --ttl-s 7200   # create or refresh, write tokens
     uv run python -m scripts.load_seed --cleanup                  # delete them, their runs and recordings
 
-Learners are marked by phone numbers in a reserved test range, +7700000NNNN, and get a granted recording
-consent and a promo Plus entitlement so the free daily quota never refuses them.
+Learners are marked by a linked identity of their own provider, `load` (subject `load-NNNN`), which no
+sign-in accepts, and get a granted recording consent and a promo Plus entitlement so the free daily quota
+never refuses them.
 """
 
 import argparse
 import asyncio
 import json
 import os
-import re
 import sys
 import time
 import uuid
@@ -32,13 +32,12 @@ from app.modules.billing.models import PROMO, CheckoutOrder, Entitlement
 from app.modules.consent.models import GRANTED, Consent
 from app.modules.consent.service import latest_consent
 from app.modules.consent.texts import current_text
-from app.modules.identity.models import User
+from app.modules.identity.models import AuthIdentity, User
 from app.modules.identity.tokens import AccessTokens
 from app.modules.mission.runs import MissionRun
 from app.modules.speech.audio_store import AudioStore, LocalAudioStore
 
-PHONE_PREFIX = "+7700000"
-LOAD_PHONE = re.compile(r"^\+7700000\d{4}$")
+LOAD_PROVIDER = "load"
 MAX_LEARNERS = 9999
 MAX_TTL_S = 24 * 60 * 60
 DEFAULT_TTL_S = 2 * 60 * 60
@@ -48,14 +47,10 @@ DEFAULT_OUT = Path("var/loadtest/tokens.json")
 POLL_S = 2.0
 
 
-def load_phone(n: int) -> str:
+def load_account(n: int) -> str:
     if not 1 <= n <= MAX_LEARNERS:
         raise ValueError(f"load learners are numbered 1..{MAX_LEARNERS}")
-    return f"{PHONE_PREFIX}{n:04d}"
-
-
-def is_load_phone(phone: str | None) -> bool:
-    return phone is not None and LOAD_PHONE.match(phone) is not None
+    return f"load-{n:04d}"
 
 
 LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1"}
@@ -75,11 +70,19 @@ def refuse_remote_database(database_url: str, allow_remote: bool) -> None:
         )
 
 
-async def _learner(session: AsyncSession, phone: str) -> User:
-    user = await session.scalar(select(User).where(User.phone == phone, User.deleted_at.is_(None)))
+async def _learner(session: AsyncSession, account: str) -> User:
+    user = await session.scalar(
+        select(User)
+        .join(AuthIdentity, AuthIdentity.user_id == User.id)
+        .where(
+            AuthIdentity.provider == LOAD_PROVIDER, AuthIdentity.subject == account, User.deleted_at.is_(None)
+        )
+    )
     if user is None:
-        user = User(phone=phone)
+        user = User()
         session.add(user)
+        await session.flush()
+        session.add(AuthIdentity(user_id=user.id, provider=LOAD_PROVIDER, subject=account))
         await session.flush()
     return user
 
@@ -125,7 +128,7 @@ async def seed(sessionmaker: async_sessionmaker[AsyncSession], users: int, now: 
     ids: list[uuid.UUID] = []
     async with sessionmaker() as session:
         for n in range(1, users + 1):
-            user = await _learner(session, load_phone(n))
+            user = await _learner(session, load_account(n))
             await _grant_consent(session, user.id, now)
             await _grant_plus(session, user.id, now)
             ids.append(user.id)
@@ -151,8 +154,8 @@ def write_tokens(path: Path, tokens: list[str], now: datetime, ttl_s: int) -> No
 
 
 async def _load_learners(session: AsyncSession) -> list[uuid.UUID]:
-    rows = await session.execute(select(User.id, User.phone).where(User.phone.like(f"{PHONE_PREFIX}%")))
-    return [user_id for user_id, phone in rows.all() if is_load_phone(phone)]
+    rows = await session.scalars(select(AuthIdentity.user_id).where(AuthIdentity.provider == LOAD_PROVIDER))
+    return list(rows.all())
 
 
 async def _open_assessments(session: AsyncSession, user_ids: list[uuid.UUID]) -> int:
@@ -179,7 +182,7 @@ async def _wait_for_grading(
 async def cleanup(
     sessionmaker: async_sessionmaker[AsyncSession], audio: AudioStore, tokens_path: Path, wait_s: float
 ) -> int:
-    """Deletes only learners in the reserved phone range, with their runs' recordings; returns how many."""
+    """Deletes only load learners (the `load` identity), with their runs' recordings; returns how many."""
     async with sessionmaker() as session:
         ids = await _load_learners(session)
     if ids:

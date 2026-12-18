@@ -1,4 +1,4 @@
-"""HTTP endpoints for Apple/Google sign-in and session tokens."""
+"""HTTP endpoints for Google sign-in and session tokens."""
 
 from fastapi import APIRouter, Depends, Request
 

@@ -7,7 +7,7 @@ from pydantic import BaseModel, Field
 
 
 class SocialIn(BaseModel):
-    provider: Literal["apple", "google"]
+    provider: Literal["google"]
     id_token: str = Field(min_length=20, max_length=8192)
     nonce: str | None = Field(default=None, max_length=256)
     invite_code: str | None = Field(default=None, max_length=32)
@@ -19,7 +19,6 @@ class RefreshIn(BaseModel):
 
 class UserOut(BaseModel):
     id: uuid.UUID
-    phone: str | None
     is_new: bool
 
 

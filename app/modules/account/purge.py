@@ -1,7 +1,7 @@
 """Erases a deleted learner's data: runs (turns, reports, mistakes), audio files, feedback, the invite link,
 consents, tokens, the level and the profile,
-the Apple/Google link, Plus entitlements and store webhook events, push devices and reminders, and the
-phone. Kaspi orders stay as accounting records (no personal data).
+the Google link, Plus entitlements and store webhook events, push devices and reminders. Kaspi orders stay as
+accounting records (no personal data).
 
 Safe to run more than once. The user row stays, without personal data, so ids in logs stay meaningful.
 """
@@ -63,7 +63,6 @@ async def purge_user(session: AsyncSession, user_id: uuid.UUID, audio: AudioStor
     await session.execute(delete(PushDevice).where(PushDevice.user_id == user_id))
     await session.execute(delete(ReminderSetting).where(ReminderSetting.user_id == user_id))
     await session.execute(delete(ReminderSent).where(ReminderSent.user_id == user_id))
-    user.phone = None
     user.purged_at = user.purged_at or now
     await session.commit()
     logger.info("Purged user %s: %d runs", user_id, len(run_ids))
