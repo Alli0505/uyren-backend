@@ -11,7 +11,7 @@ can send feedback from the app.
   a number of uses and an expiry. Created and listed with the admin CLI:
   `uv run python -m scripts.beta invite create --uses 50 --days 30 [--note "school A"]`,
   `… invite list`, `… invite revoke CODE`.
-- `POST /v1/auth/social` takes an optional `"invite_code"`. In beta mode, when the Google identity has no
+- `POST /v1/auth/social` takes an optional `"invite_code"`. In beta mode, when the Apple/Google identity has no
   live account yet (a deleted account counts as none, so coming back needs an invite too):
   - without a code → `403 invite_required`, so the app can ask for the invite and send the request again with
     it (with a fresh ID token if the first one is older than 5 minutes);

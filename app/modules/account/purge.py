@@ -1,7 +1,7 @@
 """Erases a deleted learner's data: runs (turns, reports, mistakes), audio files, feedback, the invite link,
 consents, tokens, the level and the profile,
-the Google link, Plus entitlements and store webhook events, push devices and reminders. Kaspi orders stay as
-accounting records (no personal data).
+the Apple/Google link, Plus entitlements and store webhook events, push devices and reminders. Kaspi orders
+stay as accounting records (no personal data).
 
 Safe to run more than once. The user row stays, without personal data, so ids in logs stay meaningful.
 """

@@ -58,8 +58,8 @@ def test_the_default_pool_is_unchanged():
         ({"public_base_url": "http://api.example.kz"}, "UYREN_PUBLIC_BASE_URL"),
         ({"database_url": "postgresql+asyncpg://uyren:uyren@localhost:5441/uyren"}, "UYREN_DATABASE_URL"),
         ({"tts_provider": "say"}, "UYREN_TTS_PROVIDER"),
-        # Sign-in is Google only: without it nobody could sign in.
-        ({"google_client_ids": ()}, "UYREN_GOOGLE_CLIENT_IDS"),
+        # Sign-in is Apple/Google only: with neither configured nobody could sign in.
+        ({"google_client_ids": (), "apple_client_ids": ()}, "UYREN_GOOGLE_CLIENT_IDS"),
     ],
 )
 def test_prod_refuses_laptop_settings(override, message):
@@ -67,8 +67,10 @@ def test_prod_refuses_laptop_settings(override, message):
         Settings(**{**PROD, **override})
 
 
-def test_apple_sign_in_is_no_longer_a_setting():
-    assert "apple_client_ids" not in Settings.model_fields
+def test_prod_accepts_apple_sign_in_alone():
+    settings = Settings(**{**PROD, "google_client_ids": (), "apple_client_ids": ("kz.uyren.uyren",)})
+
+    assert settings.apple_client_ids == ("kz.uyren.uyren",)
 
 
 def test_sandbox_purchases_are_off_by_default():

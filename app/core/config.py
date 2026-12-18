@@ -37,11 +37,11 @@ class Settings(BaseSettings):
     access_token_ttl_s: int = 15 * 60
     refresh_token_ttl_s: int = 30 * 24 * 60 * 60
 
-    # Google token checks (sign-in) per client address.
+    # Apple/Google token checks (sign-in) per client address.
     social_per_ip_per_hour: int = 30
-    # Google sign-in needs a token issued at most this long ago.
+    # Apple/Google sign-in needs a token issued at most this long ago.
     social_sign_in_max_age_s: int = Field(default=300, ge=30)
-    # Google ID tokens must carry the nonce the app sent. Off until the app sends one.
+    # Google ID tokens must carry the nonce the app sent (Apple always must). Off until the app sends one.
     google_require_nonce: bool = False
     new_accounts_per_ip_per_day: int = 50  # created accounts only; CGNAT puts many learners on one address
     auth_logout_per_ip_per_minute: int = 600  # a flood guard only; /auth/refresh is not limited
@@ -100,9 +100,10 @@ class Settings(BaseSettings):
     tilmate_url: str = "https://api.tilmate.kz/v1"
     tilmate_published_only: bool = False
 
-    # Google sign-in: the app ids that may appear as the token audience. Empty = sign-in disabled.
+    # Apple / Google sign-in: the app ids that may appear as the token audience. Empty = provider disabled.
+    apple_client_ids: tuple[str, ...] = ()
     google_client_ids: tuple[str, ...] = ()
-    # Local testing: `dev:<account>` is accepted as a Google token, no provider. Refused in prod.
+    # Local testing: `dev:<account>` is accepted as an Apple/Google token, no provider. Refused in prod.
     dev_social_sign_in: bool = False
 
     # Learners' turn recordings (local folder in development; object storage in production).
@@ -197,7 +198,9 @@ class Settings(BaseSettings):
             "UYREN_PUBLIC_BASE_URL must be https": not self.public_base_url.startswith("https://"),
             "UYREN_DATABASE_URL must not be the development database": self.database_url == _DEV_DATABASE_URL,
             "UYREN_TTS_PROVIDER=say only works on a Mac": self.tts_provider == "say",
-            "UYREN_GOOGLE_CLIENT_IDS must name an app (else nobody can sign in)": not self.google_client_ids,
+            "UYREN_GOOGLE_CLIENT_IDS or UYREN_APPLE_CLIENT_IDS must name an app (else nobody can sign in)": (
+                not self.google_client_ids and not self.apple_client_ids
+            ),
         }
         failed = [message for message, bad in problems.items() if bad]
         if failed:

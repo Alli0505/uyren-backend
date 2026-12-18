@@ -126,6 +126,7 @@ def google(app, clock):
     clock.now = datetime.now(UTC)  # provider tokens carry real issue times
     app.state.social_verifier = SocialVerifier(
         httpx.AsyncClient(transport=jwks_transport()),
+        apple_client_ids=(),
         google_client_ids=(GOOGLE_ID,),
         clock=clock,
     )

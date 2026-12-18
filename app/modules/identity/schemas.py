@@ -7,7 +7,7 @@ from pydantic import BaseModel, Field
 
 
 class SocialIn(BaseModel):
-    provider: Literal["google"]
+    provider: Literal["apple", "google"]
     id_token: str = Field(min_length=20, max_length=8192)
     nonce: str | None = Field(default=None, max_length=256)
     invite_code: str | None = Field(default=None, max_length=32)

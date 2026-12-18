@@ -17,7 +17,7 @@ uv run uvicorn app.main:app_from_env --factory --port 8100
 uv run arq app.worker.WorkerSettings  # grading worker (separate process)
 ```
 
-Sign-in is Google only (no Apple, no phone or SMS). For local work set `UYREN_DEV_SOCIAL_SIGN_IN=true`: an `id_token` of
+Sign-in is Apple or Google only (no phone or SMS). For local work set `UYREN_DEV_SOCIAL_SIGN_IN=true`: an `id_token` of
 `dev:<account>` then signs in without a provider (refused in `prod`).
 
 ## Test
@@ -29,7 +29,7 @@ uv run ruff check . && uv run ruff format --check .
 
 ## Week 1 scope
 
-- Google sign-in (`POST /v1/auth/social`) with per-address hourly limits. There is no Apple or phone/SMS sign-in.
+- Apple/Google sign-in (`POST /v1/auth/social`) with per-address hourly limits. There is no phone/SMS sign-in.
 - JWT access tokens (15 min) and opaque refresh tokens (30 days) with rotation and reuse detection.
 - Consent: versioned text (DRAFT until legal review), adult and parent-confirmed flows, withdrawal.
 - Account deletion with one signed-in request (`POST /v1/me/delete`).

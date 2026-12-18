@@ -169,7 +169,7 @@ the client address resolved through `UYREN_TRUSTED_PROXIES` (IPv6 per /64).
 | `POST /v1/auth/refresh` | not limited: it needs a valid, unused refresh token, and the app signs out on 429 | — |
 | `POST /v1/auth/logout` | 600/min (`auth_logout_per_ip_per_minute`), a flood guard only | address |
 | `POST /v1/auth/social` | 30/h (`social_per_ip_per_hour`); a refused token counts too | address |
-| new accounts (Google) | 50/day (`new_accounts_per_ip_per_day`); only accounts actually created count | address |
+| new accounts (Apple/Google) | 50/day (`new_accounts_per_ip_per_day`); only accounts actually created count | address |
 | `POST /v1/consent/accept`, `/withdraw` | 10/day (`consent_writes_per_user_per_day`); accept is idempotent | learner |
 | `POST /v1/me/delete` | 5/h (`deletion_requests_per_user_per_hour`) | learner |
 | `PUT /v1/devices`, `POST /v1/devices/unregister`, `PUT /v1/reminders`, `PUT /v1/level`, `PUT /v1/profile` | 30/h (`profile_writes_per_user_per_hour`) | learner |
@@ -187,7 +187,7 @@ the client address resolved through `UYREN_TRUSTED_PROXIES` (IPv6 per /64).
 Kazakh mobile carriers put many learners behind one address (CGNAT), so per-address limits are coarse flood
 guards; per-learner limits do the real work.
 
-There is no SMS anywhere (decision of 7 Dec 2026): sign-in is Google only (Apple removed 18 Dec 2026), a parent confirms an
+There is no SMS anywhere (decision of 7 Dec 2026): sign-in is Apple/Google only (Apple removed 18 Dec 2026, back the same day for App Store rule 4.8), a parent confirms an
 under-18 learner's consent on the learner's device, and account deletion is one signed-in request. The SMS
 code endpoints, the phone-region allow-list, the SMS pumping guards (per-phone, per-/24 and global budget), the
 `UYREN_OTP_*` / `UYREN_SMS_*` settings, `UYREN_OTP_PEPPER` and the `UyrenSignInCodesFailing` alert were removed
@@ -195,7 +195,7 @@ with it. What is left of the old trade-offs:
 
 - Guardian consent is a tick on the learner's device, not proof that a parent was there. It is recorded
   (`consents.guardian_verified_at`) but cannot be verified; whether that is enough is for the lawyer.
-- Account deletion no longer asks for a second proof (an SMS code or a fresh Google sign-in): whoever
+- Account deletion no longer asks for a second proof (an SMS code or a fresh Apple/Google sign-in): whoever
   holds a valid access token can delete the account. The app must ask "are you sure?".
 - Learners who signed up by phone before this change have no way to sign in once their refresh token ends.
   `users.phone` and `consents.guardian_phone` were dropped on 18 Dec 2026.
@@ -205,7 +205,7 @@ with it. What is left of the old trade-offs:
 Capacity limits fail **open** (requests go through, a warning is logged at most once a minute per limit):
 authenticated reads and writes, polling, the webhook, logout, socket connects per address and per learner,
 missions per hour, the socket and speech-stream slots, and the daily audio budget. Sign-in limits fail **closed**
-(Google token checks per address, new-account counting): without Redis `POST /v1/auth/social` answers 500.
+(Apple/Google token checks per address, new-account counting): without Redis `POST /v1/auth/social` answers 500.
 
 ### Mission socket (H1, H2)
 
@@ -226,7 +226,8 @@ prod the API logs a warning at startup.
 
 ### Sign-in (M3, M4, M5)
 
-Google tokens must be at most 300 s old at sign-in (`UYREN_SOCIAL_SIGN_IN_MAX_AGE_S`). Google's nonce is
+Apple/Google tokens must be at most 300 s old at sign-in (`UYREN_SOCIAL_SIGN_IN_MAX_AGE_S`). Apple always needs
+a nonce (the app sends its sha256 to Apple and the raw nonce here). Google's nonce is
 enforced only with `UYREN_GOOGLE_REQUIRE_NONCE=true`: **the current app does not send a nonce for Google**
 (`uyren-mobile/lib/features/auth/social/google_sign_in.dart` calls `authenticate()` without one and sends no
 `nonce`), so turning it on before the app passes one to `GoogleSignIn.instance.initialize(nonce: …)` would break
