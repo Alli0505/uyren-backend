@@ -119,7 +119,7 @@ async def counts(app, user_id):
         }
 
 
-async def test_purge_erases_all_learner_data_and_the_phone(app, client):
+async def test_purge_erases_all_learner_data(app, client):
     import uuid
 
     tokens = await sign_in(client)
@@ -150,7 +150,7 @@ async def test_purge_erases_all_learner_data_and_the_phone(app, client):
         "tokens": 0,
     }
     assert not audio_dir.exists()
-    assert user.phone is None and user.purged_at is not None and user.deleted_at is not None
+    assert user.purged_at is not None and user.deleted_at is not None
 
 
 async def test_purge_refuses_a_live_account(app, client):

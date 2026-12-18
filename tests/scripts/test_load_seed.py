@@ -7,14 +7,13 @@ from sqlalchemy import func, select
 from app.modules.billing.entitlements import active_plus
 from app.modules.consent.models import GRANTED, Consent
 from app.modules.consent.service import consent_status
-from app.modules.identity.models import User
+from app.modules.identity.models import AuthIdentity, User
 from app.modules.identity.tokens import AccessTokens
 from app.modules.mission.runs import MissionRun
 from scripts.load_seed import (
     MAX_TTL_S,
     cleanup,
-    is_load_phone,
-    load_phone,
+    load_account,
     mint_tokens,
     refuse_prod,
     refuse_remote_database,
@@ -24,13 +23,11 @@ from scripts.load_seed import (
 from tests.assessment.helpers import GOOD, finished_run, signed_in
 
 
-def test_load_phones_are_in_the_reserved_range():
-    assert load_phone(1) == "+77000000001" and load_phone(9999) == "+77000009999"
-    assert is_load_phone("+77000000042")
-    assert not is_load_phone("+77011234567") and not is_load_phone("+770000000420")
+def test_load_accounts_are_numbered_within_the_range():
+    assert load_account(1) == "load-0001" and load_account(9999) == "load-9999"
     for bad in (0, 10_000):
         with pytest.raises(ValueError):
-            load_phone(bad)
+            load_account(bad)
 
 
 def test_the_seed_is_refused_in_prod(settings):
@@ -45,13 +42,19 @@ async def test_seed_creates_ready_learners_and_is_idempotent(app, clock):
 
     assert first == again and len(first) == 3
     async with app.state.sessionmaker() as session:
-        phones = (await session.scalars(select(User.phone).order_by(User.phone))).all()
+        accounts = (
+            await session.scalars(
+                select(AuthIdentity.subject)
+                .where(AuthIdentity.provider == "load")
+                .order_by(AuthIdentity.subject)
+            )
+        ).all()
         consents = await session.scalar(select(func.count()).select_from(Consent))
         for user_id in first:
             assert (await consent_status(session, user_id)).status == GRANTED
             plus = await active_plus(session, user_id, clock() + timedelta(days=1))
             assert plus is not None and plus.source == "promo"
-    assert phones == [load_phone(1), load_phone(2), load_phone(3)]
+    assert accounts == [load_account(1), load_account(2), load_account(3)]
     assert consents == 3  # not granted twice
 
 

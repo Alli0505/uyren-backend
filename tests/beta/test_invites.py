@@ -1,7 +1,6 @@
 """Invite-only sign-up in beta mode (docs/beta-v1.md)."""
 
 import asyncio
-import hashlib
 from datetime import UTC, datetime
 
 import httpx
@@ -11,13 +10,13 @@ from sqlalchemy import func, select
 from app.modules.beta.invites import ALPHABET, CODE_LENGTH, normalize_code
 from app.modules.beta.models import Invite, InviteUse
 from app.modules.identity.models import User
-from app.modules.identity.social import APPLE, SocialVerifier
+from app.modules.identity.social import SocialVerifier
 from tests.beta.helpers import beta_on, expired_invite, invite, sign_up
 from tests.identity.social_keys import jwks_transport, token
 
 ACCOUNT = "learner-7011234567"
 OTHER = "learner-7017654321"
-APPLE_ID = "kz.uyren.uyren"
+GOOGLE_ID = "123-abc.apps.googleusercontent.com"
 
 
 async def uses_of(app, code) -> int:
@@ -117,31 +116,29 @@ async def test_a_one_use_invite_makes_exactly_one_account_in_parallel(app, clien
     assert await users(app) == before + 1 and await uses_of(app, granted.code) == 1
 
 
-def apple_body(nonce="n-1", sub="000123.abc", invite_code=None):
-    signed = token(APPLE.issuers[0], APPLE_ID, sub=sub, nonce=hashlib.sha256(nonce.encode()).hexdigest())
-    body = {"provider": "apple", "id_token": signed, "nonce": nonce}
+def google_body(sub="000123.abc", invite_code=None):
+    body = {"provider": "google", "id_token": token("https://accounts.google.com", GOOGLE_ID, sub=sub)}
     return {**body, "invite_code": invite_code} if invite_code else body
 
 
 @pytest.fixture
-def apple(app, clock):
+def google(app, clock):
     clock.now = datetime.now(UTC)  # provider tokens carry real issue times
     app.state.social_verifier = SocialVerifier(
         httpx.AsyncClient(transport=jwks_transport()),
-        apple_client_ids=(APPLE_ID,),
-        google_client_ids=(),
+        google_client_ids=(GOOGLE_ID,),
         clock=clock,
     )
 
 
-async def test_apple_sign_up_needs_an_invite_too_and_returning_learners_do_not(app, client, apple):
+async def test_google_sign_up_needs_an_invite_too_and_returning_learners_do_not(app, client, google):
     beta_on(app)
     granted = await invite(app)
 
-    asked = await client.post("/v1/auth/social", json=apple_body())
-    created = await client.post("/v1/auth/social", json=apple_body(invite_code=granted.code))
-    returning = await client.post("/v1/auth/social", json=apple_body())
-    wrong = await client.post("/v1/auth/social", json=apple_body(sub="other", invite_code="ZZZZZZZZ"))
+    asked = await client.post("/v1/auth/social", json=google_body())
+    created = await client.post("/v1/auth/social", json=google_body(invite_code=granted.code))
+    returning = await client.post("/v1/auth/social", json=google_body())
+    wrong = await client.post("/v1/auth/social", json=google_body(sub="other", invite_code="ZZZZZZZZ"))
 
     assert asked.status_code == 403 and error(asked) == "invite_required"
     assert created.status_code == 200 and created.json()["data"]["user"]["is_new"] is True

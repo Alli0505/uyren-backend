@@ -58,13 +58,13 @@ async def count(app, model, *where):
         return await session.scalar(select(func.count()).select_from(model).where(*where))
 
 
-# 1. The Apple/Google link is personal data too.
+# 1. The Google link is personal data too.
 
 
-async def test_purge_removes_the_apple_or_google_link(app, client):
+async def test_purge_removes_the_google_link(app, client):
     user_id, _ = await deleted_learner(app, client, with_run=False)
     async with app.state.sessionmaker() as session:
-        session.add(AuthIdentity(user_id=user_id, provider="apple", subject="000123.abc"))
+        session.add(AuthIdentity(user_id=user_id, provider="google", subject="000123.abc"))
         await session.commit()
 
     async with app.state.sessionmaker() as session:

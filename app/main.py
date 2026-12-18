@@ -141,7 +141,6 @@ def create_app(
     app.state.purge_queue = purge_queue or app.state.grading_queue
     app.state.social_verifier = SocialVerifier(
         httpx.AsyncClient(),
-        settings.apple_client_ids,
         settings.google_client_ids,
         clock=app.state.clock,
         require_google_nonce=settings.google_require_nonce,

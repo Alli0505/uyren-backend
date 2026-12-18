@@ -133,7 +133,7 @@ async def test_a_minor_with_a_parents_confirmation_is_granted_at_once(app, clien
     assert response.status_code == 200 and response.json()["data"] == {"status": "granted"}
     assert await me_consent(client, auth) == {"status": "granted", "version": version}
     row = await latest_row(app)
-    assert row.guardian_verified_at == clock() and row.guardian_phone is None
+    assert row.guardian_verified_at == clock()
 
 
 async def test_an_adults_consent_records_no_guardian(app, client, auth):
@@ -180,7 +180,6 @@ async def test_a_consent_left_waiting_for_a_parent_code_counts_as_none_and_can_b
                 version=version,
                 status="pending_guardian",
                 birth_year=2010,
-                guardian_phone="+77027654321",
                 accepted_at=clock(),
             )
         )

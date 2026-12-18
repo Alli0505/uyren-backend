@@ -29,7 +29,7 @@ async def latest_consent(session: AsyncSession, user_id: uuid.UUID) -> Consent |
 
 async def consent_status(session: AsyncSession, user_id: uuid.UUID) -> ConsentStatusOut:
     consent = await latest_consent(session, user_id)
-    # Anything else is a row left waiting for a parent's SMS code (removed): the learner accepts again.
+    # Anything else is an old row left waiting for a parent's confirmation: the learner accepts again.
     if consent is None or consent.status not in (GRANTED, WITHDRAWN):
         return ConsentStatusOut(status=NONE)
     return ConsentStatusOut(status=consent.status, version=consent.version)

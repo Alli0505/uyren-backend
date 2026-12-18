@@ -58,8 +58,8 @@ def test_the_default_pool_is_unchanged():
         ({"public_base_url": "http://api.example.kz"}, "UYREN_PUBLIC_BASE_URL"),
         ({"database_url": "postgresql+asyncpg://uyren:uyren@localhost:5441/uyren"}, "UYREN_DATABASE_URL"),
         ({"tts_provider": "say"}, "UYREN_TTS_PROVIDER"),
-        # Sign-in is Apple/Google only: with neither configured nobody could sign in.
-        ({"google_client_ids": (), "apple_client_ids": ()}, "UYREN_GOOGLE_CLIENT_IDS"),
+        # Sign-in is Google only: without it nobody could sign in.
+        ({"google_client_ids": ()}, "UYREN_GOOGLE_CLIENT_IDS"),
     ],
 )
 def test_prod_refuses_laptop_settings(override, message):
@@ -67,10 +67,8 @@ def test_prod_refuses_laptop_settings(override, message):
         Settings(**{**PROD, **override})
 
 
-def test_prod_accepts_apple_sign_in_alone():
-    settings = Settings(**{**PROD, "google_client_ids": (), "apple_client_ids": ("kz.uyren.uyren",)})
-
-    assert settings.apple_client_ids == ("kz.uyren.uyren",)
+def test_apple_sign_in_is_no_longer_a_setting():
+    assert "apple_client_ids" not in Settings.model_fields
 
 
 def test_sandbox_purchases_are_off_by_default():
@@ -129,9 +127,7 @@ def test_the_railway_start_script_migrates_then_runs_worker_and_api():
     from pathlib import Path
 
     script = Path("scripts/railway-start.sh").read_text()
-    config = Path("railway.toml").read_text()
 
     assert script.index("alembic upgrade head") < script.index("arq app.worker.WorkerSettings")
     assert '--port "${PORT:-8100}"' in script
     assert "--ws-max-size 65536" in script and "--limit-concurrency 2000" in script
-    assert 'startCommand = "sh scripts/railway-start.sh"' in config

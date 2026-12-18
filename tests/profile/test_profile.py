@@ -219,8 +219,8 @@ async def test_me_carries_the_profile(client):
 
     assert before["profile"] == EMPTY
     assert after["profile"] == {**VALID, "onboarded": True}
-    assert after["id"] == str(user_id) and after["phone"] is None and after["consent"]["status"] == "none"
-    assert set(after) == {"id", "phone", "consent", "profile"}
+    assert after["id"] == str(user_id) and after["consent"]["status"] == "none"
+    assert set(after) == {"id", "consent", "profile"}
 
 
 async def test_no_profile_is_written_for_a_deleted_learner(app, client):

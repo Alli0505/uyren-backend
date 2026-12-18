@@ -2,7 +2,6 @@
 
 import asyncio
 import csv
-import hashlib
 import io
 import uuid
 from datetime import UTC, date, datetime
@@ -18,7 +17,7 @@ from app.modules.identity import service as identity_service
 from app.modules.identity.limits import SignInLimiter
 from app.modules.identity.models import User
 from app.modules.identity.service import AuthService
-from app.modules.identity.social import APPLE, SocialVerifier
+from app.modules.identity.social import SocialVerifier
 from scripts.beta import export_feedback, parse_args
 from tests.assessment.helpers import signed_in
 from tests.beta.helpers import beta_on, invite, sign_up
@@ -26,7 +25,6 @@ from tests.identity.social_keys import jwks_transport, token
 
 ACCOUNT = "learner-7011234567"
 NEW = "learner-7017654321"
-APPLE_ID = "kz.uyren.uyren"
 GOOGLE_ID = "123-abc.apps.googleusercontent.com"
 BODY = {"text": "fine", "rating": 4, "screen": "/me", "app_version": "1.0.0+7", "platform": "ios"}
 
@@ -91,12 +89,6 @@ async def test_codes_are_accepted_with_dashes_spaces_and_any_case(app, client):
     assert (await sign_up(client, NEW, invite_code=typed)).status_code == 200
 
 
-def apple_body(sub="000123.abc", invite_code=None, nonce="n-1"):
-    signed = token(APPLE.issuers[0], APPLE_ID, sub=sub, nonce=hashlib.sha256(nonce.encode()).hexdigest())
-    body = {"provider": "apple", "id_token": signed, "nonce": nonce}
-    return {**body, "invite_code": invite_code} if invite_code else body
-
-
 def google_body(sub="1098", invite_code=None):
     body = {"provider": "google", "id_token": token("https://accounts.google.com", GOOGLE_ID, sub=sub)}
     return {**body, "invite_code": invite_code} if invite_code else body
@@ -107,7 +99,6 @@ def social(app, clock):
     clock.now = datetime.now(UTC)
     app.state.social_verifier = SocialVerifier(
         httpx.AsyncClient(transport=jwks_transport()),
-        apple_client_ids=(APPLE_ID,),
         google_client_ids=(GOOGLE_ID,),
         clock=clock,
     )
@@ -124,29 +115,29 @@ async def test_google_sign_up_needs_an_invite(app, client, social):
     assert created.status_code == 200 and created.json()["data"]["user"]["is_new"] is True
 
 
-async def test_a_deleted_apple_learner_needs_an_invite_to_come_back(app, client, social, clock):
-    first = (await client.post("/v1/auth/social", json=apple_body())).json()["data"]
+async def test_a_deleted_google_learner_needs_an_invite_to_come_back(app, client, social, clock):
+    first = (await client.post("/v1/auth/social", json=google_body())).json()["data"]
     async with app.state.sessionmaker() as session:
         (await session.get(User, uuid.UUID(first["user"]["id"]))).deleted_at = clock()
         await session.commit()
     beta_on(app)
 
-    response = await client.post("/v1/auth/social", json=apple_body())
+    response = await client.post("/v1/auth/social", json=google_body())
 
     assert error(response) == "invite_required"
 
 
-async def test_an_invite_code_is_ignored_for_an_existing_apple_learner(app, client, social):
-    await client.post("/v1/auth/social", json=apple_body())
+async def test_an_invite_code_is_ignored_for_an_existing_google_learner(app, client, social):
+    await client.post("/v1/auth/social", json=google_body())
     beta_on(app)
 
-    response = await client.post("/v1/auth/social", json=apple_body(invite_code="ZZZZZZZZ"))
+    response = await client.post("/v1/auth/social", json=google_body(invite_code="ZZZZZZZZ"))
 
     assert response.status_code == 200 and response.json()["data"]["user"]["is_new"] is False
 
 
 async def test_the_social_sign_up_race_gives_the_invite_use_back(app, client, social, monkeypatch):
-    await client.post("/v1/auth/social", json=apple_body())  # the identity exists …
+    await client.post("/v1/auth/social", json=google_body())  # the identity exists …
     beta_on(app)
     granted = await invite(app)
     real = AuthService._live_identity
@@ -157,7 +148,7 @@ async def test_the_social_sign_up_race_gives_the_invite_use_back(app, client, so
         return None if calls["n"] == 1 else await real(self, provider, subject)  # … but was not seen yet
 
     monkeypatch.setattr(AuthService, "_live_identity", not_seen_the_first_time)
-    response = await client.post("/v1/auth/social", json=apple_body(invite_code=granted.code))
+    response = await client.post("/v1/auth/social", json=google_body(invite_code=granted.code))
 
     assert response.status_code == 200 and response.json()["data"]["user"]["is_new"] is False
     assert await uses_of(app, granted.code) == 0

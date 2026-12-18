@@ -1,6 +1,5 @@
-"""Verifies Apple and Google ID tokens against the providers' published keys (JWKS)."""
+"""Verifies Google ID tokens against the providers' published keys (JWKS)."""
 
-import hashlib
 import json
 import logging
 import re
@@ -28,17 +27,14 @@ class Provider:
     name: str
     issuers: tuple[str, ...]
     jwks_url: str
-    hashed_nonce: bool  # Apple signs sha256(nonce); Google signs the nonce as given
 
 
-APPLE = Provider("apple", ("https://appleid.apple.com",), "https://appleid.apple.com/auth/keys", True)
 GOOGLE = Provider(
     "google",
     ("https://accounts.google.com", "accounts.google.com"),
     "https://www.googleapis.com/oauth2/v3/certs",
-    False,
 )
-PROVIDERS = {p.name: p for p in (APPLE, GOOGLE)}
+PROVIDERS = {p.name: p for p in (GOOGLE,)}
 
 
 def _invalid() -> AppError:
@@ -49,7 +45,6 @@ class SocialVerifier:
     def __init__(
         self,
         http: httpx.AsyncClient,
-        apple_client_ids: tuple[str, ...],
         google_client_ids: tuple[str, ...],
         clock: Clock = system_clock,
         require_google_nonce: bool = False,
@@ -58,7 +53,7 @@ class SocialVerifier:
         self._http = http
         self.accepts_dev_tokens = accept_dev_tokens
         self._require_google_nonce = require_google_nonce
-        self._audiences = {"apple": apple_client_ids, "google": google_client_ids}
+        self._audiences = {"google": google_client_ids}
         self._clock = clock
         self._keys: dict[str, dict[str, Any]] = {}
         self._fetched_at: dict[str, float] = {}
@@ -94,7 +89,7 @@ class SocialVerifier:
             )
         except (jwt.InvalidTokenError, ValueError, KeyError) as exc:
             raise _invalid() from exc
-        self._check_nonce(provider, claims, nonce)
+        self._check_nonce(claims, nonce)
         if max_age_s is not None and self._clock().timestamp() - float(claims["iat"]) > max_age_s:
             raise _invalid()
         return str(claims["sub"])
@@ -108,15 +103,12 @@ class SocialVerifier:
             raise _invalid()
         return f"{DEV_TOKEN_PREFIX}{account}"
 
-    def _check_nonce(self, provider: Provider, claims: dict[str, Any], nonce: str | None) -> None:
-        # Apple must carry a nonce, so a captured token cannot be replayed; Google once the app sends one.
-        required = provider.hashed_nonce or self._require_google_nonce
-        if required and not nonce:
+    def _check_nonce(self, claims: dict[str, Any], nonce: str | None) -> None:
+        # Once the app sends a nonce, a captured token cannot be replayed.
+        if self._require_google_nonce and not nonce:
             raise _invalid()
-        if nonce:
-            expected = hashlib.sha256(nonce.encode()).hexdigest() if provider.hashed_nonce else nonce
-            if claims.get("nonce") != expected:
-                raise _invalid()
+        if nonce and claims.get("nonce") != nonce:
+            raise _invalid()
 
     async def _key(self, provider: Provider, kid: str) -> Any:
         """Keys are cached for an hour. An unknown key id (the provider rotated keys) triggers one refetch,

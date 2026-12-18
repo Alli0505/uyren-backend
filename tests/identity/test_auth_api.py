@@ -16,7 +16,7 @@ async def test_sign_in_creates_the_learner_once_and_returns_tokens(client):
     data = first.json()["data"]
     assert data["token_type"] == "bearer"
     assert data["expires_in_s"] == 900
-    assert data["user"]["phone"] is None
+    assert set(data["user"]) == {"id", "is_new"}
     assert data["user"]["is_new"] is True
 
     second = await login(client)
@@ -45,7 +45,7 @@ async def test_me_returns_profile_with_no_consent(client):
 
     assert response.status_code == 200
     me = response.json()["data"]
-    assert me["phone"] is None
+    assert "phone" not in me
     assert me["consent"] == {"status": "none", "version": None}
 
 

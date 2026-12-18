@@ -7,8 +7,8 @@ Learner data and recordings stay on this VM (see the architecture doc, "Hosting,
 
 - [ ] A Kazakhstan provider and a VM: Ubuntu 24.04, 4 vCPU / 8 GB to start, a separate data disk for Docker volumes.
 - [ ] A domain for the API (e.g. `api.uyren.kz`) pointing at the VM.
-- [ ] **Apple and Google sign-in app ids** (`UYREN_APPLE_CLIENT_IDS`, `UYREN_GOOGLE_CLIENT_IDS`): the only way
-      to sign in. There is no SMS, so no SMS provider is needed; with both lists empty nobody can sign in.
+- [ ] **Google sign-in app ids** (`UYREN_GOOGLE_CLIENT_IDS`): the only way to sign in. There is no Apple and no
+      SMS sign-in, so no SMS provider is needed; with the list empty nobody can sign in.
 - [ ] Keys you choose to enable: Soniox. Anthropic and Azure come later.
 - [ ] Off-site backup storage (a second provider or bucket in Kazakhstan).
 
@@ -54,7 +54,7 @@ that changes the schema is rolled back by restoring the backup taken just before
 Build `uyren-backend:smoke`, create `deploy/.env.prod` with `UYREN_VERSION=smoke`, then in `deploy/` run
 `docker compose -f docker-compose.prod.yml -f docker-compose.smoke.yml up -d postgres redis migrate api worker`
 and `curl -s localhost:8180/health`. The smoke override runs in `dev` mode, so the laptop needs no
-production secrets (add `UYREN_DEV_SOCIAL_SIGN_IN=true` to sign in without Apple/Google); never use it on a server. Take it down with the same two files and `down` with volumes.
+production secrets (add `UYREN_DEV_SOCIAL_SIGN_IN=true` to sign in without Google); never use it on a server. Take it down with the same two files and `down` with volumes.
 
 ## Monitoring (Prometheus and Alertmanager)
 
@@ -117,13 +117,12 @@ their own volumes) or run them on a separate monitoring VM — the owner's choic
 - API and worker share the `audio` volume; grading reads recordings the API wrote.
 - Only Caddy is in front of the API, so `UYREN_TRUSTED_PROXIES` is the Docker network range. The compose file
   pins that network to `172.28.0.0/24`; change both together if it clashes with another network on the VM.
-- Apple sign-in also requires revoking Apple tokens when an account is deleted (App Store rule); that needs the
-  Apple key from your developer account and is not built yet.
 
 ## Railway (test server)
 
-A Railway project runs the backend as **one service** built from the `Dockerfile`; `railway.toml` replaces the
-container command with `scripts/railway-start.sh`, which runs `alembic upgrade head`, then the grading worker and
+A Railway project runs the backend as **one service** built from the `Dockerfile`, with the start command
+`sh scripts/railway-start.sh` and the healthcheck path `/health` set in the service's Settings (Railway ignores a
+`railway.toml`, so the repo has none). The script runs `alembic upgrade head`, then the grading worker and
 the API together, because the worker reads the recordings the API writes and two Railway services cannot share a
 volume. If either process stops, the container exits and Railway restarts it.
 

@@ -23,8 +23,6 @@ class Consent(Timestamped, Base):
     version: Mapped[str] = mapped_column(String(32))
     status: Mapped[str] = mapped_column(String(20))
     birth_year: Mapped[int] = mapped_column(SmallInteger)
-    # No longer written (the parent's SMS code is gone); kept so old rows and the schema stay as they are.
-    guardian_phone: Mapped[str | None] = mapped_column(String(16))
     accepted_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     # When a parent or guardian confirmed on the learner's device (under-18 learners only).
     guardian_verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

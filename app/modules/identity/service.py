@@ -1,4 +1,4 @@
-"""Sign-in with Apple or Google, and refresh-token rotation with reuse detection."""
+"""Sign-in with Google, and refresh-token rotation with reuse detection."""
 
 import uuid
 from datetime import timedelta
@@ -79,7 +79,7 @@ class AuthService:
         )
 
     async def _link_new_learner(self, provider: str, subject: str) -> uuid.UUID:
-        user = User(phone=None)
+        user = User()
         self._session.add(user)
         await self._session.flush()
         # A previous (deleted, not yet purged) learner may still hold this identity; the new learner takes it
@@ -97,7 +97,7 @@ class AuthService:
         return user.id
 
     async def _sign_in(self, user_id: uuid.UUID, is_new: bool) -> TokenPairOut:
-        pair = await self._issue(user_id, None, is_new, family_id=uuid.uuid4())
+        pair = await self._issue(user_id, is_new, family_id=uuid.uuid4())
         await self._session.commit()
         return pair
 
@@ -116,7 +116,7 @@ class AuthService:
         if user is None:
             raise _invalid()
         await repo.mark_used(self._session, stored.id, now)
-        pair = await self._issue(user.id, user.phone, False, family_id=stored.family_id)
+        pair = await self._issue(user.id, False, family_id=stored.family_id)
         await self._session.commit()
         return pair
 
@@ -126,9 +126,7 @@ class AuthService:
             await repo.revoke_family(self._session, stored.family_id, self._clock())
             await self._session.commit()
 
-    async def _issue(
-        self, user_id: uuid.UUID, phone: str | None, is_new: bool, family_id: uuid.UUID
-    ) -> TokenPairOut:
+    async def _issue(self, user_id: uuid.UUID, is_new: bool, family_id: uuid.UUID) -> TokenPairOut:
         refresh = new_refresh_token()
         expires_at = self._clock() + timedelta(seconds=self._settings.refresh_token_ttl_s)
         await repo.add_refresh_token(
@@ -138,5 +136,5 @@ class AuthService:
             access_token=self._access.issue(user_id),
             refresh_token=refresh,
             expires_in_s=self._settings.access_token_ttl_s,
-            user=UserOut(id=user_id, phone=phone, is_new=is_new),
+            user=UserOut(id=user_id, is_new=is_new),
         )
