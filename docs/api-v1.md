@@ -19,7 +19,7 @@ a reason to sign the learner out.
 
 | Method | Path | Body | Success `data` |
 |---|---|---|---|
-| POST | `/v1/auth/social` | `{ provider: google, id_token, nonce?, invite_code? (beta) }` | `TokenPair` (details: "Google sign-in" below) |
+| POST | `/v1/auth/social` | `{ provider: apple or google, id_token, nonce?, invite_code? (beta) }` | `TokenPair` (details: "Apple / Google sign-in" below) |
 | POST | `/v1/auth/refresh` | `{ "refresh_token": "..." }` | `TokenPair` (old refresh token is now spent) |
 | POST | `/v1/auth/logout` | `{ "refresh_token": "..." }` | `null` |
 | GET | `/v1/me` | — | `Me` |
@@ -36,11 +36,11 @@ Me = {
 }
 ```
 
-Sign-in is Google only. There is no Apple and no phone or SMS sign-in: `POST /v1/auth/otp/request` and
-`/v1/auth/otp/verify` are gone (404), `provider: "apple"` is refused (422), and `phone` is no longer part of
+Sign-in is Apple or Google only. There is no phone or SMS sign-in: `POST /v1/auth/otp/request` and
+`/v1/auth/otp/verify` are gone (404), and `phone` is no longer part of
 `TokenPair.user` or `Me` (December 2026; the column is dropped).
 
-- At most 30 Google token checks per address per hour and 50 new accounts per address per day (only
+- At most 30 Apple/Google token checks per address per hour and 50 new accounts per address per day (only
   accounts actually created count): `rate_limited`. Existing learners can always sign in.
 - `/auth/refresh` is not rate-limited.
 - Closed beta (`docs/beta-v1.md`): while `UYREN_BETA_MODE=true`, `/auth/social` takes an optional
@@ -140,26 +140,27 @@ Path = {
 
 Open a past report with `GET /v1/runs/{id}/report`. All three answer `not_found` for another learner's runs.
 
-## Google sign-in and account deletion
+## Apple / Google sign-in and account deletion
 
 | Method | Path | Body | Success `data` |
 |---|---|---|---|
-| POST | `/v1/auth/social` | `{ provider: google, id_token, nonce?, invite_code? }` | `TokenPair` |
+| POST | `/v1/auth/social` | `{ provider: apple or google, id_token, nonce?, invite_code? }` | `TokenPair` |
 | POST | `/v1/me/delete` | none | `{ status: deleted }` |
 
-- Google with no configured app id answers `provider_disabled` (404); a bad token `social_token_invalid` (401).
+- Apple needs `nonce`: the app makes a random nonce, gives Apple its sha256, and sends the raw nonce here.
+- A provider with no configured app id answers `provider_disabled` (404); a bad token `social_token_invalid` (401).
 - Local testing: with `UYREN_DEV_SOCIAL_SIGN_IN=true` (refused in prod) an `id_token` of `dev:<account>`
   (8–64 of `A-Z a-z 0-9 _ -`) signs in as that made-up account with no provider involved; the same account
   is the same learner each time. Dev builds of the app use it to sign in automatically.
 - The ID token must be issued at most 5 minutes before sign-in (`UYREN_SOCIAL_SIGN_IN_MAX_AGE_S`), so a token
-  copied from an old session cannot be replayed. Google must send `nonce` once
+  copied from an old session cannot be replayed. Apple must send `nonce`; Google must too once
   `UYREN_GOOGLE_REQUIRE_NONCE=true` (off until the app passes a nonce to Google sign-in).
 - Deleting the account is one signed-in request, `POST /v1/me/delete` (no body, no code, no second sign-in):
   the app asks "are you sure?" itself. At most 5 per learner per hour (`rate_limited`). The old two-step
   endpoints `/v1/me/delete/request` and `/v1/me/delete/confirm` are gone (404).
-- Google token checks are limited per client address (`rate_limited`, 429, with `retry_after_s`).
+- Apple/Google token checks are limited per client address (`rate_limited`, 429, with `retry_after_s`).
 - Deletion closes the account at once (every token stops working). A background job then erases all runs,
-  recordings, reports, mistakes and consents (retried by the sweeper); the same Google account may sign
+  recordings, reports, mistakes and consents (retried by the sweeper); the same Apple/Google account may sign
   up anew as a new learner.
 
 ## Billing (billing module)

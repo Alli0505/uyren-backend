@@ -24,7 +24,7 @@ class User(Timestamped, Base):
 
 
 class AuthIdentity(Timestamped, Base):
-    """A Google account linked to a learner. One provider account = one learner."""
+    """An Apple or Google account linked to a learner. One provider account = one learner."""
 
     __tablename__ = "auth_identities"
     __table_args__ = (UniqueConstraint("provider", "subject", name="uq_auth_identities_provider_subject"),)

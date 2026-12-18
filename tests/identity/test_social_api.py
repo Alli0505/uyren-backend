@@ -1,3 +1,4 @@
+import hashlib
 import time
 from datetime import UTC, datetime
 
@@ -5,15 +6,17 @@ import httpx
 import pytest
 
 from app.modules.identity.service import AuthService
-from app.modules.identity.social import SocialVerifier
+from app.modules.identity.social import APPLE, SocialVerifier
 from tests.identity.social_keys import jwks_transport, token
 
+APPLE_ID = "kz.uyren.uyren"
 GOOGLE_ID = "123-abc.apps.googleusercontent.com"
 
 
-def install_verifier(app, google_client_ids=(GOOGLE_ID,)):
+def install_verifier(app, google_client_ids=(GOOGLE_ID,), apple_client_ids=(APPLE_ID,)):
     app.state.social_verifier = SocialVerifier(
         httpx.AsyncClient(transport=jwks_transport()),
+        apple_client_ids=apple_client_ids,
         google_client_ids=google_client_ids,
         clock=app.state.clock,
     )
@@ -58,10 +61,32 @@ async def test_disabled_provider_is_reported(app, client):
     assert response.status_code == 404 and response.json()["error"]["code"] == "provider_disabled"
 
 
-async def test_apple_sign_in_is_refused(client):
-    response = await client.post("/v1/auth/social", json={**google_body(), "provider": "apple"})
+def apple_body(sub="000123.abc", nonce="n-1"):
+    signed = token(APPLE.issuers[0], APPLE_ID, sub=sub, nonce=hashlib.sha256(nonce.encode()).hexdigest())
+    return {"provider": "apple", "id_token": signed, "nonce": nonce}
 
-    assert response.status_code == 422
+
+async def test_apple_sign_in_creates_a_learner_once(client):
+    first = (await client.post("/v1/auth/social", json=apple_body())).json()["data"]
+    second = (await client.post("/v1/auth/social", json=apple_body())).json()["data"]
+
+    assert first["user"]["is_new"] is True
+    assert second["user"]["is_new"] is False and second["user"]["id"] == first["user"]["id"]
+
+
+async def test_the_same_subject_on_apple_and_google_is_two_learners(client):
+    apple = (await client.post("/v1/auth/social", json=apple_body(sub="same"))).json()["data"]
+    google = (await client.post("/v1/auth/social", json=google_body(sub="same"))).json()["data"]
+
+    assert apple["user"]["id"] != google["user"]["id"]
+
+
+async def test_apple_without_a_configured_app_is_disabled(app, client):
+    install_verifier(app, apple_client_ids=())
+
+    response = await client.post("/v1/auth/social", json=apple_body())
+
+    assert response.status_code == 404 and response.json()["error"]["code"] == "provider_disabled"
 
 
 async def test_a_deleted_social_account_signs_up_fresh(app, client):

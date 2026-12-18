@@ -7,8 +7,11 @@ Learner data and recordings stay on this VM (see the architecture doc, "Hosting,
 
 - [ ] A Kazakhstan provider and a VM: Ubuntu 24.04, 4 vCPU / 8 GB to start, a separate data disk for Docker volumes.
 - [ ] A domain for the API (e.g. `api.uyren.kz`) pointing at the VM.
-- [ ] **Google sign-in app ids** (`UYREN_GOOGLE_CLIENT_IDS`): the only way to sign in. There is no Apple and no
-      SMS sign-in, so no SMS provider is needed; with the list empty nobody can sign in.
+- [ ] **Apple and Google sign-in app ids** (`UYREN_APPLE_CLIENT_IDS`: the iOS bundle id `kz.uyren.uyren`;
+      `UYREN_GOOGLE_CLIENT_IDS`): the only ways to sign in. There is no SMS sign-in, so no SMS provider is
+      needed; with both lists empty nobody can sign in.
+- [ ] Apple sign-in also requires revoking Apple tokens when an account is deleted (App Store rule); that needs
+      the Apple key from your developer account and is not built yet.
 - [ ] Keys you choose to enable: Soniox. Anthropic and Azure come later.
 - [ ] Off-site backup storage (a second provider or bucket in Kazakhstan).
 
@@ -54,7 +57,7 @@ that changes the schema is rolled back by restoring the backup taken just before
 Build `uyren-backend:smoke`, create `deploy/.env.prod` with `UYREN_VERSION=smoke`, then in `deploy/` run
 `docker compose -f docker-compose.prod.yml -f docker-compose.smoke.yml up -d postgres redis migrate api worker`
 and `curl -s localhost:8180/health`. The smoke override runs in `dev` mode, so the laptop needs no
-production secrets (add `UYREN_DEV_SOCIAL_SIGN_IN=true` to sign in without Google); never use it on a server. Take it down with the same two files and `down` with volumes.
+production secrets (add `UYREN_DEV_SOCIAL_SIGN_IN=true` to sign in without Apple/Google); never use it on a server. Take it down with the same two files and `down` with volumes.
 
 ## Monitoring (Prometheus and Alertmanager)
 

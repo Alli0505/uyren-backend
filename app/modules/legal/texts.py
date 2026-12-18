@@ -41,7 +41,8 @@ PRIVACY: dict[Lang, tuple[Section, ...]] = {
         (
             "1. What we collect",
             (
-                "Your Google account ID, when you sign in with Google. We do not get your Google password.",
+                "Your Apple or Google account ID, depending on how you sign in. We do not ask Apple for your name or "
+                "email, and we never get your Apple or Google password.",
                 "What you tell us: your name, goals and year of birth, and your consent.",
                 "Your learning: voice recordings of your answers, their text, the texts you write, your reports, "
                 "level and progress.",
@@ -105,7 +106,8 @@ PRIVACY: dict[Lang, tuple[Section, ...]] = {
         (
             "1. Не жинаймыз",
             (
-                "Google арқылы кірсеңіз — Google аккаунтыңыздың идентификаторы. Google құпиясөзіңізді алмаймыз.",
+                "Қалай кіргеніңізге қарай Apple немесе Google аккаунтыңыздың идентификаторы. Apple-дан атыңызды не "
+                "email-іңізді сұрамаймыз, Apple не Google құпиясөзіңізді ешқашан алмаймыз.",
                 "Өзіңіз айтқан мәлімет: атыңыз, мақсаттарыңыз, туған жылыңыз және келісіміңіз.",
                 "Оқуыңыз: жауаптарыңыздың дауыс жазбалары, олардың мәтіні, жазған мәтіндеріңіз, есептеріңіз, "
                 "деңгейіңіз бен прогресіңіз.",
@@ -170,7 +172,8 @@ PRIVACY: dict[Lang, tuple[Section, ...]] = {
         (
             "1. Что мы собираем",
             (
-                "Идентификатор вашего аккаунта Google, если вы входите через Google. Пароль от Google мы не получаем.",
+                "Идентификатор вашего аккаунта Apple или Google — в зависимости от способа входа. Имя и email у Apple "
+                "мы не запрашиваем, пароли от Apple и Google не получаем.",
                 "Что вы сообщаете сами: имя, цели, год рождения и ваше согласие.",
                 "Ваше обучение: записи голоса с ответами, их текст, написанные вами тексты, отчёты, уровень и "
                 "прогресс.",
@@ -240,7 +243,8 @@ TERMS: dict[Lang, tuple[Section, ...]] = {
         (
             "1. Your account",
             (
-                "You sign in with Google. The account is for one person; keep your device and Google account safe. "
+                "You sign in with Apple or Google. The account is for one person; keep your device and that account "
+                "safe. "
                 "Uyren is for learners aged 14 and over; under 18, a parent or guardian must agree too.",
             ),
         ),
@@ -305,7 +309,8 @@ TERMS: dict[Lang, tuple[Section, ...]] = {
         (
             "1. Аккаунтыңыз",
             (
-                "Google арқылы кіресіз. Аккаунт бір адамға арналған; құрылғыңыз бен Google аккаунтыңызды қорғаңыз. "
+                "Apple немесе Google арқылы кіресіз. Аккаунт бір адамға арналған; құрылғыңыз бен сол аккаунтты "
+                "қорғаңыз. "
                 "Uyren 14 жастан асқан оқушыларға арналған; 18 жасқа дейін ата-ана немесе қамқоршы да келісуі керек.",
             ),
         ),
@@ -373,8 +378,8 @@ TERMS: dict[Lang, tuple[Section, ...]] = {
         (
             "1. Ваш аккаунт",
             (
-                "Вы входите через Google. Аккаунт предназначен для одного человека; берегите своё устройство и "
-                "аккаунт Google. Uyren — для учащихся от 14 лет; до 18 лет согласие даёт и родитель или опекун.",
+                "Вы входите через Apple или Google. Аккаунт предназначен для одного человека; берегите своё устройство "
+                "и этот аккаунт. Uyren — для учащихся от 14 лет; до 18 лет согласие даёт и родитель или опекун.",
             ),
         ),
         (

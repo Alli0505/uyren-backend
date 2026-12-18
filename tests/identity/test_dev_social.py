@@ -1,4 +1,4 @@
-"""Dev sign-in (UYREN_DEV_SOCIAL_SIGN_IN): `dev:<id>` stands in for a Google token on a laptop."""
+"""Dev sign-in (UYREN_DEV_SOCIAL_SIGN_IN): `dev:<id>` stands in for an Apple/Google token on a laptop."""
 
 import httpx
 import pytest
@@ -12,6 +12,7 @@ from tests.prod_settings import PROD
 def install_verifier(app, accept_dev_tokens):
     app.state.social_verifier = SocialVerifier(
         httpx.AsyncClient(),
+        apple_client_ids=(),
         google_client_ids=(),
         clock=app.state.clock,
         accept_dev_tokens=accept_dev_tokens,

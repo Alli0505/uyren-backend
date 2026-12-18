@@ -1,4 +1,4 @@
-"""Sign-in with Google, and refresh-token rotation with reuse detection."""
+"""Sign-in with Apple or Google, and refresh-token rotation with reuse detection."""
 
 import uuid
 from datetime import timedelta

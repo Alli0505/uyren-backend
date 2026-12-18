@@ -1,4 +1,4 @@
-"""Sign-in limits per client address, kept in Redis: Google token checks per hour and new accounts
+"""Sign-in limits per client address, kept in Redis: Apple/Google token checks per hour and new accounts
 per day. Fail closed: with Redis down, sign-in answers an error instead of going unlimited."""
 
 from redis.asyncio import Redis
@@ -15,7 +15,7 @@ class SignInLimiter:
         self._count = redis.register_script(COUNT_SCRIPT)
 
     async def limit_social(self, ip: str) -> None:
-        """Counts one Google token check; over the hourly limit answers `rate_limited` (429)."""
+        """Counts one Apple/Google token check; over the hourly limit answers `rate_limited` (429)."""
         count, ttl = await self._count(keys=[f"social:rate:ip:{ip}"], args=[HOUR_S])
         if int(count) > self._settings.social_per_ip_per_hour:
             raise AppError(
