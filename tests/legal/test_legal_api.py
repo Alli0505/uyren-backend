@@ -1,0 +1,41 @@
+import pytest
+
+from app.modules.legal.texts import CONTACT, DOCUMENTS, LANGS, PAGES, TITLES
+
+
+@pytest.mark.parametrize("lang", ["en", "kk", "ru"])
+@pytest.mark.parametrize("page", ["privacy", "terms"])
+async def test_each_page_is_a_pdf_in_each_language(client, page, lang):
+    response = await client.get(f"/legal/{lang}/{page}.pdf")
+
+    assert response.status_code == 200
+    assert response.headers["content-type"] == "application/pdf"
+    assert response.content.startswith(b"%PDF")
+    # Opened in the phone's viewer, not saved as a download.
+    assert response.headers["content-disposition"].startswith("inline")
+
+
+async def test_no_sign_in_is_needed(client):
+    # The links sit on Welcome, before anyone signs in, and the stores open them too.
+    assert (await client.get("/legal/kk/privacy.pdf")).status_code == 200
+
+
+@pytest.mark.parametrize("path", ["/legal/de/privacy.pdf", "/legal/kk/cookies.pdf", "/legal/kk/privacy"])
+async def test_unknown_language_or_page_is_not_found(client, path):
+    assert (await client.get(path)).status_code in (404, 422)
+
+
+def test_every_document_has_every_language_and_a_contact():
+    for page in PAGES:
+        assert set(TITLES[page]) == set(LANGS)
+        for lang in LANGS:
+            text = " ".join(p for _, paragraphs in DOCUMENTS[page][lang] for p in paragraphs)
+            assert CONTACT in text
+
+
+@pytest.mark.parametrize("lang", ["en", "kk", "ru"])
+def test_the_policy_says_the_data_is_in_the_eu_not_kazakhstan(lang):
+    where = {"en": "European Union", "kk": "Еуропалық Одақ", "ru": "Европейском союзе"}[lang]
+    text = " ".join(p for _, paragraphs in DOCUMENTS["privacy"][lang] for p in paragraphs)
+
+    assert where in text
