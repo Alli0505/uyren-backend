@@ -256,3 +256,20 @@ async def test_accepting_again_when_already_granted_adds_no_row(app, client, aut
     assert first.json()["data"] == again.json()["data"] == {"status": "granted"}
     async with app.state.sessionmaker() as session:
         assert await session.scalar(select(func.count()).select_from(Consent)) == 1
+
+
+@pytest.mark.parametrize(
+    ("lang", "where", "not_there"),
+    [
+        ("en", "servers in the European Union", "Kazakhstan"),
+        ("kk", "Еуропалық Одақтағы серверлерде", "Қазақстандағы"),
+        ("ru", "серверах в Европейском союзе", "Казахстане"),
+    ],
+)
+async def test_consent_says_where_the_data_really_is(client, lang, where, not_there):
+    data = (await client.get(f"/v1/consent/current?lang={lang}")).json()["data"]
+
+    assert where in data["body_md"]
+    assert not_there not in data["body_md"]
+    assert data["version"] == "2026-12-v3-draft"
+    assert {p["name"]: p["country"] for p in data["processors"]}["Microsoft Azure"] == "UK"

@@ -31,7 +31,7 @@ TokenPair = {
 }
 Me = {
   "id": "uuid",
-  "consent": { "status": "none" | "granted" | "withdrawn", "version": "2026-12-v2-draft" | null },
+  "consent": { "status": "none" | "granted" | "withdrawn", "version": "2026-12-v3-draft" | null },
   "profile": Profile
 }
 ```
