@@ -174,7 +174,7 @@ A set takes about 30 minutes; it is the day's practice.
 - A set finished after midnight (started at 23:50, passed at 00:20) still opens the next set only at the
   following midnight, so a learner never opens two new sets in one Kazakhstan day.
 - **Retries** of missions already done are not limited by this rule; the existing per-hour abuse limits stay.
-- **VIP.** On Firebase's private `vip_user_ids` list (docs/remote-config-v1.md), or with a `vip` flag on the
+- **VIP.** On Firebase's private `vip_users` list (docs/remote-config-v1.md), or with a `vip` flag on the
   learner, kept only in the server's database and set only by a
   server script (`scripts/vip.py <user id>`; `scripts/vip.py find <name>` gives a learner's id), never by the
   API or the app. VIP opens everything (owner, 15 Dec 2026): Plus, every set and every mission of every level

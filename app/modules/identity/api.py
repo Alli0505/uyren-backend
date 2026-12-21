@@ -17,13 +17,15 @@ _logout_limit = Depends(ip_limit("auth_logout", "auth_logout_per_ip_per_minute",
 async def social(body: SocialIn, request: Request, auth: AuthDep, limits: SignInLimitsDep) -> dict:
     ip = client_ip(request)
     await limits.limit_social(ip)
-    subject = await request.app.state.social_verifier.verify(
+    account = await request.app.state.social_verifier.verify_account(
         body.provider,
         body.id_token,
         body.nonce,
         max_age_s=request.app.state.settings.social_sign_in_max_age_s,
     )
-    pair = await auth.social_sign_in(body.provider, subject, ip=ip, invite_code=body.invite_code)
+    pair = await auth.social_sign_in(
+        body.provider, account.subject, ip=ip, invite_code=body.invite_code, email=account.email
+    )
     return envelope(pair.model_dump(mode="json"))
 
 

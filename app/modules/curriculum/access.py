@@ -18,7 +18,7 @@ from app.core.db import HONOUR_DEV_FLAGS
 from app.modules.billing.entitlements import active_plus
 from app.modules.identity.models import User
 from app.modules.progress.days import KZ, local_day
-from app.modules.remote.service import remote_values
+from app.modules.remote.service import on_vip_list, remote_values
 from app.modules.remote.values import RemoteValues
 
 PLUS, TOMORROW = "plus", "tomorrow"
@@ -39,7 +39,7 @@ def dev_flags_honoured(session: AsyncSession) -> bool:
 
 
 async def is_vip(session: AsyncSession, user_id: uuid.UUID, remote: RemoteValues | None = None) -> bool:
-    """Everything is open to the learner: on the private VIP list (Firebase's `vip_user_ids`,
+    """Everything is open to the learner: on the private VIP list (Firebase's `vip_users`,
     docs/remote-config-v1.md, or the `vip` flag set by `scripts/vip.py`), or, on a test server, with their
     own dev flag `dev_open` on. `remote`: the remote settings, when the caller has read them already."""
     row = (await session.execute(select(User.vip, User.dev_open).where(User.id == user_id))).first()
@@ -48,7 +48,7 @@ async def is_vip(session: AsyncSession, user_id: uuid.UUID, remote: RemoteValues
     if row.vip or (row.dev_open and dev_flags_honoured(session)):
         return True
     remote = remote or await remote_values(session)
-    return user_id in remote.vip_user_ids
+    return await on_vip_list(session, user_id, remote)
 
 
 async def set_access(session: AsyncSession, user_id: uuid.UUID, now: datetime) -> SetAccess:

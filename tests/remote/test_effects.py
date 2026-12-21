@@ -29,7 +29,7 @@ class Source:
 
 async def publish(app, **values: str) -> str:
     async with app.state.sessionmaker() as session:
-        return await refresh(session, Source(**values), app.state.clock())
+        return await refresh(session, Source(**values), app.state.clock(), app.state.settings.jwt_secret)
 
 
 async def is_vip(client, auth) -> bool:
@@ -46,12 +46,12 @@ async def test_a_listed_learner_is_vip_until_removed(app, client):
     user_id, auth = await learner(client)
     _, other = await learner(client, "learner-remote-other-1234")
 
-    await publish(app, vip_user_ids=json.dumps({str(user_id): "owner"}))
+    await publish(app, vip_users=json.dumps({str(user_id): "owner"}))
 
     assert await is_vip(client, auth) and not await is_vip(client, other)
     assert await locks(client, auth) == [None, None, None]
     assert (await client.get("/v1/dev/flags", headers=auth)).json()["data"]["vip"] is True
-    await publish(app, vip_user_ids="{}")
+    await publish(app, vip_users="{}")
     assert not await is_vip(client, auth)
 
 
@@ -59,7 +59,7 @@ async def test_the_server_script_flag_is_not_undone_by_firebase(app, client):
     user_id, auth = await learner(client)
     await make_vip(app, user_id)
 
-    await publish(app, vip_user_ids="[]")
+    await publish(app, vip_users="[]")
 
     assert await is_vip(client, auth)
 
@@ -119,7 +119,12 @@ async def test_a_database_error_leaves_the_configured_speaking_limit(app, monkey
 
 async def test_an_outage_keeps_the_last_values(app):
     source = Source(free_sets="4")
-    ctx = {"remote_source": source, "sessionmaker": app.state.sessionmaker, "clock": app.state.clock}
+    ctx = {
+        "remote_source": source,
+        "sessionmaker": app.state.sessionmaker,
+        "clock": app.state.clock,
+        "email_secret": app.state.settings.jwt_secret,
+    }
 
     first, again = await refresh_remote_config(ctx), await refresh_remote_config(ctx)
     source.down = True

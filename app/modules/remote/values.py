@@ -13,6 +13,8 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import Any
 
+from app.modules.identity.email_code import email_code
+
 logger = logging.getLogger("uyren.remote")
 VIP_MAX = 1000
 FREE_SETS_RANGE = (1, 100)
@@ -21,16 +23,31 @@ DAILY_AUDIO_MINUTES_RANGE = (5, 240)
 
 @dataclass(frozen=True)
 class RemoteValues:
-    vip_user_ids: frozenset[uuid.UUID] = frozenset()
+    vip_users: frozenset[str] = frozenset()  # `vip_key`s
     free_sets: int | None = None
     daily_audio_minutes: int | None = None
     new_accounts: bool | None = None
     invite_only: bool | None = None
 
 
-def _ids(raw: str) -> list[str]:
-    """Learner ids as sorted text. Takes `{"<id>": "note"}`, `["<id>"]`, or ids split by commas, spaces or
-    lines. An entry that is not an id is left out and reported; the rest still count."""
+def id_key(user_id: uuid.UUID) -> str:
+    return f"id:{user_id}"
+
+
+def email_key(code: str) -> str:
+    return f"email:{code}"
+
+
+def _vip_key(entry: str, secret: str) -> str:
+    if "@" in entry:
+        return email_key(email_code(secret, entry))
+    return id_key(uuid.UUID(entry))
+
+
+def _vip_users(raw: str, secret: str) -> list[str]:
+    """Sorted keys of the listed people. Each entry is a Google email or a learner id: `{"<entry>": "note"}`,
+    `["<entry>"]`, or entries split by commas, spaces or lines. Addresses become one-way codes here, so none
+    is stored. An entry that is neither is left out and reported; the rest still count."""
     text = raw.strip()
     entries: list[Any] = [part for part in re.split(r"[\s,;]+", text) if part]
     if text[:1] in ("{", "["):
@@ -39,15 +56,15 @@ def _ids(raw: str) -> list[str]:
     bad = 0
     for entry in entries:
         try:
-            good.add(str(uuid.UUID(str(entry))))
+            good.add(_vip_key(str(entry).strip(), secret))
         except ValueError:
             bad += 1
     if bad:
-        logger.error("Firebase vip_user_ids: %d entries are not learner ids and were left out", bad)
+        logger.error("Firebase vip_users: %d entries are not emails or learner ids and were left out", bad)
     if entries and not good:
-        raise ValueError("no learner id in the list")
+        raise ValueError("no email or learner id in the list")
     if len(good) > VIP_MAX:
-        raise ValueError(f"more than {VIP_MAX} ids")
+        raise ValueError(f"more than {VIP_MAX} people")
     return sorted(good)
 
 
@@ -72,19 +89,20 @@ def _switch(raw: str) -> bool:
     raise ValueError("must be true or false")
 
 
-PARSERS: dict[str, Callable[[str], Any]] = {
-    "vip_user_ids": _ids,
-    "free_sets": _whole(FREE_SETS_RANGE),
-    "daily_audio_minutes": _whole(DAILY_AUDIO_MINUTES_RANGE),
-    "new_accounts": _switch,
-    "invite_only": _switch,
-}
+def _parsers(secret: str) -> dict[str, Callable[[str], Any]]:
+    return {
+        "vip_users": lambda raw: _vip_users(raw, secret),
+        "free_sets": _whole(FREE_SETS_RANGE),
+        "daily_audio_minutes": _whole(DAILY_AUDIO_MINUTES_RANGE),
+        "new_accounts": _switch,
+        "invite_only": _switch,
+    }
 
 
-def checked(raw: Mapping[str, str], last_good: Mapping[str, Any]) -> dict[str, Any]:
-    """The values to store. Names we do not know are ignored."""
+def checked(raw: Mapping[str, str], last_good: Mapping[str, Any], secret: str) -> dict[str, Any]:
+    """The values to store. Names we do not know are ignored. `secret` keys the codes of email addresses."""
     result: dict[str, Any] = {}
-    for name, parse in PARSERS.items():
+    for name, parse in _parsers(secret).items():
         if name not in raw:
             continue
         try:
@@ -98,7 +116,7 @@ def checked(raw: Mapping[str, str], last_good: Mapping[str, Any]) -> dict[str, A
 
 def from_stored(stored: Mapping[str, Any]) -> RemoteValues:
     return RemoteValues(
-        vip_user_ids=frozenset(uuid.UUID(i) for i in stored.get("vip_user_ids", ())),
+        vip_users=frozenset(stored.get("vip_users", ())),
         free_sets=stored.get("free_sets"),
         daily_audio_minutes=stored.get("daily_audio_minutes"),
         new_accounts=stored.get("new_accounts"),
