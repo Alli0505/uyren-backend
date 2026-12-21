@@ -12,6 +12,7 @@ from app.core.config import Settings
 from app.core.errors import AppError
 from app.modules.beta.invites import InviteGate, record_use
 from app.modules.identity import repository as repo
+from app.modules.identity.email_code import email_code
 from app.modules.identity.limits import SignInLimiter
 from app.modules.identity.models import AuthIdentity, User
 from app.modules.identity.schemas import TokenPairOut, UserOut
@@ -53,15 +54,18 @@ class AuthService:
         return await self._invites.take(self._session, invite_code, ip, self._clock())
 
     async def social_sign_in(
-        self, provider: str, subject: str, ip: str, invite_code: str | None = None
+        self, provider: str, subject: str, ip: str, invite_code: str | None = None, email: str | None = None
     ) -> TokenPairOut:
-        """`subject` is verified by SocialVerifier. A deleted learner's identity starts a new learner."""
+        """`subject` and `email` are verified by SocialVerifier. A deleted learner's identity starts a new
+        learner. The address itself is not kept, only its code."""
+        code = self._email_code(email)
         identity = await self._live_identity(provider, subject)
         if identity is not None:
+            identity.email_code = code
             return await self._sign_in(identity.user_id, is_new=False)
         invite_id = await self._admit_new_learner(ip, invite_code)
         try:
-            user_id = await self._link_new_learner(provider, subject)
+            user_id = await self._link_new_learner(provider, subject, code)
             if invite_id is not None:
                 await record_use(self._session, invite_id, user_id, self._clock())
         except IntegrityError:
@@ -70,15 +74,23 @@ class AuthService:
             identity = await self._live_identity(provider, subject)
             if identity is None:
                 raise
+            identity.email_code = code
             return await self._sign_in(identity.user_id, is_new=False)
         pair = await self._sign_in(user_id, is_new=True)
         await self._limits.count_new_account(ip)
         return pair
 
+    def _email_code(self, email: str | None) -> str | None:
+        """None for an address we cannot read: that must never stop a sign-in."""
+        try:
+            return email_code(self._settings.jwt_secret, email) if email is not None else None
+        except ValueError:
+            return None
+
     async def _live_identity(self, provider: str, subject: str) -> AuthIdentity | None:
         return await repo.live_identity(self._session, provider, subject)
 
-    async def _link_new_learner(self, provider: str, subject: str) -> uuid.UUID:
+    async def _link_new_learner(self, provider: str, subject: str, code: str | None) -> uuid.UUID:
         user = User()
         self._session.add(user)
         await self._session.flush()
@@ -92,7 +104,7 @@ class AuthService:
                 AuthIdentity.user_id.in_(deleted_learners),
             )
         )
-        self._session.add(AuthIdentity(user_id=user.id, provider=provider, subject=subject))
+        self._session.add(AuthIdentity(user_id=user.id, provider=provider, subject=subject, email_code=code))
         await self._session.flush()
         return user.id
 

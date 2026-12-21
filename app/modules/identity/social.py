@@ -14,6 +14,7 @@ from jwt.algorithms import RSAAlgorithm
 
 from app.core.clock import Clock, system_clock
 from app.core.errors import AppError
+from app.modules.identity.email_code import is_gmail
 
 logger = logging.getLogger("uyren.social")
 KEYS_TTL_S = 3600
@@ -39,6 +40,21 @@ GOOGLE = Provider(
     False,
 )
 PROVIDERS = {p.name: p for p in (APPLE, GOOGLE)}
+
+
+@dataclass(frozen=True)
+class VerifiedAccount:
+    subject: str  # the provider's stable user id (`sub`)
+    email: str | None = None  # only an address Google vouches for
+
+
+def _google_email(claims: dict[str, Any]) -> str | None:
+    """The account's address when Google itself runs it: Gmail, or a Workspace domain (`hd`). Another address
+    on a Google account was only checked once and may belong to someone else by now."""
+    email = claims.get("email")
+    if not isinstance(email, str) or claims.get("email_verified") not in (True, "true"):
+        return None
+    return email if is_gmail(email) or claims.get("hd") else None
 
 
 def _invalid() -> AppError:
@@ -71,11 +87,17 @@ class SocialVerifier:
     async def verify(
         self, provider_name: str, id_token: str, nonce: str | None = None, max_age_s: int | None = None
     ) -> str:
-        """Returns the provider's stable user id (`sub`) for a valid token.
+        """The provider's stable user id (`sub`) for a valid token."""
+        return (await self.verify_account(provider_name, id_token, nonce, max_age_s)).subject
+
+    async def verify_account(
+        self, provider_name: str, id_token: str, nonce: str | None = None, max_age_s: int | None = None
+    ) -> VerifiedAccount:
+        """The account a valid token is for.
 
         `max_age_s` also requires the token to be issued at most that long ago (a fresh sign-in)."""
         if self.accepts_dev_tokens and id_token.startswith(DEV_TOKEN_PREFIX):
-            return self._dev_subject(provider_name, id_token)
+            return VerifiedAccount(self._dev_subject(provider_name, id_token))
         provider = PROVIDERS.get(provider_name)
         audiences = self._audiences.get(provider_name, ())
         if provider is None or not audiences:
@@ -97,7 +119,8 @@ class SocialVerifier:
         self._check_nonce(provider, claims, nonce)
         if max_age_s is not None and self._clock().timestamp() - float(claims["iat"]) > max_age_s:
             raise _invalid()
-        return str(claims["sub"])
+        email = _google_email(claims) if provider is GOOGLE else None
+        return VerifiedAccount(str(claims["sub"]), email)
 
     @staticmethod
     def _dev_subject(provider_name: str, id_token: str) -> str:

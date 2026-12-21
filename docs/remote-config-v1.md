@@ -8,14 +8,14 @@ Firebase Remote Config has two separate templates. We use both, for different th
 | Holds | the VIP list, limits, sign-up | update and maintenance screens |
 | Enforced by | the backend | the app |
 
-**Never put learner ids, keys or anything private in the client template: anyone with the app can read it.**
+**Never put emails, learner ids, keys or anything private in the client template: anyone with the app can read it.**
 A setting that opens content or costs money always goes in the server template.
 
 ## Server template
 
 | Parameter | Type | Values | Effect | Absent |
 | --- | --- | --- | --- | --- |
-| `vip_user_ids` | JSON | `{"<learner id>": "note"}` | those learners are VIP (docs/daily-sets-v1.md) | nobody from Firebase |
+| `vip_users` | String | Gmail addresses, split by commas or new lines | those people are VIP (docs/daily-sets-v1.md) | nobody from Firebase |
 | `free_sets` | Number | 1 to 100 | sets of each level open without Plus | 1 |
 | `daily_audio_minutes` | Number | 5 to 240 | speaking per learner per day | `UYREN_DAILY_AUDIO_MINUTES` |
 | `new_accounts` | Boolean | true / false | false: nobody new can sign up; learners still sign in | open |
@@ -25,16 +25,30 @@ A setting that opens content or costs money always goes in the server template.
   `remote_config` table. The API reads that row, so a request never waits for Firebase.
 - Firebase down, or the key revoked: the last values stay, and the worker logs a warning.
 - A value that does not parse or is out of range keeps the last good value of that parameter (or, if there never was
-  one, counts as absent), and the worker logs an error. A mistyped id in the VIP list is left out; the others count.
+  one, counts as absent), and the worker logs an error. A mistyped entry in the VIP list is left out; the others count.
 - Removing a parameter, or choosing "Use in-app default", goes back to the last column. An empty VIP list takes
   VIP away from everyone who had it from Firebase.
 - Only default values are read. Conditions in the server template are ignored.
 - The `vip` flag of `scripts/vip.py` still works and is separate: a learner is VIP when either says so.
-- The learner id is shown in the app: Profile, "Learner ID" at the bottom, tap to copy. In the note, use a short
-  label, not a person's full name.
 - A key that cannot be read turns this feature off (the worker logs it) and stops nothing else.
-- One Firebase project serves every server that has the key. Learner ids are unique across servers, but the
-  other values apply to all of them. Give the key to a test server only to try the feature.
+- One Firebase project serves every server that has the key, and the values apply to all of them. Give the key to a
+  test server only to try the feature.
+
+### The VIP list
+
+`vip_users` takes, for example, `ali.bek@gmail.com, dana@gmail.com`. It applies within a minute.
+
+- Use the address the person signs in to Uyren with. Capitals, dots and `+tags` in a Gmail address do not matter.
+- Someone can be listed before they join: they are VIP from their first sign-in.
+- Only addresses Google itself runs count: Gmail and Google Workspace. A Google account made with another address
+  (such as mail.ru) must be listed by learner id.
+- Apple does not give us an email. List those people by learner id, in the same list: Profile, "Learner ID",
+  tap to copy.
+- Learners who last signed in before this was added (December 2026) must sign out and in once, or be listed by id.
+- We keep no address. Sign-in stores a keyed one-way code of it (`auth_identities.email_code`, erased with the
+  account), and the worker turns the list into the same codes. The key comes from `UYREN_JWT_SECRET`: after
+  changing that secret, learners listed by email must sign in again.
+- A JSON parameter works too: `{"ali.bek@gmail.com": "note"}`.
 
 ## Client template
 

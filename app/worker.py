@@ -311,7 +311,7 @@ async def refresh_remote_config(ctx: dict[str, Any]) -> str:
     if source is None:
         return "off"
     async with ctx["sessionmaker"]() as session:
-        return await refresh(session, source, ctx["clock"]())
+        return await refresh(session, source, ctx["clock"](), ctx["email_secret"])
 
 
 async def startup(ctx: dict[str, Any]) -> None:
@@ -333,6 +333,7 @@ async def startup(ctx: dict[str, Any]) -> None:
         audio=LocalAudioStore(Path(settings.audio_dir)),
         clock=system_clock,
         retention_days=settings.retention_days,
+        email_secret=settings.jwt_secret,
         queue=ArqGradingQueue(settings.redis_url),
         push_client=push_client,
         push_senders=build_push_senders(settings, push_client),

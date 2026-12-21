@@ -43,6 +43,8 @@ PRIVACY: dict[Lang, tuple[Section, ...]] = {
             (
                 "Your Apple or Google account ID, depending on how you sign in. We do not ask Apple for your name or "
                 "email, and we never get your Apple or Google password.",
+                "If you sign in with Google: a one-way code made from your email address. We do not keep the address "
+                "itself. The code lets us recognise you if we have given your address free access.",
                 "What you tell us: your name, goals and year of birth, and your consent.",
                 "Your learning: voice recordings of your answers, their text, the texts you write, your reports, "
                 "level and progress.",
@@ -114,6 +116,8 @@ PRIVACY: dict[Lang, tuple[Section, ...]] = {
             (
                 "Қалай кіргеніңізге қарай Apple немесе Google аккаунтыңыздың идентификаторы. Apple-дан атыңызды не "
                 "email-іңізді сұрамаймыз, Apple не Google құпиясөзіңізді ешқашан алмаймыз.",
+                "Google арқылы кірсеңіз: email мекенжайыңыздан жасалған біржақты код. Мекенжайдың өзін сақтамаймыз. "
+                "Мекенжайыңызға тегін қолжетімділік берген болсақ, код сізді тануға көмектеседі.",
                 "Өзіңіз айтқан мәлімет: атыңыз, мақсаттарыңыз, туған жылыңыз және келісіміңіз.",
                 "Оқуыңыз: жауаптарыңыздың дауыс жазбалары, олардың мәтіні, жазған мәтіндеріңіз, есептеріңіз, "
                 "деңгейіңіз бен прогресіңіз.",
@@ -187,6 +191,8 @@ PRIVACY: dict[Lang, tuple[Section, ...]] = {
             (
                 "Идентификатор вашего аккаунта Apple или Google — в зависимости от способа входа. Имя и email у Apple "
                 "мы не запрашиваем, пароли от Apple и Google не получаем.",
+                "Если вы входите через Google: односторонний код, полученный из вашего email. Сам адрес мы не храним. "
+                "Код позволяет узнать вас, если мы дали вашему адресу бесплатный доступ.",
                 "Что вы сообщаете сами: имя, цели, год рождения и ваше согласие.",
                 "Ваше обучение: записи голоса с ответами, их текст, написанные вами тексты, отчёты, уровень и "
                 "прогресс.",

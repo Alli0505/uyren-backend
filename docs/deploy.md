@@ -73,7 +73,7 @@ If the public address changes, add the new redirect URI too.
 
 The public page `/legal/{lang}/delete-account` tells people without the app to write to `hello@uyren.kz`
 (those who signed in with Apple, or everyone while Google sign-in on the page is off). We store no
-email address, only the Apple or Google account id, so the sender's address proves nothing: match by the details the
+email address, only the Apple or Google account id and a one-way code of a Google email, so the sender's address proves nothing: match by the details the
 page asks for. The page promises the account is gone within 30 days of the request.
 
 1. Find candidates by name: `uv run python -m scripts.vip find <name>` prints user ids.

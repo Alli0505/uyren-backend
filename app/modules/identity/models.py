@@ -33,6 +33,9 @@ class AuthIdentity(Timestamped, Base):
     user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
     provider: Mapped[str] = mapped_column(String(16))
     subject: Mapped[str] = mapped_column(String(255))
+    # A one-way code of the Google account's email as of the last sign-in (identity/email_code.py); never the
+    # address. None for Apple, and until the first sign-in after this column was added.
+    email_code: Mapped[str | None] = mapped_column(String(64))
 
 
 class RefreshToken(Timestamped, Base):
