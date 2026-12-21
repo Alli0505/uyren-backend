@@ -47,7 +47,7 @@ can send feedback from the app.
     a refused request never uses a slot. Fails open if Redis is down.
   - Counted in `/metrics` as `uyren_feedback_received_total{platform}`.
 - Stored in `feedback` (user, text, rating, screen, app version, platform, run, created). Account deletion
-  erases it.
+  erases it, and so does the retention job after 12 months (`docs/retention-v1.md`).
 - Export for the team: `uv run python -m scripts.beta feedback export --since 2026-11-20 > feedback.csv`
   (from UTC midnight of that date; columns `created_at, learner, rating, screen, app_version, platform, run_id,
   text`; no phone numbers — the learner is their opaque account id). Learners who deleted their account are left

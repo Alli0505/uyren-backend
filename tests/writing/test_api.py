@@ -152,7 +152,13 @@ async def test_queued_attempt_has_no_report_yet(client, learner):
     _, headers = learner
     attempt_id = (await send(client, headers)).json()["data"]["attempt_id"]
     data = (await client.get(f"/v1/writing/attempts/{attempt_id}", headers=headers)).json()["data"]
-    assert data == {"attempt_id": attempt_id, "task_id": "W-A1-01", "status": "queued", "report": None}
+    assert data == {
+        "attempt_id": attempt_id,
+        "task_id": "W-A1-01",
+        "status": "queued",
+        "report": None,
+        "content_erased": False,
+    }
 
 
 async def test_other_learners_attempt_is_404(client, learner):

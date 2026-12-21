@@ -6,6 +6,7 @@ import io
 import shutil
 import uuid
 import wave
+from datetime import datetime
 from pathlib import Path
 from typing import Protocol
 
@@ -26,6 +27,7 @@ class AudioStore(Protocol):
     async def save_turn(self, run_id: uuid.UUID, index: int, wav: bytes) -> str: ...
     async def read(self, key: str) -> bytes: ...
     async def delete_run(self, run_id: uuid.UUID) -> None: ...
+    async def runs_saved_before(self, cutoff: datetime) -> list[uuid.UUID]: ...
 
 
 class LocalAudioStore:
@@ -52,7 +54,33 @@ class LocalAudioStore:
         """A run without recordings is fine; any other failure raises, so the purge is retried."""
         await asyncio.to_thread(_remove_tree, self._path(f"runs/{run_id}"))
 
+    async def runs_saved_before(self, cutoff: datetime) -> list[uuid.UUID]:
+        """Runs that have a folder here whose newest file was written before `cutoff`."""
+        return await asyncio.to_thread(_runs_saved_before, self._root / "runs", cutoff.timestamp())
+
 
 def _remove_tree(path: Path) -> None:
     with contextlib.suppress(FileNotFoundError):
         shutil.rmtree(path)
+
+
+def _runs_saved_before(folder: Path, cutoff: float) -> list[uuid.UUID]:
+    if not folder.is_dir():
+        return []  # nothing was ever recorded
+    found: list[uuid.UUID] = []
+    for path in folder.iterdir():
+        run_id = _run_id(path.name) if path.is_dir() else None
+        # A folder that vanishes meanwhile was erased by someone else.
+        with contextlib.suppress(FileNotFoundError):
+            if run_id is not None and max(p.stat().st_mtime for p in (path, *path.iterdir())) < cutoff:
+                found.append(run_id)
+    return found
+
+
+def _run_id(name: str) -> uuid.UUID | None:
+    """None for a folder we did not make (e.g. a volume's `lost+found`)."""
+    try:
+        run_id = uuid.UUID(name)
+    except ValueError:
+        return None
+    return run_id if str(run_id) == name else None

@@ -31,7 +31,7 @@ TokenPair = {
 }
 Me = {
   "id": "uuid",
-  "consent": { "status": "none" | "granted" | "withdrawn", "version": "2026-12-v3-draft" | null },
+  "consent": { "status": "none" | "granted" | "withdrawn", "version": "2026-12-v4-draft" | null },
   "profile": Profile
 }
 ```
@@ -171,6 +171,8 @@ Open a past report with `GET /v1/runs/{id}/report`. All three answer `not_found`
 - Deletion closes the account at once (every token stops working). A background job then erases all runs,
   recordings, reports, mistakes and consents (retried by the sweeper); the same Apple/Google account may sign
   up anew as a new learner.
+- What a learner said or wrote is erased after 12 months even in a live account; scores and progress stay
+  (`docs/retention-v1.md`).
 
 ## Billing (billing module)
 

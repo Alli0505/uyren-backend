@@ -150,13 +150,15 @@ No corrections; practise words are empty. This is enough to build and test the w
 ## API
 
 - `GET /v1/runs/{run_id}/report` → `{status: "queued" | "running" | "done" | "partial" | "blocked", report?}`;
-  the app polls every 2 s for up to 60 s after `mission_end` (which now carries `run_id`).
+  the app polls every 2 s for up to 60 s after `mission_end` (which now carries `run_id`). Also `content_erased`: true
+  once the run is older than the retention period and only its scores are left (`docs/retention-v1.md`).
 - `GET /v1/mistakes` → the learner's mistake bank, newest first.
 
 ## Storage
 
 - `mission_turns`: run, index, point asked, transcript, languages, rescue, covered, audio key, duration.
 - Turn audio: 16 kHz mono WAV through an `AudioStore` (local folder in dev, S3-compatible storage in
-  Kazakhstan in production), deleted with the account, kept 12 months.
+  Kazakhstan in production), deleted with the account, erased after 12 months
+  (`docs/retention-v1.md`).
 - `assessments`: one per run, status, attempts, report JSON, grader name, timestamps.
 - `mistakes`: user, run, turn, original, better, why kk/ru, next review date, status.

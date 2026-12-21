@@ -48,6 +48,8 @@ class MissionRun(Base):
     turns: Mapped[int] = mapped_column(SmallInteger, default=0)
     points_covered: Mapped[list[str]] = mapped_column(JSONB, default=list)
     points_total: Mapped[int] = mapped_column(SmallInteger, default=0)
+    # When the retention job erased what the learner said or wrote (docs/retention-v1.md); None = still here.
+    content_erased_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class MissionTurn(Base):

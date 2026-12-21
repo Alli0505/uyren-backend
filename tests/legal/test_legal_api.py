@@ -1,5 +1,6 @@
 import pytest
 
+from app.modules.consent.texts import current_text
 from app.modules.legal.texts import CONTACT, DOCUMENTS, LANGS, PAGES, TITLES
 
 
@@ -39,3 +40,20 @@ def test_the_policy_says_the_data_is_in_the_eu_not_kazakhstan(lang):
     text = " ".join(p for _, paragraphs in DOCUMENTS["privacy"][lang] for p in paragraphs)
 
     assert where in text
+
+
+@pytest.mark.parametrize(
+    ("lang", "limit", "stays"),
+    [
+        ("en", "12 months", "level, scores"),
+        ("kk", "12 ай", "деңгейіңіз, ұпайларыңыз"),
+        ("ru", "12 месяцев", "уровень, баллы"),
+    ],
+)
+def test_the_texts_say_what_is_erased_after_12_months_and_what_stays(lang, limit, stays):
+    """The nightly job erases content and keeps progress (docs/retention-v1.md): both texts must say so."""
+    policy = " ".join(p for _, paragraphs in DOCUMENTS["privacy"][lang] for p in paragraphs).lower()
+    consent = current_text().body_md[lang].lower()
+
+    assert limit in policy and stays in policy
+    assert limit in consent and stays in consent

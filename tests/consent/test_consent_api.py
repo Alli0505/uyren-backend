@@ -271,5 +271,5 @@ async def test_consent_says_where_the_data_really_is(client, lang, where, not_th
 
     assert where in data["body_md"]
     assert not_there not in data["body_md"]
-    assert data["version"] == "2026-12-v3-draft"
+    assert data["version"] == "2026-12-v4-draft"
     assert {p["name"]: p["country"] for p in data["processors"]}["Microsoft Azure"] == "UK"

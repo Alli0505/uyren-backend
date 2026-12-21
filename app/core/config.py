@@ -111,6 +111,9 @@ class Settings(BaseSettings):
 
     # Learners' turn recordings (local folder in development; object storage in production).
     audio_dir: str = "var/audio"
+    # Days a learner's content is kept before the nightly job erases it (docs/retention-v1.md). The privacy
+    # policy and the consent text promise 12 months, so a longer period is refused.
+    retention_days: int = Field(default=365, ge=30, le=365)
 
     # Writing (docs/writing-v1.md): the share of 4-word runs copied from the model answer at which a text is
     # refused as copied. What a learner may start is decided by daily sets (docs/daily-sets-v1.md).

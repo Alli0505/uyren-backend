@@ -134,6 +134,8 @@ async def placement_result(session: AsyncSession, user_id: uuid.UUID, run_id: uu
         or run.user_id != user_id
         or run.tilmate_task_id != PLACEMENT_TASK_ID
         or run.finished_at is None
+        # The steps are worked out from the transcript: without it they would show the lowest level.
+        or run.content_erased_at is not None
     ):
         raise AppError("not_found", "No such placement", 404)
     placement = await _placement_of(session, run_id)
