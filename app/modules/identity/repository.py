@@ -6,11 +6,20 @@ from datetime import datetime
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.modules.identity.models import RefreshToken, User
+from app.modules.identity.models import AuthIdentity, RefreshToken, User
 
 
 async def get_user(session: AsyncSession, user_id: uuid.UUID) -> User | None:
     return await session.scalar(select(User).where(User.id == user_id, User.deleted_at.is_(None)))
+
+
+async def live_identity(session: AsyncSession, provider: str, subject: str) -> AuthIdentity | None:
+    """The link from an Apple/Google account to its learner; None when there is no such live learner."""
+    return await session.scalar(
+        select(AuthIdentity)
+        .join(User, User.id == AuthIdentity.user_id)
+        .where(AuthIdentity.provider == provider, AuthIdentity.subject == subject, User.deleted_at.is_(None))
+    )
 
 
 async def add_refresh_token(

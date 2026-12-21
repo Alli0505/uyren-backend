@@ -18,6 +18,7 @@ from app.core.db import make_engine, make_sessionmaker
 from app.core.errors import envelope, install_error_handlers
 from app.core.logs import quiet_http_logs
 from app.modules.account import api as account_api
+from app.modules.account import web as account_web
 from app.modules.answers import api as answers_api
 from app.modules.answers.audio import Transcoder
 from app.modules.assessment import api as assessment_api
@@ -174,6 +175,7 @@ def create_app(
     app.include_router(identity_api.router)
     app.include_router(consent_api.router)
     app.include_router(legal_api.router)
+    app.include_router(account_web.router)
     app.include_router(me.router)
     app.include_router(mission_ws.router)
     app.include_router(curriculum_api.router)

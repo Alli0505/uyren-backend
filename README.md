@@ -32,4 +32,5 @@ uv run ruff check . && uv run ruff format --check .
 - Apple/Google sign-in (`POST /v1/auth/social`) with per-address hourly limits. There is no phone/SMS sign-in.
 - JWT access tokens (15 min) and opaque refresh tokens (30 days) with rotation and reuse detection.
 - Consent: versioned text (DRAFT until legal review), adult and parent-confirmed flows, withdrawal.
-- Account deletion with one signed-in request (`POST /v1/me/delete`).
+- Account deletion with one signed-in request (`POST /v1/me/delete`), and a public page about it for people without
+  the app (`GET /legal/{en,kk,ru}/delete-account`).

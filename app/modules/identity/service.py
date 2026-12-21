@@ -70,13 +70,7 @@ class AuthService:
         return pair
 
     async def _live_identity(self, provider: str, subject: str) -> AuthIdentity | None:
-        return await self._session.scalar(
-            select(AuthIdentity)
-            .join(User, User.id == AuthIdentity.user_id)
-            .where(
-                AuthIdentity.provider == provider, AuthIdentity.subject == subject, User.deleted_at.is_(None)
-            )
-        )
+        return await repo.live_identity(self._session, provider, subject)
 
     async def _link_new_learner(self, provider: str, subject: str) -> uuid.UUID:
         user = User()
