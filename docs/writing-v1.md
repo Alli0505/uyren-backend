@@ -188,7 +188,8 @@ server, with tilmate's report.
   graded attempts, null before any).
 - `finished_days` (streak, week) and history totals include days with a graded writing attempt. Reminders: a counted
   writing attempt today counts as today's mission (the learner used their slot; no "speak today" nudge).
-- Account purge erases `writing_attempts`.
+- Account purge erases `writing_attempts`; after 12 months only scores are left, and the attempt answers
+  `content_erased: true` (`docs/retention-v1.md`).
 
 ### App (uyren-mobile)
 

@@ -13,7 +13,7 @@ LANGS: tuple[Lang, ...] = ("en", "kk", "ru")
 PAGES: tuple[Page, ...] = ("privacy", "terms")
 
 CONTACT = "hello@uyren.kz"
-UPDATED = {"en": "18 December 2026", "kk": "2026 жылғы 18 желтоқсан", "ru": "18 декабря 2026 г."}
+UPDATED = {"en": "21 December 2026", "kk": "2026 жылғы 21 желтоқсан", "ru": "21 декабря 2026 г."}
 
 Section = tuple[str, tuple[str, ...]]
 
@@ -72,8 +72,14 @@ PRIVACY: dict[Lang, tuple[Section, ...]] = {
         (
             "4. How long",
             (
-                "We keep your recordings and data for 12 months, or until you delete your account. In the app, "
-                "Profile → Delete account erases your data; this finishes within 30 days.",
+                "For 12 months we keep what you say and write: your voice recordings and their text, the texts you "
+                "write, your listening and reading answers, your saved mistakes, the comments in your "
+                "reports and the feedback you send us. Then it is erased automatically; this finishes within 30 days.",
+                "Your account, profile, level, scores, lesson dates, progress and word list stay until you delete your "
+                "account, so that you do not lose your progress. Your consent, reminder settings and subscription "
+                "status stay as long.",
+                "You do not have to wait: in the app, Profile → Delete account erases your data; this finishes within "
+                "30 days.",
             ),
         ),
         (
@@ -138,8 +144,15 @@ PRIVACY: dict[Lang, tuple[Section, ...]] = {
         (
             "4. Қанша уақыт",
             (
-                "Жазбалар мен деректерді 12 ай немесе аккаунтыңызды өшіргенге дейін сақтаймыз. Қосымшада "
-                "Профиль → Аккаунтты өшіру деректеріңізді өшіреді; бұл 30 күн ішінде аяқталады.",
+                "Айтқаныңыз бен жазғаныңызды 12 ай сақтаймыз: дауыс жазбалары және олардың мәтіні, жазған "
+                "мәтіндеріңіз, тыңдалым мен оқылым жаттығуларындағы жауаптарыңыз, сақталған қателеріңіз, "
+                "есептеріңіздегі түсініктемелер және бізге жіберген пікірлеріңіз. Содан кейін олар автоматты түрде "
+                "өшіріледі; бұл 30 күн ішінде аяқталады.",
+                "Прогресіңіз жоғалмауы үшін аккаунтыңыз, профиліңіз, деңгейіңіз, ұпайларыңыз, сабақ күндері, "
+                "прогресіңіз және сөздер тізіміңіз аккаунтты өшіргеніңізге дейін сақталады. Келісіміңіз, еске салу "
+                "баптаулары және жазылым күйі де сонша уақыт сақталады.",
+                "Күтудің қажеті жоқ: қосымшада Профиль → Аккаунтты өшіру деректеріңізді өшіреді; бұл 30 күн ішінде "
+                "аяқталады.",
             ),
         ),
         (
@@ -204,8 +217,14 @@ PRIVACY: dict[Lang, tuple[Section, ...]] = {
         (
             "4. Как долго",
             (
-                "Мы храним записи и данные 12 месяцев или до удаления аккаунта. В приложении Профиль → Удалить "
-                "аккаунт стирает ваши данные; это завершается в течение 30 дней.",
+                "12 месяцев мы храним то, что вы говорите и пишете: записи голоса и их текст, написанные вами тексты, "
+                "ваши ответы в заданиях на аудирование и чтение, сохранённые ошибки, комментарии в отчётах и отзывы, "
+                "которые вы нам отправили. Затем они удаляются автоматически; это завершается в течение 30 дней.",
+                "Аккаунт, профиль, уровень, баллы, даты занятий, прогресс и список слов хранятся, пока вы не удалите "
+                "аккаунт, чтобы ваш прогресс не потерялся. Столько же хранятся ваше согласие, настройки напоминаний и "
+                "статус подписки.",
+                "Ждать не обязательно: в приложении Профиль → Удалить аккаунт стирает ваши данные; это завершается в "
+                "течение 30 дней.",
             ),
         ),
         (

@@ -1,5 +1,7 @@
-"""Background worker: grades finished missions and sent texts, purges deleted accounts and sends push
-reminders. Run with `uv run arq app.worker.WorkerSettings`."""
+"""Background worker: grades finished missions and sent texts, purges deleted accounts, sends push
+reminders and erases learner content older than the retention period.
+
+Run with `uv run arq app.worker.WorkerSettings`."""
 
 import logging
 import uuid
@@ -45,6 +47,7 @@ from app.modules.reminders import models as _reminders_models  # noqa: F401
 from app.modules.reminders.factory import build_push_senders
 from app.modules.reminders.job import JOB_TIMEOUT_S as REMINDERS_TIMEOUT_S
 from app.modules.reminders.job import send_reminders
+from app.modules.retention.erase import erase_expired
 from app.modules.speech.audio_store import LocalAudioStore
 from app.modules.speech.factory import build_scorer, build_transcriber
 from app.modules.writing import models as _writing_models  # noqa: F401
@@ -65,6 +68,7 @@ STUCK_RUNNING_AFTER = timedelta(seconds=JOB_TIMEOUT_S + 60)
 SWEEP_BATCH = 100
 PURGE_RETRY_BUCKET_S = 600
 LIBRARY_SYNC_TIMEOUT_S = 1800
+RETENTION_TIMEOUT_S = 3600  # a run cut short goes on the next night: every row is its own transaction
 
 
 async def grade_run(ctx: dict[str, Any], run_id: str) -> str:
@@ -281,6 +285,24 @@ async def sync_library_job(ctx: dict[str, Any]) -> list[str]:
     return [f"{r.source}:{r.version}:{r.written}w/{r.retired}r" for r in results if r.changed]
 
 
+async def erase_expired_job(ctx: dict[str, Any]) -> dict[str, int]:
+    """Nightly: erases learner content older than the retention period (docs/retention-v1.md). What failed is
+    tried again after a pause; after the last try it waits for the next night, which finds it again."""
+    try:
+        result = await erase_expired(ctx["sessionmaker"], ctx["audio"], ctx["clock"](), ctx["retention_days"])
+        summary = {**result.erased, "failed": result.failed}
+    except Exception:
+        logger.exception("The retention job stopped")
+        summary = {"failed": 1}
+    logger.info("Retention job (try %s): %s", ctx["job_try"], summary)
+    if summary["failed"]:
+        attempt = ctx["job_try"]
+        if attempt < MAX_TRIES:
+            raise Retry(defer=BACKOFF_S[attempt - 1])
+        logger.error("Expired content was not fully erased after %s tries; trying the next night", attempt)
+    return summary
+
+
 async def startup(ctx: dict[str, Any]) -> None:
     settings = get_settings()
     quiet_http_logs()
@@ -299,6 +321,7 @@ async def startup(ctx: dict[str, Any]) -> None:
         scorer=build_scorer(settings, vendor_client),
         audio=LocalAudioStore(Path(settings.audio_dir)),
         clock=system_clock,
+        retention_days=settings.retention_days,
         queue=ArqGradingQueue(settings.redis_url),
         push_client=push_client,
         push_senders=build_push_senders(settings, push_client),
@@ -320,6 +343,8 @@ class WorkerSettings:
         cron(send_reminders, minute=0, second=0, timeout=REMINDERS_TIMEOUT_S),  # the top of every hour
         # 21:30 UTC = 02:30 in Almaty, when nobody is learning; grammar alone is ~60 pages of 500 rows.
         cron(sync_library_job, hour=21, minute=30, second=0, timeout=LIBRARY_SYNC_TIMEOUT_S),
+        # 22:30 UTC = 03:30 in Almaty, after the library sync.
+        cron(erase_expired_job, hour=22, minute=30, second=0, timeout=RETENTION_TIMEOUT_S),
     ]
     on_startup = startup
     on_shutdown = shutdown

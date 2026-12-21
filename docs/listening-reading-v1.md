@@ -133,7 +133,7 @@ into the path as missions of their own.
   `recent_score` (share right over the last 5 runs of that skill, repeats included, null before any).
 - `GET /v1/progress`: `finished_days` (streaks, week) include days with a finished comprehension run; the mission
   total in history counts them; reminders (`reminders/due.py`) keep checking speaking runs only.
-- Account purge erases `comprehension_runs`.
+- Account purge erases `comprehension_runs`; `answers` are emptied after 12 months (`docs/retention-v1.md`).
 
 ### App
 

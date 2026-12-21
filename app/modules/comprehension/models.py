@@ -30,3 +30,5 @@ class ComprehensionRun(Base):
     # The item's payload hash when marked.
     item_hash: Mapped[str] = mapped_column(String(64))
     finished_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    # When the retention job erased what the learner said or wrote (docs/retention-v1.md); None = still here.
+    content_erased_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

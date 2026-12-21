@@ -132,7 +132,7 @@ async def test_report_of_an_unfinished_run_says_so(app, client):
 
     data = (await client.get(f"/v1/runs/{run_id}/report", headers=headers)).json()["data"]
 
-    assert data == {"status": "unfinished", "report": None}
+    assert data == {"status": "unfinished", "report": None, "content_erased": False}
 
 
 async def test_sweeper_grades_finished_runs_that_never_got_an_assessment_row(app, client, clock):

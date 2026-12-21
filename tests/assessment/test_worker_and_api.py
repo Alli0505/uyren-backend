@@ -96,7 +96,7 @@ async def test_report_endpoint_follows_the_assessment(app, client):
     run_id = await finished_run(app, user_id, GOOD)
 
     queued = (await client.get(f"/v1/runs/{run_id}/report", headers=headers)).json()["data"]
-    assert queued == {"status": "queued", "report": None}
+    assert queued == {"status": "queued", "report": None, "content_erased": False}
 
     await grade_run(ctx_for(app), str(run_id))
     done = (await client.get(f"/v1/runs/{run_id}/report", headers=headers)).json()["data"]

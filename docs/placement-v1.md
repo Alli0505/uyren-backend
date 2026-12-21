@@ -64,7 +64,8 @@ like any other (Dana's voice, turns, transcript), with these differences:
   level chosen or placed after it finished.
 - `GET /v1/runs/{run_id}/placement` → `{"level": "B1", "provisional": true, "steps": [{"level": "A1",
   "point_id": "p1", "words": 7, "passed": true}, …]}` for the learner's own finished placement run;
-  `404 not_found` otherwise (someone else's run, not a placement, unfinished).
+  `404 not_found` otherwise (someone else's run, not a placement, unfinished,
+  or older than 12 months: its transcript is erased, `docs/retention-v1.md`; the learner's level stays).
 
 ## Limits
 

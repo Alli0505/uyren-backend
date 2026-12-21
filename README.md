@@ -34,3 +34,4 @@ uv run ruff check . && uv run ruff format --check .
 - Consent: versioned text (DRAFT until legal review), adult and parent-confirmed flows, withdrawal.
 - Account deletion with one signed-in request (`POST /v1/me/delete`), and a public page about it for people without
   the app (`GET /legal/{en,kk,ru}/delete-account`).
+- Learner content is erased after 12 months, progress stays (`docs/retention-v1.md`).

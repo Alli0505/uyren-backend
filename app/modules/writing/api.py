@@ -87,6 +87,8 @@ async def get_attempt(attempt_id: uuid.UUID, user: CurrentUser, session: Session
             "task_id": attempt.task_id,
             "status": attempt.status,
             "report": report,
+            # Older than the retention period: only the scores are left (docs/retention-v1.md).
+            "content_erased": attempt.content_erased_at is not None,
         }
     )
 
@@ -116,7 +118,7 @@ async def get_task(task_id: str, user: CurrentUser, session: SessionDep) -> dict
             "task": task_card(task),
             "model": model_view(task) if graded else None,
             "attempts": [attempt_summary(a) for a in attempts],
-            "last_text": attempts[0].text if attempts else None,
+            "last_text": (attempts[0].text or None) if attempts else None,  # None once erased
         }
     )
 

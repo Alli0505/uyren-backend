@@ -40,6 +40,12 @@ Prod sets `UYREN_TILMATE_PUBLISHED_ONLY=true`, so only tasks the tilmate owner h
 Rollback: set `UYREN_VERSION` back and run `up -d` again. Migrations are forward-only in production; a release
 that changes the schema is rolled back by restoring the backup taken just before it.
 
+## Retention
+
+The worker erases learner content older than `UYREN_RETENTION_DAYS` (365, the 12 months the privacy policy promises)
+every night at 22:30 UTC. An error line "Expired content was not fully erased" needs a look: see
+`docs/retention-v1.md`.
+
 ## Backups
 
 - `deploy/backup.sh` from cron at 03:15 nightly: a compressed `pg_dump`, kept 14 days in `deploy/backups/`

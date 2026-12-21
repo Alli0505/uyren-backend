@@ -24,16 +24,18 @@ async def get_report(run_id: uuid.UUID, user: CurrentUser, session: SessionDep) 
     run = await session.get(MissionRun, run_id)
     if run is None or run.user_id != user.id or run.tilmate_task_id == PLACEMENT_TASK_ID:
         raise AppError("not_found", "No such run", 404)  # a level check has no report
+    # True once older than the retention period: only the scores are left (docs/retention-v1.md).
+    erased = {"content_erased": run.content_erased_at is not None}
     if run.finished_at is None:
-        return envelope({"status": "unfinished", "report": None})
+        return envelope({"status": "unfinished", "report": None, **erased})
     assessment = await session.scalar(select(Assessment).where(Assessment.run_id == run_id))
     if assessment is None:
-        return envelope({"status": QUEUED, "report": None})
+        return envelope({"status": QUEUED, "report": None, **erased})
     report = assessment.report
     if assessment.status == DONE and isinstance(report, dict):
         # The history mixes reports, so it is always on the current scale, whatever this report's own is.
         report = {**report, "history": await _history(session, run), "history_max_total": MAX_TOTAL}
-    return envelope({"status": assessment.status, "report": report})
+    return envelope({"status": assessment.status, "report": report, **erased})
 
 
 async def _history(session: SessionDep, run: MissionRun) -> list[float]:

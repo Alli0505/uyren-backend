@@ -64,7 +64,7 @@ async def test_sent_answer_becomes_a_finished_counted_run_queued_for_grading(app
     assert assessment.status == QUEUED
     assert app.state.grading_queue.enqueued == [answer_id]
     report = (await client.get(f"/v1/runs/{answer_id}/report", headers=headers)).json()["data"]
-    assert report == {"status": QUEUED, "report": None}
+    assert report == {"status": QUEUED, "report": None, "content_erased": False}
 
 
 async def test_resending_the_same_answer_is_one_run(app, client):
