@@ -1,12 +1,14 @@
-"""The privacy policy and terms of use as PDFs, open to anyone (the app links them before sign-in)."""
+"""The privacy policy and terms of use as PDFs, and the account-deletion page. Open to anyone: the app links
+the PDFs before sign-in, and Google Play links the page."""
 
 from pathlib import Path
 from typing import Annotated
 
 from fastapi import APIRouter
 from fastapi import Path as PathParam
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, HTMLResponse
 
+from app.modules.legal.delete_account import SECURITY_HEADERS, render_page
 from app.modules.legal.texts import Lang, Page
 
 PDF_DIR = Path(__file__).resolve().parent / "pdfs"
@@ -23,4 +25,13 @@ async def legal_pdf(lang: Annotated[Lang, PathParam()], page: Annotated[Page, Pa
         content_disposition_type="inline",
         filename=f"uyren-{page}-{lang}.pdf",
         headers={"Cache-Control": f"public, max-age={CACHE_SECONDS}"},
+    )
+
+
+@router.head("/{lang}/delete-account", include_in_schema=False)  # link checkers may ask with HEAD
+@router.get("/{lang}/delete-account")
+async def delete_account_page(lang: Annotated[Lang, PathParam()]) -> HTMLResponse:
+    return HTMLResponse(
+        render_page(lang),
+        headers={"Cache-Control": f"public, max-age={CACHE_SECONDS}", **SECURITY_HEADERS},
     )

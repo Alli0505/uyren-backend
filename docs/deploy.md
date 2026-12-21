@@ -52,6 +52,36 @@ that changes the schema is rolled back by restoring the backup taken just before
 - Prove a backup restores, monthly and after every schema change: `./restore-check.sh backups/<file>.dump`
   loads it into a throwaway database and compares row counts. It changes nothing live.
 
+## Deletion requests by email
+
+The public page `/legal/{lang}/delete-account` tells people without the app to write to `hello@uyren.kz`. We store no
+email address, only the Apple or Google account id, so the sender's address proves nothing: match by the details the
+page asks for. The page promises the account is gone within 30 days of the request.
+
+1. Find candidates by name: `uv run python -m scripts.vip find <name>` prints user ids.
+2. Compare each candidate with the email (read only):
+
+   ```sql
+   SELECT u.id, u.created_at, i.provider, p.display_name, l.level,
+          (SELECT birth_year FROM consents c WHERE c.user_id = u.id ORDER BY seq DESC LIMIT 1) AS birth_year,
+          (SELECT max(created_at) FROM refresh_tokens r WHERE r.user_id = u.id) AS last_seen
+   FROM users u
+   JOIN auth_identities i ON i.user_id = u.id
+   LEFT JOIN learner_profiles p ON p.user_id = u.id
+   LEFT JOIN learner_levels l ON l.user_id = u.id
+   WHERE u.id = '<id>' AND u.deleted_at IS NULL;
+   ```
+
+3. Delete only when exactly one account fits every detail. Otherwise write back with a question; do not tell the sender
+   which detail was wrong or what the account holds.
+4. Close it: `UPDATE users SET deleted_at = now() WHERE id = '<id>' AND deleted_at IS NULL;`. The sweeper erases the
+   data within a few minutes; check that `purged_at` is set, then answer the email.
+
+After restoring a backup, delete these accounts again too (see "Backups").
+
+The page also says backup copies last at most 30 days. The nightly dumps here last 14; copies kept elsewhere, and
+Railway's own volume backups, must be gone within 30 days as well.
+
 ## Local smoke test of this stack
 
 Build `uyren-backend:smoke`, create `deploy/.env.prod` with `UYREN_VERSION=smoke`, then in `deploy/` run

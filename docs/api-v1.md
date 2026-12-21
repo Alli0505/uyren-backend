@@ -158,6 +158,10 @@ Open a past report with `GET /v1/runs/{id}/report`. All three answer `not_found`
 - Deleting the account is one signed-in request, `POST /v1/me/delete` (no body, no code, no second sign-in):
   the app asks "are you sure?" itself. At most 5 per learner per hour (`rate_limited`). The old two-step
   endpoints `/v1/me/delete/request` and `/v1/me/delete/confirm` are gone (404).
+- `GET /legal/{en|kk|ru}/delete-account` is a public web page (HTML, no sign-in): the steps in the app, how to ask by
+  email without the app, what is deleted, and what is kept and for how long. Its address goes in Google Play's Data
+  safety form. Words: `app/modules/legal/delete_account_texts.py`; keep them true to `app/modules/account/purge.py`
+  and to the app's button labels. Requests by email are handled as in `docs/deploy.md`, "Deletion requests by email".
 - Apple/Google token checks are limited per client address (`rate_limited`, 429, with `retry_after_s`).
 - Deletion closes the account at once (every token stops working). A background job then erases all runs,
   recordings, reports, mistakes and consents (retried by the sweeper); the same Apple/Google account may sign
