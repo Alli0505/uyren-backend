@@ -10,6 +10,7 @@ import httpx
 from fastapi import FastAPI
 from redis.asyncio import Redis
 from sqlalchemy import select
+from sqlalchemy.exc import SQLAlchemyError
 
 from app.api import me
 from app.core.clock import Clock, system_clock
@@ -64,6 +65,7 @@ from app.modules.profile import models as _profile_models  # noqa: F401  (regist
 from app.modules.progress import api as progress_api
 from app.modules.reminders import api as reminders_api
 from app.modules.reminders import models as _reminders_models  # noqa: F401  (register tables)
+from app.modules.remote.service import remote_values
 from app.modules.review import api as review_api
 from app.modules.review import models as _review_models  # noqa: F401  (register tables)
 from app.modules.speech.audio_store import LocalAudioStore
@@ -127,8 +129,23 @@ def create_app(
     app.state.mission_limiter = RedisSessionSlots(
         app.state.redis, settings.mission_sockets_per_user, app.state.clock, slot_hold_s
     )
+
+    async def remote_audio_minutes() -> int | None:
+        try:
+            async with app.state.sessionmaker() as session:
+                return (await remote_values(session)).daily_audio_minutes
+        except SQLAlchemyError:
+            logging.getLogger("uyren.remote").warning(
+                "Could not read the daily speaking limit", exc_info=True
+            )
+            return None  # the setting decides
+
     app.state.mission_guards = RedisMissionGuards(
-        app.state.redis, lambda: app.state.settings, app.state.clock, slot_hold_s
+        app.state.redis,
+        lambda: app.state.settings,
+        app.state.clock,
+        slot_hold_s,
+        daily_audio_minutes=remote_audio_minutes,
     )
     app.state.mission_quota = DbQuotaGate(app.state.sessionmaker, app.state.clock)
     app.state.checkout_provider = (

@@ -10,7 +10,7 @@ at most once a minute) instead of taking missions down. Sign-in limits stay fail
 """
 
 import uuid
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from typing import Any, Protocol
 
@@ -160,9 +160,18 @@ STT_STREAMS_KEY = "ws:stt_streams"
 class RedisMissionGuards:
     """Reads limits from `settings()` on every call, so a changed setting applies at once."""
 
-    def __init__(self, redis: Any, settings: Callable[[], Settings], clock: Clock, hold_s: float) -> None:
+    def __init__(
+        self,
+        redis: Any,
+        settings: Callable[[], Settings],
+        clock: Clock,
+        hold_s: float,
+        daily_audio_minutes: Callable[[], Awaitable[int | None]] | None = None,
+    ) -> None:
+        """`daily_audio_minutes`: the remote value (docs/remote-config-v1.md); None means the setting."""
         self._redis = redis
         self._settings = settings
+        self._remote_minutes = daily_audio_minutes
         self._clock = clock
         self._slots = _RedisSlots(redis, clock, hold_s)
 
@@ -198,7 +207,9 @@ class RedisMissionGuards:
         except REDIS_DOWN:
             redis_down("audio budget")
             return float("inf")
-        return self._settings().daily_audio_minutes * 60 - used
+        remote = await self._remote_minutes() if self._remote_minutes is not None else None
+        minutes = self._settings().daily_audio_minutes if remote is None else remote
+        return minutes * 60 - used
 
     async def add_audio(self, user_id: uuid.UUID, seconds: float) -> None:
         key = self._audio_key(user_id)

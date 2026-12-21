@@ -31,6 +31,7 @@ async def test_a_new_learner_is_free_and_the_quota_never_limits(client):
             "resets_at": "2026-11-18T19:00:00+00:00",  # midnight in Almaty
         },
         "vip": False,
+        "free_sets": 1,
         "store_subscription": False,
         "offers": OFFERS,
         "checkout": {"kaspi": False},

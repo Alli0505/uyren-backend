@@ -16,6 +16,7 @@ from app.modules.identity.limits import SignInLimiter
 from app.modules.identity.models import AuthIdentity, User
 from app.modules.identity.schemas import TokenPairOut, UserOut
 from app.modules.identity.tokens import AccessTokens, hash_refresh_token, new_refresh_token
+from app.modules.remote.service import remote_values
 
 
 def _invalid() -> AppError:
@@ -39,10 +40,15 @@ class AuthService:
         self._access = AccessTokens(settings, clock)
 
     async def _admit_new_learner(self, ip: str, invite_code: str | None) -> uuid.UUID | None:
-        """Checks run before a new account is made: the per-address cap, and in beta mode an invite, one use
-        of which is taken in this transaction."""
+        """Checks run before a new account is made: the per-address cap, whether sign-up is open, and in beta
+        mode an invite, one use of which is taken in this transaction. Firebase's `new_accounts` and
+        `invite_only` (docs/remote-config-v1.md) come before the settings."""
         await self._limits.check_new_account(ip)
-        if not self._settings.beta_mode or self._invites is None:
+        remote = await remote_values(self._session)
+        if remote.new_accounts is False:
+            raise AppError("signup_unavailable", "New accounts are closed right now. Try again later.", 503)
+        invite_only = self._settings.beta_mode if remote.invite_only is None else remote.invite_only
+        if not invite_only or self._invites is None:
             return None
         return await self._invites.take(self._session, invite_code, ip, self._clock())
 
