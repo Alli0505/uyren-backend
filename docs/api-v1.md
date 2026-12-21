@@ -162,6 +162,11 @@ Open a past report with `GET /v1/runs/{id}/report`. All three answer `not_found`
   email without the app, what is deleted, and what is kept and for how long. Its address goes in Google Play's Data
   safety form. Words: `app/modules/legal/delete_account_texts.py`; keep them true to `app/modules/account/purge.py`
   and to the app's button labels. Requests by email are handled as in `docs/deploy.md`, "Deletion requests by email".
+  With `UYREN_GOOGLE_WEB_CLIENT_ID` set, the page also deletes by signing in with Google, with no app and no scripts:
+  `GET /legal/{lang}/delete-account/google` sends the browser to Google (`openid` scope only), Google posts a signed ID
+  token to `POST /legal/delete-account/google`, which shows the account found, and
+  `POST /legal/{lang}/delete-account/confirm` with its 10-minute ticket closes it as `POST /v1/me/delete` does. Token
+  checks count in the same per-address sign-in limit. Unset: these routes are 404 and the page offers email only.
 - Apple/Google token checks are limited per client address (`rate_limited`, 429, with `retry_after_s`).
 - Deletion closes the account at once (every token stops working). A background job then erases all runs,
   recordings, reports, mistakes and consents (retried by the sweeper); the same Apple/Google account may sign

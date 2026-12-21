@@ -103,6 +103,9 @@ class Settings(BaseSettings):
     # Apple / Google sign-in: the app ids that may appear as the token audience. Empty = provider disabled.
     apple_client_ids: tuple[str, ...] = ()
     google_client_ids: tuple[str, ...] = ()
+    # The web client the public account-deletion page signs in with; one of `google_client_ids`. Unset =
+    # the page offers email only (docs/deploy.md, "Google sign-in on the deletion page").
+    google_web_client_id: str | None = None
     # Local testing: `dev:<account>` is accepted as an Apple/Google token, no provider. Refused in prod.
     dev_social_sign_in: bool = False
 
@@ -155,10 +158,23 @@ class Settings(BaseSettings):
     def _database_url_uses_asyncpg(cls, value: str) -> str:
         return asyncpg_url(value)
 
-    @field_validator("apns_key_id", "apns_team_id", "apns_topic", "azure_speech_region", mode="after")
+    @field_validator(
+        "apns_key_id",
+        "apns_team_id",
+        "apns_topic",
+        "azure_speech_region",
+        "google_web_client_id",
+        mode="after",
+    )
     @classmethod
     def _empty_is_unset(cls, value: str | None) -> str | None:
         return value.strip() or None if value is not None else None
+
+    @model_validator(mode="after")
+    def _web_client_is_accepted(self) -> "Settings":
+        if self.google_web_client_id is not None and self.google_web_client_id not in self.google_client_ids:
+            raise ValueError("UYREN_GOOGLE_WEB_CLIENT_ID must be one of UYREN_GOOGLE_CLIENT_IDS")
+        return self
 
     @model_validator(mode="after")
     def _require_real_secrets_in_prod(self) -> "Settings":

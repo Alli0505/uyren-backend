@@ -48,6 +48,7 @@ ignore = ["S101"]
 "app/modules/consent/texts.py" = ["E501"]  # legal prose, kept one sentence per line
 "app/modules/legal/texts.py" = ["E501"]  # legal prose
 "app/modules/legal/delete_account_texts.py" = ["E501"]  # legal prose
+"app/modules/legal/delete_account_google_texts.py" = ["E501"]  # legal prose
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"

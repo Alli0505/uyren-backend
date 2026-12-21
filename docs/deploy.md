@@ -52,9 +52,21 @@ that changes the schema is rolled back by restoring the backup taken just before
 - Prove a backup restores, monthly and after every schema change: `./restore-check.sh backups/<file>.dump`
   loads it into a throwaway database and compares row counts. It changes nothing live.
 
+## Google sign-in on the deletion page
+
+The page `/legal/{lang}/delete-account` offers "Sign in with Google" once both of these are done, in this order:
+
+1. In the Google Cloud console (APIs & Services → Credentials), open the **web** OAuth client and add to
+   **Authorized redirect URIs**: `<UYREN_PUBLIC_BASE_URL>/legal/delete-account/google` (no language in it).
+2. Set `UYREN_GOOGLE_WEB_CLIENT_ID` to that client's id, which must also be in `UYREN_GOOGLE_CLIENT_IDS` (the API refuses
+   to start otherwise), and deploy. The page is cached for an hour, so the button can take that long to appear.
+
+If the public address changes, add the new redirect URI too.
+
 ## Deletion requests by email
 
-The public page `/legal/{lang}/delete-account` tells people without the app to write to `hello@uyren.kz`. We store no
+The public page `/legal/{lang}/delete-account` tells people without the app to write to `hello@uyren.kz`
+(those who signed in with Apple, or everyone while Google sign-in on the page is off). We store no
 email address, only the Apple or Google account id, so the sender's address proves nothing: match by the details the
 page asks for. The page promises the account is gone within 30 days of the request.
 

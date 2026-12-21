@@ -48,7 +48,7 @@ PAGE_TEXTS: dict[Lang, PageText] = {
     "en": PageText(
         language="English",
         title="Delete your Uyren account",
-        intro="You can delete your account and its data in the Uyren app, or by email if you no longer have the app. "
+        intro="You can delete your account and its data in the Uyren app, or without it as described below. "
         "Removing the app from your phone does not delete the account.",
         subscription_title="Paying for Plus? Cancel it first",
         subscription="Deleting the account does not cancel a store subscription, and the store will keep charging you. "
@@ -61,7 +61,7 @@ PAGE_TEXTS: dict[Lang, PageText] = {
             "Tap <b>Yes, delete</b>.",
         ),
         app_result="The account closes at once.",
-        email_title="Without the app",
+        email_title="Without the app, by email",
         email_intro=f"Write to {CONTACT}. We do not store your email address, so tell us enough to find the account:",
         email_details=(
             "Your name in Uyren",
@@ -104,7 +104,7 @@ PAGE_TEXTS: dict[Lang, PageText] = {
     "kk": PageText(
         language="Қазақша",
         title="Uyren аккаунтын жою",
-        intro="Аккаунтыңыз бен деректеріңізді Uyren қосымшасында, ал қосымша қолыңызда болмаса, email арқылы жоя "
+        intro="Аккаунтыңыз бен деректеріңізді Uyren қосымшасында немесе төменде жазылғандай қосымшасыз жоя "
         "аласыз. Қосымшаны телефоннан өшіру аккаунтты жоймайды.",
         subscription_title="Plus жазылымыңыз бар ма? Алдымен соны тоқтатыңыз",
         subscription="Аккаунтты жою дүкендегі жазылымды тоқтатпайды, дүкен ақы алуды жалғастыра береді. Оны қай "
@@ -117,7 +117,7 @@ PAGE_TEXTS: dict[Lang, PageText] = {
             "<b>Иә, жою</b> түймесін басыңыз.",
         ),
         app_result="Аккаунт бірден жабылады.",
-        email_title="Қосымшасыз",
+        email_title="Қосымшасыз, email арқылы",
         email_intro=f"{CONTACT} поштасына жазыңыз. Біз email мекенжайыңызды сақтамаймыз, сондықтан аккаунтты табу "
         "үшін мыналарды жазыңыз:",
         email_details=(
@@ -160,7 +160,7 @@ PAGE_TEXTS: dict[Lang, PageText] = {
     "ru": PageText(
         language="Русский",
         title="Удалить аккаунт Uyren",
-        intro="Удалить аккаунт и данные можно в приложении Uyren, а если приложения у вас больше нет — по email. "
+        intro="Удалить аккаунт и данные можно в приложении Uyren или без него, как описано ниже. "
         "Если просто убрать приложение с телефона, аккаунт останется.",
         subscription_title="Есть подписка Plus? Сначала отмените её",
         subscription="Удаление аккаунта не отменяет подписку в магазине, и магазин продолжит списывать деньги. "
@@ -173,7 +173,7 @@ PAGE_TEXTS: dict[Lang, PageText] = {
             "Нажмите <b>Да, удалить</b>.",
         ),
         app_result="Аккаунт закроется сразу.",
-        email_title="Без приложения",
+        email_title="Без приложения, по email",
         email_intro=f"Напишите на {CONTACT}. Мы не храним ваш email, поэтому укажите данные, по которым найдём аккаунт:",
         email_details=(
             "Ваше имя в Uyren",

@@ -8,6 +8,7 @@ from fastapi import APIRouter
 from fastapi import Path as PathParam
 from fastapi.responses import FileResponse, HTMLResponse
 
+from app.core.deps import SettingsDep
 from app.modules.legal.delete_account import SECURITY_HEADERS, render_page
 from app.modules.legal.texts import Lang, Page
 
@@ -30,8 +31,8 @@ async def legal_pdf(lang: Annotated[Lang, PathParam()], page: Annotated[Page, Pa
 
 @router.head("/{lang}/delete-account", include_in_schema=False)  # link checkers may ask with HEAD
 @router.get("/{lang}/delete-account")
-async def delete_account_page(lang: Annotated[Lang, PathParam()]) -> HTMLResponse:
+async def delete_account_page(lang: Annotated[Lang, PathParam()], settings: SettingsDep) -> HTMLResponse:
     return HTMLResponse(
-        render_page(lang),
+        render_page(lang, with_google=settings.google_web_client_id is not None),
         headers={"Cache-Control": f"public, max-age={CACHE_SECONDS}", **SECURITY_HEADERS},
     )
