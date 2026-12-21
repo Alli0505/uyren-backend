@@ -22,6 +22,7 @@ from app.modules.placement import models as _placement  # noqa: F401
 from app.modules.practice import models as _practice  # noqa: F401
 from app.modules.profile import models as _profile  # noqa: F401
 from app.modules.reminders import models as _reminders  # noqa: F401
+from app.modules.remote import models as _remote  # noqa: F401
 from app.modules.review import models as _review  # noqa: F401
 from app.modules.writing import models as _writing  # noqa: F401
 

@@ -165,6 +165,8 @@ A set takes about 30 minutes; it is the day's practice.
 - **One new set a day, on every plan.** When a learner passes a set, the next one opens at the next midnight,
   Kazakhstan time (Asia/Almaty, as today's quota). Until then the path shows the next set locked with "Opens
   tomorrow". Missions of the day's set and of sets already passed stay open for retries.
+- **Remote settings.** The number of free sets and the VIP list can also be set from Firebase
+  (docs/remote-config-v1.md); below, "first set only" is the default.
 - **Free plan: the learner's first set only.** A learner without Plus can do every mission of their first set
   (the first set they start, at the level they were placed in). Every later set asks for Plus. Free means the
   whole set: there is no separate count of free missions any more.
@@ -172,7 +174,8 @@ A set takes about 30 minutes; it is the day's practice.
 - A set finished after midnight (started at 23:50, passed at 00:20) still opens the next set only at the
   following midnight, so a learner never opens two new sets in one Kazakhstan day.
 - **Retries** of missions already done are not limited by this rule; the existing per-hour abuse limits stay.
-- **VIP.** A `vip` flag on the learner: a private list kept only in the server's database, set only by a
+- **VIP.** On Firebase's private `vip_user_ids` list (docs/remote-config-v1.md), or with a `vip` flag on the
+  learner, kept only in the server's database and set only by a
   server script (`scripts/vip.py <user id>`; `scripts/vip.py find <name>` gives a learner's id), never by the
   API or the app. VIP opens everything (owner, 15 Dec 2026): Plus, every set and every mission of every level
   at once (`open` = true and `lock` = null on every set; the first mission not done is `now`, every other one

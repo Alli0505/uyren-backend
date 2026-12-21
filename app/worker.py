@@ -47,6 +47,8 @@ from app.modules.reminders import models as _reminders_models  # noqa: F401
 from app.modules.reminders.factory import build_push_senders
 from app.modules.reminders.job import JOB_TIMEOUT_S as REMINDERS_TIMEOUT_S
 from app.modules.reminders.job import send_reminders
+from app.modules.remote.firebase import build_remote_source
+from app.modules.remote.service import refresh
 from app.modules.retention.erase import erase_expired
 from app.modules.speech.audio_store import LocalAudioStore
 from app.modules.speech.factory import build_scorer, build_transcriber
@@ -303,6 +305,15 @@ async def erase_expired_job(ctx: dict[str, Any]) -> dict[str, int]:
     return summary
 
 
+async def refresh_remote_config(ctx: dict[str, Any]) -> str:
+    """Every minute: the settings controlled from Firebase (docs/remote-config-v1.md)."""
+    source = ctx["remote_source"]
+    if source is None:
+        return "off"
+    async with ctx["sessionmaker"]() as session:
+        return await refresh(session, source, ctx["clock"]())
+
+
 async def startup(ctx: dict[str, Any]) -> None:
     settings = get_settings()
     quiet_http_logs()
@@ -325,6 +336,7 @@ async def startup(ctx: dict[str, Any]) -> None:
         queue=ArqGradingQueue(settings.redis_url),
         push_client=push_client,
         push_senders=build_push_senders(settings, push_client),
+        remote_source=build_remote_source(settings, vendor_client),
     )
 
 
@@ -340,6 +352,7 @@ class WorkerSettings:
     cron_jobs = [
         cron(sweep_stuck, second=0),  # every minute
         cron(sweep_writing, second=30),  # every minute, between the run sweeps
+        cron(refresh_remote_config, second=15, run_at_startup=True),  # every minute
         cron(send_reminders, minute=0, second=0, timeout=REMINDERS_TIMEOUT_S),  # the top of every hour
         # 21:30 UTC = 02:30 in Almaty, when nobody is learning; grammar alone is ~60 pages of 500 rows.
         cron(sync_library_job, hour=21, minute=30, second=0, timeout=LIBRARY_SYNC_TIMEOUT_S),

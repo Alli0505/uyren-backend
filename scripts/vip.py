@@ -1,11 +1,14 @@
 """VIP learners: every set and mission of every level opens at once, a level may be chosen at any time and the
-level check has no daily limit (docs/daily-sets-v1.md, "VIP"). The list is private: it lives only in the
-server's database and is changed only by this script.
+level check has no daily limit (docs/daily-sets-v1.md, "VIP"). The list is private: this flag lives only in
+the server's database and is changed only by this script.
 
     uv run python -m scripts.vip <user id>          # make VIP
     uv run python -m scripts.vip <user id> --off    # back to their plan
     uv run python -m scripts.vip list
     uv run python -m scripts.vip find <name>        # user ids of learners whose name holds <name>
+
+Learners can also be made VIP from Firebase (docs/remote-config-v1.md); that list is separate, and `list` and
+`--off` here do not see or change it.
 
 The flag is never set through the API. Changes are refused against a database that is not on this machine
 unless `--i-know-this-is-not-prod` is given (on the server, run it inside the api container with the flag).

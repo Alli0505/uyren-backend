@@ -137,6 +137,10 @@ class Settings(BaseSettings):
     # FCM HTTP v1: the service-account JSON (one line or as stored by the secret manager).
     fcm_service_account: SecretStr | None = None
 
+    # Firebase Remote Config, server template (docs/remote-config-v1.md): a service account that may only read
+    # Remote Config. Unset: nothing is read, the settings here and `users.vip` decide alone.
+    firebase_config_service_account: SecretStr | None = None
+
     # `GET /metrics` bearer token (docs/hardening-v1.md). Unset: open in dev/test, 404 in prod.
     metrics_token: SecretStr | None = None
 
@@ -144,6 +148,7 @@ class Settings(BaseSettings):
         "revenuecat_webhook_secret",
         "apns_key",
         "fcm_service_account",
+        "firebase_config_service_account",
         "metrics_token",
         "soniox_api_key",
         "anthropic_api_key",
