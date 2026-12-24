@@ -8,10 +8,9 @@ from urllib.parse import quote
 
 import httpx
 import jwt
-from cryptography.hazmat.primitives import serialization
-from cryptography.hazmat.primitives.asymmetric.ec import EllipticCurvePrivateKey
 
 from app.core.clock import Clock, system_clock
+from app.core.ec_key import load_ec_key
 from app.modules.reminders.push import PushMessage, PushResult
 
 logger = logging.getLogger("uyren.reminders.apns")
@@ -23,18 +22,6 @@ DEAD_TOKEN_REASONS = {"BadDeviceToken", "Unregistered"}
 REFUSED_PROVIDER_TOKEN = 403
 # Apple drops a reminder it could not deliver within this time, so a phone that was off never gets it late.
 DELIVER_WITHIN = timedelta(hours=2)
-
-
-def load_ec_key(pem: str) -> EllipticCurvePrivateKey:
-    """The .p8 key as given in the environment; escaped newlines (`\\n`) are accepted."""
-    text = pem.replace("\\n", "\n").strip()
-    try:
-        key = serialization.load_pem_private_key(text.encode(), password=None)
-    except (ValueError, TypeError) as exc:
-        raise ValueError("The APNs key (UYREN_APNS_KEY) is not a PEM private key") from exc
-    if not isinstance(key, EllipticCurvePrivateKey):
-        raise ValueError("The APNs key (UYREN_APNS_KEY) must be an EC (P-256) private key")
-    return key
 
 
 def _reason(response: httpx.Response) -> str | None:
@@ -58,7 +45,7 @@ class ApnsSender:
     ) -> None:
         self._key_id = key_id
         self._team_id = team_id
-        self._key = load_ec_key(key)
+        self._key = load_ec_key(key, "APNs key (UYREN_APNS_KEY)")
         self._topic = topic
         self._host = SANDBOX_HOST if sandbox else PRODUCTION_HOST
         self._client = client

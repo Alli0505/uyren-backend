@@ -10,6 +10,8 @@ class SocialIn(BaseModel):
     provider: Literal["apple", "google"]
     id_token: str = Field(min_length=20, max_length=8192)
     nonce: str | None = Field(default=None, max_length=256)
+    # Apple only: the one-time code of this sign-in (docs/api-v1.md). An app that sends none still signs in.
+    authorization_code: str | None = Field(default=None, max_length=1024)
     invite_code: str | None = Field(default=None, max_length=32)
 
 

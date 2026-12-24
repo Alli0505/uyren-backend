@@ -13,7 +13,7 @@ import httpx
 from arq import cron
 from arq.connections import RedisSettings
 from arq.worker import Retry
-from sqlalchemy import exists, or_, select
+from sqlalchemy import exists, func, or_, select
 
 from app.core.clock import system_clock
 from app.core.config import RedisOnlySettings, get_settings
@@ -36,6 +36,7 @@ from app.modules.content import models as _content_models  # noqa: F401
 from app.modules.content import writing_models as _writing_content_models  # noqa: F401
 from app.modules.content.client import TilmateClient
 from app.modules.curriculum import models as _curriculum_models  # noqa: F401
+from app.modules.identity.apple_tokens import build_apple_tokens
 from app.modules.identity.models import User
 from app.modules.library import models as _library_models  # noqa: F401  (register tables)
 from app.modules.library.sync import sync_library
@@ -239,7 +240,7 @@ async def sweep_writing(ctx: dict[str, Any]) -> dict[str, int]:
 
 async def purge_user_job(ctx: dict[str, Any], user_id: str) -> str:
     async with ctx["sessionmaker"]() as session:
-        await purge_user(session, uuid.UUID(user_id), ctx["audio"], ctx["clock"]())
+        await purge_user(session, uuid.UUID(user_id), ctx["audio"], ctx["clock"](), apple=ctx["apple"])
     return "purged"
 
 
@@ -254,6 +255,7 @@ async def _requeue_purges(ctx: dict[str, Any], session: Any, now: datetime) -> i
                 User.deleted_at < now - STUCK_QUEUED_AFTER,
                 or_(User.purged_at.is_(None), exists().where(MissionRun.user_id == User.id)),
             )
+            .order_by(func.random())  # those waiting for Apple (account/purge.py) must not crowd out the rest
             .limit(SWEEP_BATCH)
         )
     ).all()
@@ -336,6 +338,7 @@ async def startup(ctx: dict[str, Any]) -> None:
         email_secret=settings.jwt_secret,
         queue=ArqGradingQueue(settings.redis_url),
         push_client=push_client,
+        apple=build_apple_tokens(settings, vendor_client),
         push_senders=build_push_senders(settings, push_client),
         remote_source=build_remote_source(settings, vendor_client),
     )
