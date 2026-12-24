@@ -101,6 +101,7 @@ def test_the_page_says_what_is_kept_and_for_how_long(lang):
     assert "30" in kept  # backup copies, in days
     assert "90" in kept  # crash reports, in days
     assert "14" in kept  # usage statistics, in months
+    assert "RevenueCat" in kept  # our purge does not reach it
 
 
 @ALL_LANGS

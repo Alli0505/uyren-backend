@@ -33,7 +33,7 @@ def render_html(page: str, lang: str) -> str:
         f'<!DOCTYPE html><html lang="{lang}"><head><meta charset="utf-8">',
         f"<title>Uyren · {title}</title><style>{STYLE}</style></head><body>",
         f"<h1>{title}</h1>",
-        f'<div class="meta">Uyren · {UPDATED_LABEL[lang]}: {UPDATED[lang]} · '
+        f'<div class="meta">Uyren · {UPDATED_LABEL[lang]}: {UPDATED[page][lang]} · '
         f"{html.escape(DRAFT_NOTE[lang])}</div>",
     ]
     for heading, paragraphs in DOCUMENTS[page][lang]:
