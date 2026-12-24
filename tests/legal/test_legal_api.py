@@ -1,6 +1,7 @@
 import pytest
 
 from app.modules.consent.texts import current_text
+from app.modules.legal.delete_account_texts import PAGE_TEXTS
 from app.modules.legal.texts import CONTACT, DOCUMENTS, LANGS, PAGES, TITLES
 
 
@@ -57,3 +58,39 @@ def test_the_texts_say_what_is_erased_after_12_months_and_what_stays(lang, limit
 
     assert limit in policy and stays in policy
     assert limit in consent and stays in consent
+
+
+@pytest.mark.parametrize(
+    ("lang", "bio", "location"),
+    [
+        ("en", "About you", "approximate location"),
+        ("kk", "«Өзім туралы»", "шамамен алынған орналасқан жеріңіз"),
+        ("ru", "«О себе»", "примерное местоположение"),
+    ],
+)
+def test_the_policy_names_everything_the_store_forms_declare(lang, bio, location):
+    """The forms (uyren-mobile `store/privacy-forms.md`) and the policy must say the same."""
+    policy = " ".join(p for _, paragraphs in DOCUMENTS["privacy"][lang] for p in paragraphs)
+
+    for named in (bio, location, "Google", "Firebase", "RevenueCat", "IP"):
+        assert named in policy
+
+
+@pytest.mark.parametrize("lang", ["en", "kk", "ru"])
+def test_the_policy_and_the_deletion_page_give_the_same_periods(lang):
+    """Crash reports 90 days, usage statistics 14 months (Firebase settings)."""
+    policy = " ".join(p for _, paragraphs in DOCUMENTS["privacy"][lang] for p in paragraphs)
+    kept = " ".join(PAGE_TEXTS[lang].kept)
+
+    for period in ("90", "14", "RevenueCat"):
+        assert period in policy and period in kept
+
+
+@pytest.mark.parametrize(
+    ("lang", "promise"), [("en", "in the app"), ("kk", "қосымшада"), ("ru", "в приложении")]
+)
+def test_the_policy_does_not_promise_to_show_changes_in_the_app(lang, promise):
+    """The app has no such screen: the new text and its date are published in the document itself."""
+    _, paragraphs = DOCUMENTS["privacy"][lang][-1]
+
+    assert promise not in " ".join(paragraphs)

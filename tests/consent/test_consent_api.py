@@ -35,6 +35,8 @@ async def test_current_text_names_processors_abroad(client, lang):
     assert data["lang"] == lang
     assert data["title"] and data["body_md"]
     assert {p["name"] for p in data["processors"]} >= {"Soniox", "Microsoft Azure", "Anthropic"}
+    # Dana left the app: no service is described by her.
+    assert not any(name in p["purpose"] for p in data["processors"] for name in ("Dana", "Дана"))
 
 
 async def test_unknown_language_is_validation_error(client):
@@ -271,5 +273,5 @@ async def test_consent_says_where_the_data_really_is(client, lang, where, not_th
 
     assert where in data["body_md"]
     assert not_there not in data["body_md"]
-    assert data["version"] == "2026-12-v4-draft"
+    assert data["version"] == "2026-12-v5-draft"
     assert {p["name"]: p["country"] for p in data["processors"]}["Microsoft Azure"] == "UK"

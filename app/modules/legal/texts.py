@@ -13,7 +13,10 @@ LANGS: tuple[Lang, ...] = ("en", "kk", "ru")
 PAGES: tuple[Page, ...] = ("privacy", "terms")
 
 CONTACT = "hello@uyren.kz"
-UPDATED = {"en": "21 December 2026", "kk": "2026 жылғы 21 желтоқсан", "ru": "21 декабря 2026 г."}
+UPDATED: dict[Page, dict[Lang, str]] = {
+    "privacy": {"en": "24 December 2026", "kk": "2026 жылғы 24 желтоқсан", "ru": "24 декабря 2026 г."},
+    "terms": {"en": "21 December 2026", "kk": "2026 жылғы 21 желтоқсан", "ru": "21 декабря 2026 г."},
+}
 
 Section = tuple[str, tuple[str, ...]]
 
@@ -43,22 +46,27 @@ PRIVACY: dict[Lang, tuple[Section, ...]] = {
             (
                 "Your Apple or Google account ID, depending on how you sign in. We do not ask Apple for your name or "
                 "email, and we never get your Apple or Google password.",
+                "If you sign in with Apple: an encrypted key from Apple. We use it only to end Uyren's access to your Apple "
+                "account when you delete your Uyren account.",
                 "If you sign in with Google: a one-way code made from your email address. We do not keep the address "
                 "itself. The code lets us recognise you if we have given your address free access.",
-                "What you tell us: your name, goals and year of birth, and your consent.",
+                "Google also sends us your name and picture with the sign-in. We do not use or keep them.",
+                "What you tell us: your name, goals, year of birth and consent, what you write under About you (you can leave "
+                "it empty), and the feedback you send us.",
                 "Your learning: voice recordings of your answers, their text, the texts you write, your reports, "
                 "level and progress.",
-                "Technical data: crash reports and how the app is used (Firebase Crashlytics and Analytics), and a "
-                "device token if you turn on reminders.",
-                "If you subscribe: the status of your subscription. Payments are made through the App Store or "
-                "Google Play; we never see your card.",
+                "Technical data: crash reports and how the app is used (Firebase Crashlytics and Analytics), your approximate "
+                "location, such as your city, which Google Analytics works out from your IP address, and a device token if "
+                "you turn on reminders. We do not ask for your exact location.",
+                "If you subscribe: your plan, its status and dates, which we get through RevenueCat. Payments are made "
+                "through the App Store or Google Play; we never see your card.",
             ),
         ),
         (
             "2. Why we use it",
             (
                 "To run your lessons, check your speaking and writing, keep your progress, send reminders you "
-                "asked for and fix errors in the app. We do not sell your data and do not show ads.",
+                "asked for, fix errors in the app and see how it is used so that we can improve it. We do not sell your data and do not show ads.",
             ),
         ),
         (
@@ -68,6 +76,9 @@ PRIVACY: dict[Lang, tuple[Section, ...]] = {
                 "To check an answer, each recording or text is sent once to these services: Soniox (USA) turns "
                 "speech into text; Microsoft Azure (UK) checks pronunciation and makes the app's voice; Anthropic "
                 "(USA) writes your feedback and report. They do not keep it for us.",
+                "Two more services get data under your random account number, never your recordings or texts: Google (USA) "
+                "gets the crash reports, usage statistics and approximate location through Firebase, and RevenueCat (USA) "
+                "gets your subscription purchases if you subscribe.",
                 "Your recordings are not used to train AI models unless you say yes separately.",
             ),
         ),
@@ -80,8 +91,10 @@ PRIVACY: dict[Lang, tuple[Section, ...]] = {
                 "Your account, profile, level, scores, lesson dates, progress and word list stay until you delete your "
                 "account, so that you do not lose your progress. Your consent, reminder settings and subscription "
                 "status stay as long.",
+                "Google keeps crash reports for up to 90 days and usage statistics for up to 14 months. RevenueCat keeps "
+                "subscription purchases with no set end date.",
                 "You do not have to wait: in the app, Profile → Delete account erases your data; this finishes within "
-                "30 days.",
+                "30 days. The account deletion page lists the few records that stay and for how long.",
             ),
         ),
         (
@@ -100,7 +113,9 @@ PRIVACY: dict[Lang, tuple[Section, ...]] = {
         ),
         (
             "7. Changes",
-            ("If we change this policy, we will show the new version in the app before it applies.",),
+            (
+                "If we change this policy, we will publish the new version here and change the date at the top.",
+            ),
         ),
     ),
     "kk": (
@@ -116,22 +131,29 @@ PRIVACY: dict[Lang, tuple[Section, ...]] = {
             (
                 "Қалай кіргеніңізге қарай Apple немесе Google аккаунтыңыздың идентификаторы. Apple-дан атыңызды не "
                 "email-іңізді сұрамаймыз, Apple не Google құпиясөзіңізді ешқашан алмаймыз.",
+                "Apple арқылы кірсеңіз: Apple берген шифрланған кілт. Оны тек Uyren аккаунтын жойғаныңызда Uyren-нің Apple "
+                "аккаунтыңызға қолжетімділігін тоқтату үшін пайдаланамыз.",
                 "Google арқылы кірсеңіз: email мекенжайыңыздан жасалған біржақты код. Мекенжайдың өзін сақтамаймыз. "
                 "Мекенжайыңызға тегін қолжетімділік берген болсақ, код сізді тануға көмектеседі.",
-                "Өзіңіз айтқан мәлімет: атыңыз, мақсаттарыңыз, туған жылыңыз және келісіміңіз.",
+                "Google кіру кезінде атыңыз бен суретіңізді де жібереді. Біз оларды пайдаланбаймыз және сақтамаймыз.",
+                "Өзіңіз айтқан мәлімет: атыңыз, мақсаттарыңыз, туған жылыңыз және келісіміңіз, «Өзім туралы» бөліміне "
+                "жазғаныңыз (бос қалдыруға болады) және бізге жіберген пікірлеріңіз.",
                 "Оқуыңыз: жауаптарыңыздың дауыс жазбалары, олардың мәтіні, жазған мәтіндеріңіз, есептеріңіз, "
                 "деңгейіңіз бен прогресіңіз.",
                 "Техникалық деректер: қате туралы есептер және қосымшаны пайдалану статистикасы (Firebase "
-                "Crashlytics және Analytics), еске салуларды қоссаңыз — құрылғы токені.",
-                "Жазылсаңыз: жазылым күйі. Төлем App Store немесе Google Play арқылы өтеді; картаңызды көрмейміз.",
+                "Crashlytics және Analytics), Google Analytics IP мекенжайыңыз бойынша анықтайтын шамамен алынған "
+                "орналасқан жеріңіз (мысалы, қала), еске салуларды қоссаңыз — құрылғы токені. Нақты орналасқан "
+                "жеріңізді сұрамаймыз.",
+                "Жазылсаңыз: тарифіңіз, оның күйі мен мерзімдері; бұл деректерді RevenueCat арқылы аламыз. Төлем App "
+                "Store немесе Google Play арқылы өтеді; картаңызды көрмейміз.",
             ),
         ),
         (
             "2. Не үшін қолданамыз",
             (
                 "Сабақтарыңызды өткізу, сөйлеуіңіз бен жазуыңызды тексеру, прогресіңізді сақтау, сіз сұраған "
-                "еске салуларды жіберу және қосымшадағы қателерді түзету үшін. Деректеріңізді сатпаймыз және "
-                "жарнама көрсетпейміз.",
+                "еске салуларды жіберу, қосымшадағы қателерді түзету және оны жақсарту үшін қалай пайдаланылатынын "
+                "көру үшін. Деректеріңізді сатпаймыз және жарнама көрсетпейміз.",
             ),
         ),
         (
@@ -142,6 +164,9 @@ PRIVACY: dict[Lang, tuple[Section, ...]] = {
                 "(АҚШ) — сөзді мәтінге айналдырады; Microsoft Azure (Ұлыбритания) — айтылымды бағалайды және "
                 "қосымша дауысын жасайды; Anthropic (АҚШ) — кері байланыс пен есеп жазады. Олар оны біз үшін "
                 "сақтамайды.",
+                "Тағы екі қызмет деректерді кездейсоқ аккаунт нөміріңізбен алады, бірақ жазбаларыңыз бен мәтіндеріңізді "
+                "алмайды: Google (АҚШ) Firebase арқылы қате туралы есептерді, пайдалану статистикасын және шамамен "
+                "алынған орналасқан жеріңізді алады; RevenueCat (АҚШ) жазылсаңыз, жазылым сатып алуларыңызды алады.",
                 "Жазбалар сіздің бөлек рұқсатыңызсыз модельдерді үйретуге пайдаланылмайды.",
             ),
         ),
@@ -155,8 +180,10 @@ PRIVACY: dict[Lang, tuple[Section, ...]] = {
                 "Прогресіңіз жоғалмауы үшін аккаунтыңыз, профиліңіз, деңгейіңіз, ұпайларыңыз, сабақ күндері, "
                 "прогресіңіз және сөздер тізіміңіз аккаунтты өшіргеніңізге дейін сақталады. Келісіміңіз, еске салу "
                 "баптаулары және жазылым күйі де сонша уақыт сақталады.",
-                "Күтудің қажеті жоқ: қосымшада Профиль → Аккаунтты өшіру деректеріңізді өшіреді; бұл 30 күн ішінде "
-                "аяқталады.",
+                "Google қате туралы есептерді 90 күнге дейін, пайдалану статистикасын 14 айға дейін сақтайды. RevenueCat "
+                "жазылым сатып алуларын мерзімі белгіленбей сақтайды.",
+                "Күтудің қажеті жоқ: қосымшада Профиль → Аккаунтты жою деректеріңізді өшіреді; бұл 30 күн ішінде "
+                "аяқталады. Қандай жазбалар қалатыны және қанша уақыт сақталатыны аккаунтты жою бетінде жазылған.",
             ),
         ),
         (
@@ -175,7 +202,7 @@ PRIVACY: dict[Lang, tuple[Section, ...]] = {
         ),
         (
             "7. Өзгерістер",
-            ("Саясатты өзгертсек, жаңа нұсқасын ол күшіне енгенге дейін қосымшада көрсетеміз.",),
+            ("Саясатты өзгертсек, жаңа нұсқасын осында жариялап, жоғарыдағы күнін жаңартамыз.",),
         ),
     ),
     "ru": (
@@ -191,23 +218,28 @@ PRIVACY: dict[Lang, tuple[Section, ...]] = {
             (
                 "Идентификатор вашего аккаунта Apple или Google — в зависимости от способа входа. Имя и email у Apple "
                 "мы не запрашиваем, пароли от Apple и Google не получаем.",
+                "Если вы входите через Apple: зашифрованный ключ от Apple. Он нужен только для того, чтобы закрыть Uyren "
+                "доступ к вашему аккаунту Apple, когда вы удаляете аккаунт Uyren.",
                 "Если вы входите через Google: односторонний код, полученный из вашего email. Сам адрес мы не храним. "
                 "Код позволяет узнать вас, если мы дали вашему адресу бесплатный доступ.",
-                "Что вы сообщаете сами: имя, цели, год рождения и ваше согласие.",
+                "При входе Google также передаёт ваше имя и фото. Мы их не используем и не храним.",
+                "Что вы сообщаете сами: имя, цели, год рождения и согласие, то, что вы написали в поле «О себе» (его можно "
+                "не заполнять), и отзывы, которые вы нам отправляете.",
                 "Ваше обучение: записи голоса с ответами, их текст, написанные вами тексты, отчёты, уровень и "
                 "прогресс.",
-                "Технические данные: отчёты о сбоях и статистика использования (Firebase Crashlytics и Analytics), "
-                "токен устройства, если вы включили напоминания.",
-                "Если вы оформили подписку: её статус. Оплата проходит через App Store или Google Play; данные карты "
-                "мы не видим.",
+                "Технические данные: отчёты о сбоях и статистика использования (Firebase Crashlytics и Analytics), примерное "
+                "местоположение, например город, которое Google Analytics определяет по IP-адресу, и токен устройства, "
+                "если вы включили напоминания. Точное местоположение мы не запрашиваем.",
+                "Если вы оформили подписку: тариф, её статус и сроки, которые мы получаем через RevenueCat. Оплата "
+                "проходит через App Store или Google Play; данные карты мы не видим.",
             ),
         ),
         (
             "2. Зачем мы их используем",
             (
                 "Чтобы проводить уроки, проверять вашу речь и письмо, сохранять прогресс, присылать напоминания, "
-                "которые вы включили, и исправлять ошибки в приложении. Мы не продаём данные и не показываем "
-                "рекламу.",
+                "которые вы включили, исправлять ошибки в приложении и видеть, как им пользуются, чтобы его улучшать. "
+                "Мы не продаём данные и не показываем рекламу.",
             ),
         ),
         (
@@ -217,6 +249,9 @@ PRIVACY: dict[Lang, tuple[Section, ...]] = {
                 "Для проверки ответа каждая запись или текст один раз отправляется этим сервисам: Soniox (США) "
                 "распознаёт речь; Microsoft Azure (Великобритания) оценивает произношение и озвучивает "
                 "приложение; Anthropic (США) пишет обратную связь и отчёт. Они не хранят их для нас.",
+                "Ещё два сервиса получают данные под случайным номером вашего аккаунта, но не записи и не тексты: Google "
+                "(США) через Firebase получает отчёты о сбоях, статистику использования и примерное местоположение, а "
+                "RevenueCat (США) — покупки подписки, если вы её оформили.",
                 "Записи не используются для обучения моделей без вашего отдельного согласия.",
             ),
         ),
@@ -229,8 +264,10 @@ PRIVACY: dict[Lang, tuple[Section, ...]] = {
                 "Аккаунт, профиль, уровень, баллы, даты занятий, прогресс и список слов хранятся, пока вы не удалите "
                 "аккаунт, чтобы ваш прогресс не потерялся. Столько же хранятся ваше согласие, настройки напоминаний и "
                 "статус подписки.",
+                "Google хранит отчёты о сбоях до 90 дней, а статистику использования до 14 месяцев. RevenueCat хранит "
+                "покупки подписки без установленного срока.",
                 "Ждать не обязательно: в приложении Профиль → Удалить аккаунт стирает ваши данные; это завершается в "
-                "течение 30 дней.",
+                "течение 30 дней. Какие записи остаются и на какой срок, указано на странице удаления аккаунта.",
             ),
         ),
         (
@@ -249,9 +286,7 @@ PRIVACY: dict[Lang, tuple[Section, ...]] = {
         ),
         (
             "7. Изменения",
-            (
-                "Если мы изменим политику, мы покажем новую версию в приложении до того, как она вступит в силу.",
-            ),
+            ("Если мы изменим политику, мы опубликуем здесь новую версию и обновим дату вверху.",),
         ),
     ),
 }

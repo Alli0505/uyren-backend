@@ -8,6 +8,7 @@ v2 (2026-12): a parent or guardian confirms on the learner's device; v1 said "by
 v3 (2026-12): data kept on servers in the EU (Railway, Netherlands), not Kazakhstan; Azure runs in the UK.
 v4 (2026-12): says what is erased after 12 months (what the learner said and wrote) and what stays until the
 account is deleted (level, scores, progress), as the retention job does (docs/retention-v1.md).
+v5 (2026-12): the services are described without Dana, who is no longer in the app. The body is as in v4.
 """
 
 from dataclasses import dataclass
@@ -41,25 +42,25 @@ PROCESSORS = (
     Processor(
         "Microsoft Azure",
         {
-            "en": "Checks your pronunciation and makes Dana's voice",
-            "kk": "Айтылымды бағалау және Дана дауысы",
-            "ru": "Оценка произношения и голос Даны",
+            "en": "Checks your pronunciation and makes the app's voice",
+            "kk": "Айтылымды бағалау және қосымша дауысы",
+            "ru": "Оценка произношения и голос приложения",
         },
         "UK",
     ),
     Processor(
         "Anthropic",
         {
-            "en": "Dana's answers and your report",
-            "kk": "Дананың жауабы және есеп",
-            "ru": "Ответы Даны и отчёт",
+            "en": "Writes your feedback and report",
+            "kk": "Кері байланыс пен есеп жазу",
+            "ru": "Обратная связь и отчёт",
         },
         "US",
     ),
 )
 
 CURRENT = ConsentText(
-    version="2026-12-v4-draft",
+    version="2026-12-v5-draft",
     title={
         "en": "Consent to voice recording",
         "kk": "Дауыс жазбаларына келісім",
