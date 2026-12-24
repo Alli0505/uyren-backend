@@ -103,6 +103,11 @@ class Settings(BaseSettings):
     # Apple / Google sign-in: the app ids that may appear as the token audience. Empty = provider disabled.
     apple_client_ids: tuple[str, ...] = ()
     google_client_ids: tuple[str, ...] = ()
+    # The Sign in with Apple key (key id, team id, the .p8 private key): ends our access to the Apple account
+    # when a learner deletes theirs. Unset = it is not ended (docs/deploy.md).
+    apple_sign_in_key_id: str | None = None
+    apple_sign_in_team_id: str | None = None
+    apple_sign_in_key: SecretStr | None = None
     # The web client the public account-deletion page signs in with; one of `google_client_ids`. Unset =
     # the page offers email only (docs/deploy.md, "Google sign-in on the deletion page").
     google_web_client_id: str | None = None
@@ -147,6 +152,7 @@ class Settings(BaseSettings):
     @field_validator(
         "revenuecat_webhook_secret",
         "apns_key",
+        "apple_sign_in_key",
         "fcm_service_account",
         "firebase_config_service_account",
         "metrics_token",
@@ -170,6 +176,8 @@ class Settings(BaseSettings):
         "apns_key_id",
         "apns_team_id",
         "apns_topic",
+        "apple_sign_in_key_id",
+        "apple_sign_in_team_id",
         "azure_speech_region",
         "google_web_client_id",
         mode="after",

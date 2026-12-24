@@ -42,6 +42,7 @@ from app.modules.curriculum import models as _curriculum_models  # noqa: F401  (
 from app.modules.curriculum.gate import DbQuotaGate
 from app.modules.dev import api as dev_api
 from app.modules.identity import api as identity_api
+from app.modules.identity.apple_tokens import build_apple_tokens
 from app.modules.identity.social import SocialVerifier
 from app.modules.legal import api as legal_api
 from app.modules.library import models as _library_models  # noqa: F401  (register tables)
@@ -100,7 +101,9 @@ def create_app(
         if close_queue is not None:
             await close_queue()
         await app.state.social_verifier.aclose()
+        await apple_client.aclose()
 
+    apple_client = httpx.AsyncClient()
     show_docs = settings.env != "prod"
     app = FastAPI(
         title="Uyren API",
@@ -166,6 +169,8 @@ def create_app(
         require_google_nonce=settings.google_require_nonce,
         accept_dev_tokens=settings.dev_social_sign_in,
     )
+
+    app.state.apple_tokens = build_apple_tokens(settings, apple_client, app.state.clock)
 
     async def after_mission_finish(run_id: uuid.UUID) -> None:
         async with app.state.sessionmaker() as session:

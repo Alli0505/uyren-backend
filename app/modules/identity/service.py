@@ -12,6 +12,7 @@ from app.core.config import Settings
 from app.core.errors import AppError
 from app.modules.beta.invites import InviteGate, record_use
 from app.modules.identity import repository as repo
+from app.modules.identity.apple_tokens import AppleTokens
 from app.modules.identity.email_code import email_code
 from app.modules.identity.limits import SignInLimiter
 from app.modules.identity.models import AuthIdentity, User
@@ -80,6 +81,16 @@ class AuthService:
         await self._limits.count_new_account(ip)
         return pair
 
+    async def keep_apple_token(self, apple: AppleTokens, subject: str, code: str) -> None:
+        """Stores what ends our access to this Apple account later. A failed exchange keeps the old one."""
+        token = await apple.exchange(code, subject)
+        if token is None:
+            return
+        identity = await self._live_identity("apple", subject)
+        if identity is not None:
+            identity.apple_token = token
+            await self._session.commit()
+
     def _email_code(self, email: str | None) -> str | None:
         """None for an address we cannot read: that must never stop a sign-in."""
         try:
@@ -96,15 +107,26 @@ class AuthService:
         await self._session.flush()
         # A previous (deleted, not yet purged) learner may still hold this identity; the new learner takes it
         # over. A live learner's identity is never taken: the insert then fails on the unique constraint.
+        # Its Apple token comes along: the access is in use again, and ends when the new learner is erased.
         deleted_learners = select(User.id).where(User.deleted_at.is_not(None))
-        await self._session.execute(
-            delete(AuthIdentity).where(
+        apple_token = await self._session.scalar(
+            delete(AuthIdentity)
+            .where(
                 AuthIdentity.provider == provider,
                 AuthIdentity.subject == subject,
                 AuthIdentity.user_id.in_(deleted_learners),
             )
+            .returning(AuthIdentity.apple_token)
         )
-        self._session.add(AuthIdentity(user_id=user.id, provider=provider, subject=subject, email_code=code))
+        self._session.add(
+            AuthIdentity(
+                user_id=user.id,
+                provider=provider,
+                subject=subject,
+                email_code=code,
+                apple_token=apple_token,
+            )
+        )
         await self._session.flush()
         return user.id
 

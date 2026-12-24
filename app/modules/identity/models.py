@@ -3,7 +3,7 @@
 import uuid
 from datetime import datetime
 
-from sqlalchemy import Boolean, DateTime, ForeignKey, String, UniqueConstraint, false
+from sqlalchemy import Boolean, DateTime, ForeignKey, String, Text, UniqueConstraint, false
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.db import Base, Timestamped
@@ -36,6 +36,9 @@ class AuthIdentity(Timestamped, Base):
     # A one-way code of the Google account's email as of the last sign-in (identity/email_code.py); never the
     # address. None for Apple, and until the first sign-in after this column was added.
     email_code: Mapped[str | None] = mapped_column(String(64))
+    # Apple's refresh token, encrypted (identity/apple_tokens.py): used only to end our access to the Apple
+    # account when the learner is erased. None for Google.
+    apple_token: Mapped[str | None] = mapped_column(Text)
 
 
 class RefreshToken(Timestamped, Base):

@@ -26,6 +26,10 @@ async def social(body: SocialIn, request: Request, auth: AuthDep, limits: SignIn
     pair = await auth.social_sign_in(
         body.provider, account.subject, ip=ip, invite_code=body.invite_code, email=account.email
     )
+    # After the sign-in: the code works once, and a refused sign-in (no invite yet) is sent again with it.
+    apple = request.app.state.apple_tokens
+    if body.provider == "apple" and body.authorization_code and apple is not None:
+        await auth.keep_apple_token(apple, account.subject, body.authorization_code)
     return envelope(pair.model_dump(mode="json"))
 
 

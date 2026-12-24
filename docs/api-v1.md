@@ -144,10 +144,14 @@ Open a past report with `GET /v1/runs/{id}/report`. All three answer `not_found`
 
 | Method | Path | Body | Success `data` |
 |---|---|---|---|
-| POST | `/v1/auth/social` | `{ provider: apple or google, id_token, nonce?, invite_code? }` | `TokenPair` |
+| POST | `/v1/auth/social` | `{ provider: apple or google, id_token, nonce?, authorization_code? (Apple), invite_code? }` | `TokenPair` |
 | POST | `/v1/me/delete` | none | `{ status: deleted }` |
 
 - Apple needs `nonce`: the app makes a random nonce, gives Apple its sha256, and sends the raw nonce here.
+- Apple also takes `authorization_code`, the one-time code from the same sign-in. The server exchanges it for a
+  refresh token, keeps that encrypted, and revokes it when the account is erased (App Store rule 5.1.1(v)). It is
+  optional and never makes a sign-in fail. While Apple cannot be reached at deletion, the rest is erased and the
+  sweeper tries again for up to 7 days (`app/modules/account/purge.py`).
 - A provider with no configured app id answers `provider_disabled` (404); a bad token `social_token_invalid` (401).
 - Local testing: with `UYREN_DEV_SOCIAL_SIGN_IN=true` (refused in prod) an `id_token` of `dev:<account>`
   (8–64 of `A-Z a-z 0-9 _ -`) signs in as that made-up account with no provider involved; the same account

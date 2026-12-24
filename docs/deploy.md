@@ -10,8 +10,13 @@ Learner data and recordings stay on this VM (see the architecture doc, "Hosting,
 - [ ] **Apple and Google sign-in app ids** (`UYREN_APPLE_CLIENT_IDS`: the iOS bundle id `kz.uyren.uyren`;
       `UYREN_GOOGLE_CLIENT_IDS`): the only ways to sign in. There is no SMS sign-in, so no SMS provider is
       needed; with both lists empty nobody can sign in.
-- [ ] Apple sign-in also requires revoking Apple tokens when an account is deleted (App Store rule); that needs
-      the Apple key from your developer account and is not built yet.
+- [ ] The **Sign in with Apple key**, so that deleting an account also ends our access to the Apple account (App
+      Store rule 5.1.1(v)): in the Apple developer account, Keys, make a key with Sign in with Apple for the app id.
+      Set `UYREN_APPLE_SIGN_IN_KEY_ID`, `UYREN_APPLE_SIGN_IN_TEAM_ID` and `UYREN_APPLE_SIGN_IN_KEY` (the text of the
+      .p8 file) on the API **and** the worker. Set them together with `UYREN_APPLE_CLIENT_IDS`: tokens of people who
+      sign in before that are not kept. The app id must be first in that list. An
+      unreadable key stops the start, but a wrong key or id does not: sign in with Apple once on the server and
+      check that the API log has no "Apple refused a sign-in code".
 - [ ] Keys you choose to enable: Soniox. Anthropic and Azure come later.
 - [ ] Off-site backup storage (a second provider or bucket in Kazakhstan).
 
